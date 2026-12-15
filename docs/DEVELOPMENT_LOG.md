@@ -80,3 +80,55 @@
 5. 输出完整 `MODEL_REPORT.md`；若不合格，提交模型风险报告等待技术路线决策，不擅自更换框架或进入完整实现。
 
 > Phase 1 启动前需要 Phase 0 验收确认。
+
+---
+
+## 2026-12-15 · UI 质感升级（Phase 0 迭代）
+
+### 1. 目标
+
+根据用户反馈“UI 设计更高级一点，从字体、交互入手，做丝滑的动效与精致的字体”，在不改变 Phase 0 功能、权限与导航边界的前提下，升级字体、排版层次、图标、微交互与转场动效。
+
+### 2. 决策与实现
+
+- **字体策略**：采用“编辑感衬线 + 系统无衬线”的搭配，而不是整体替换系统 UI 字体。
+  - 拉丁品牌词使用 **Instrument Serif**（OFL 1.1），`Memento.` 字标配 5dp 暖棕句点。
+  - 中文/拉丁展示标题使用 **Noto Serif SC** 400 / 500 / 600 静态子集，许可证随包；标题更具书写感与品牌辨识度。
+  - 正文、控件、标签与未来用户便签正文使用系统 Sans，保证任意字符集完整覆盖，避免 25MB 字体包拖累 APK 与启动。
+- **字体管线**：新增 `scripts/build_fonts.py`：从 Google Fonts 下载 Noto Serif SC 变量字体与 Instrument Serif → 用 fontTools 实例化 wght 400/500/600 → 解析 `strings.xml` 收集字符（200 字符，含 ASCII 与标点）→ 子集化输出到 `app/src/main/res/font/` → 同步 OFL 许可证到 `assets/licenses/`。结果确定性提交，普通构建无需运行脚本。
+- **设计 token**：新增 `Fonts.kt`、`Motion.kt`、`MementoTextStyles`；`Color.kt` 增加 `AccentLight` / `AccentShade` / `SurfaceWarm` / `RimLight` / `Transparent`；`Dimens.kt` 调整麦克风 140dp、光晕舞台 168dp、顶栏 64dp，新增 Dock 56dp、占位装饰 112dp、品牌句点 5dp。
+- **图标**：将 Material 实心图标替换为自绘 1.8dp 圆头线性图标（麦克风、搜索、历史、设置、返回），新增四角星芒 `ic_spark`。
+- **组件**：`MementoIconButton` 从 Material `IconButton` 改为 48dp 柔和圆形按钮（暖白半透明底 + 发丝描边 + 轻暖阴影 + 0.92 弹簧按压 + 轻触感）；移除水波纹，以缩放与色调变化作为反馈。
+- **首页**：一次性错峰入场（顶栏 / 主问题 / 副文案 / 麦克风 / 最近记录 / 悬浮 Dock）；麦克风按钮带暖棕纵向渐变、顶部内侧高光、静态径向柔光、3.2s 呼出细环（0.94 → 1.16、透明度 0.30 → 0）、按压缩放 0.94 / 阴影 20 → 8dp / 遮罩 0.10 / 轻触感；空状态卡片带星芒与暖白渐变；底部改为 56dp 悬浮胶囊 Dock（历史 / 设置）。
+- **占位页**：64dp 顶栏 + 柔和圆形返回按钮 + 24sp 衬线标题；中心装饰为 112dp 轨道环 + 76dp 暖白圆盘 + 星芒 + 22s 线性环绕的 6dp 圆点；内容一次性淡入上移。
+- **转场**：`MementoNavHost` 使用 `MementoMotion`：进入 340ms 淡入 + 1/14 屏宽滑入 + 0.985 → 1 微缩放；退出 200ms 淡出；返回前页 300ms 淡入 + 1/18 左滑与微缩放 340ms，当前页 200ms 淡出 + 300ms 右滑。
+- **布局微调**：首轮截图审查后发现主视觉与“最近记录”之间留白略紧，将光晕舞台 176 → 168dp、顶部/底部留白 12 → 8dp 后重新截图核对，呼吸空间更舒展且无溢出。
+
+### 3. 遇到的问题与解决
+
+| 问题 | 现象 | 解决 |
+|---|---|---|
+| GitHub raw 大文件下载不稳定 | 25MB `NotoSerifSC[wght].ttf` 首次下载卡在 0 字节，另一次在 5MB 处被中断；旧缓存残留不完整文件导致 `AssertionError` | 脚本改为多源回退（raw → ghfast → gh-proxy）、流式分块、`.part` 临时文件、最小文件体积校验（Noto ≥ 20MB、Instrument ≥ 50KB）；删除不完整缓存后重跑成功 |
+| 子集字体是否覆盖全部中文 | 担心子集缺字导致豆腐块 | 用 fontTools 读取 cmap 校验：Noto 三档对 `strings.xml` + ASCII + 标点缺失 0；Instrument 仅用于拉丁品牌词，不做中文覆盖 |
+| Kotlin 编译失败 `Unresolved reference 'animateFloat'` | 自定义无限动画缺少 `animateFloat` 扩展导入 | 在 `HomeScreen.kt` 与 `PlaceholderScreen.kt` 补充 `androidx.compose.animation.core.animateFloat` |
+| 构建结束后 shell 不返回 | Gradle 守护进程继承管道，命令虽然 `BUILD SUCCESSFUL` 但工具等待超时 | 验证命令加 `--no-daemon`（单次构建后干净退出），并确认构建成功 |
+| 首屏视觉间距偏紧 | 720×1280 小屏下麦克风光晕接近“最近记录”标题 | 略微缩小光晕舞台并减少顶部/底部留白，重新截图确认 |
+| 字体资源是否真正打包 | 需要确认字体不是只在工作区 | 解包 APK 确认 `res/font/*.ttf` 与 `assets/licenses/*.txt` 存在，APK 中字体压缩后约 245KB 总增量可接受 |
+
+### 4. 验证摘要
+
+- 最终组合命令（`:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug`）：**BUILD SUCCESSFUL in 1m 20s**。
+- 单元测试：4/4 通过（0.04s）。
+- Android Lint：0 errors / 4 warnings（3 条版本更新提示 + `mipmap-anydpi-v26` 的 `ObsoleteSdkInt`，与上一轮一致，无新增）。
+- 模拟器安装与启动：Success；冷启动 1.7s–3.3s；前台为 `com.memento.app/.MainActivity`；crash buffer 为空。
+- 仪器测试（直接 adb）：**OK (6 tests)**，13.794s；新入场动画与无限装饰动画下测试正常收敛。
+- 视觉核对：`docs/screenshots/phase0-home.png`、`docs/screenshots/phase0-placeholder.png`（720×1280）。
+- APK：12,584,145 bytes；SHA-256 `fa2c2f53eb8121445d8c96c102b90e3861ba0b293e311d2986b06f96567534d9`。
+- 权限：无 `INTERNET` / `RECORD_AUDIO`（仅 AndroidX 自动生成权限）；隐私与离线边界未改动。
+
+### 5. 未解决 / 遗留
+
+- `connectedDebugAndroidTest` 的 UTP 宿主启动失败仍存在（未在本轮重复尝试）；直接 adb 仪器测试 6/6 通过。
+- 字体子集只覆盖当前 UI 字符；后续新增中文标题文案时需重新运行 `scripts/build_fonts.py`，否则新字符回退系统字体（不会乱码）。
+- 尚未在实体设备 / 1080p 高密度屏幕验证动效帧率与字体锐度；超大系统字体下的布局适配留待 Phase 5 完整 UI 阶段。
+- 本轮仅完成 UI 质感升级，Phase 1（ASR 模型验证）尚未开始。

@@ -25,7 +25,11 @@ object MementoDimens {
     /** Minimum comfortable touch target. */
     val MinTouchTarget = 48.dp
 
-    val TopBarHeight = 56.dp
+    /** Height of the top bar (placeholder pages, future note detail). */
+    val TopBarHeight = 64.dp
+
+    /** Height of the floating bottom dock on Home. */
+    val DockHeight = 56.dp
 
     /** Card corner radius (16–20dp per design spec). */
     val CardCorner = 20.dp
@@ -33,6 +37,12 @@ object MementoDimens {
     /** Pill / primary button corner radius. */
     val PillCorner = 28.dp
 
-    val MicButtonSize = 136.dp
-    val MicHaloSize = 164.dp
+    val MicButtonSize = 140.dp
+    val MicHaloSize = 168.dp
+
+    /** Diameter of the focal ornament on placeholder pages. */
+    val OrnamentSize = 112.dp
+
+    /** Size of the accent period after the wordmark. */
+    val BrandDotSize = 5.dp
 }

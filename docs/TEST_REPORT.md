@@ -145,3 +145,55 @@ adb shell am instrument -w -r com.memento.app.test/androidx.test.runner.AndroidJ
 | Git 仓库 | ✅ 已初始化并提交（见提交记录） |
 
 **Phase 0 结论：验收项全部满足。待项目负责人确认后进入 Phase 1（ASR 模型验证）。**
+
+---
+
+## 10. 阶段 0 · UI 质感升级（2026-12-15）
+
+本轮针对字体、排版、交互与动效进行升级，不改变权限、隐私、导航路由或 Phase 0 的功能边界。
+
+### 10.1 执行结果
+
+| 检查项 | 命令 / 方法 | 结果 |
+|---|---|---|
+| 最终构建 + 单元测试 + Lint | `./scripts/build.sh --no-daemon --no-watch-fs --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` | **BUILD SUCCESSFUL in 1m 20s** |
+| 单元测试 | `:app:testDebugUnitTest` | **4 tests, 0 failures, 0 errors**（0.04s） |
+| Android Lint | `:app:lintDebug` | **0 errors, 4 warnings**（与上一轮相同：3 条版本更新提示 + `mipmap-anydpi-v26` 的 `ObsoleteSdkInt`） |
+| 仪器测试（直接 adb） | `adb shell am instrument -w -r com.memento.app.test/androidx.test.runner.AndroidJUnitRunner` | **OK (6 tests)**（13.794s） |
+| 安装 / 启动 | `adb install -r` + `am start -W` | Success；冷启动 1.7s–3.3s（模拟器）；`mCurrentFocus` 为 `com.memento.app/.MainActivity`；crash buffer 为空 |
+| 首页 / 占位页截图 | 720×1280 模拟器截图人工核对 | 通过；已更新 `docs/screenshots/phase0-home.png`、`docs/screenshots/phase0-placeholder.png` |
+| APK | `app/build/outputs/apk/debug/app-debug.apk` | 12,584,145 bytes；SHA-256 `fa2c2f53eb8121445d8c96c102b90e3861ba0b293e311d2986b06f96567534d9` |
+| 权限检查 | `aapt2 dump permissions` | 无 `INTERNET` / `RECORD_AUDIO`；仅 `com.memento.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` |
+
+> 本轮命令使用 `--no-daemon`，Gradle 单次构建结束后进程干净退出，避免此前守护进程占用管道导致 shell 等待的问题。
+
+### 10.2 字体验证
+
+`python scripts/build_fonts.py` 输出并验证：
+
+| 文件 | 大小 | 字重 / 轴 | 字符覆盖 |
+|---|---|---|---|
+| `app/src/main/res/font/instrument_serif_regular.ttf` | 37,584 bytes | Regular（无可变轴） | 设计为仅拉丁品牌词；不用于中文 |
+| `app/src/main/res/font/noto_serif_sc_ui_regular.ttf` | 137,576 bytes | wght=400 静态实例 | `strings.xml` + ASCII + 标点全部覆盖（缺失 0） |
+| `app/src/main/res/font/noto_serif_sc_ui_medium.ttf` | 137,648 bytes | wght=500 静态实例 | 同上（缺失 0） |
+| `app/src/main/res/font/noto_serif_sc_ui_semibold.ttf` | 137,684 bytes | wght=600 静态实例 | 同上（缺失 0） |
+| `app/src/main/assets/licenses/NotoSerifSC-OFL.txt` | 4,350 bytes | — | SIL OFL 1.1 原文随 APK 打包 |
+| `app/src/main/assets/licenses/InstrumentSerif-OFL.txt` | 4,405 bytes | — | SIL OFL 1.1 原文随 APK 打包 |
+
+- 四个字体文件已确认位于 debug APK 的 `res/font/` 中（压缩后约 19.9 KB + 75.1 KB × 2 + 75.7 KB），两份许可证位于 `assets/licenses/`。
+- 字体子集使用当前 UI 字符集（200 字符），由 `scripts/build_fonts.py` 可复现生成；正常构建不依赖网络或 Python 字体工具。
+- 截图视觉核对：Instrument Serif `Memento.` 字标正常渲染，Noto Serif SC 主问题 / 日期 / 标题 / 空状态 / 页面标题正常渲染，无豆腐块、无字体回退导致的错位；系统 Sans 副文案、Dock 标签与占位描述正常。
+
+### 10.3 视觉与交互验证
+
+- 首页：字标 + 暖棕句点、衬线日期、柔和圆形搜索按钮、30sp 衬线主问题、14sp 宽字距副文案、140dp 暖棕渐变麦克风按钮（径向柔光 + 呼出细环 + 轻微内高光）、暖白渐变空状态卡片（星芒圆底）、56dp 悬浮胶囊入口；720×1280 下无裁切、无重叠、可读性良好。
+- 根据首轮截图人工审查做了间距微调：麦克风光晕舞台 176 → 168dp，顶部 / 底部留白 12 → 8dp，增大主视觉与“最近记录”之间的呼吸空间后重新截图确认。
+- 占位页：柔和圆形返回按钮 + 24sp 衬线标题、轨道环 + 暖白圆盘 + 四角星芒 + 22s 环绕圆点、“即将接入”字距标签与说明文案；截图确认通过。
+- 动效代码已随构建编译并通过同一组导航仪器测试（首屏入场动画、无限呼出 / 轨道动画存在时测试仍正常收敛，无测试挂起）；按压弹簧与触感为运行时交互，静态截图无法完整呈现，已在模拟器点击导航中验证输入与页面响应无异常。
+- 权限与离线行为未改动：无网络权限；本轮未重新执行飞行模式测试（上一轮已通过），后续 Phase 3/6 将做真实断网识别验收。
+
+### 10.4 仍未解决 / 说明
+
+- `connectedDebugAndroidTest` 宿主机 UTP 启动失败仍为已知工具链问题；本轮未重复尝试，直接 adb 仪器测试 6/6 通过。
+- 字体子集只覆盖当前 UI 字符；新增中文标题后需运行 `scripts/build_fonts.py` 更新子集（未覆盖字符会回退系统字体）。
+- 模拟器仍为 API 36 x86_64、720×1280 轻量配置，未在实体设备与 1080p 高密度屏幕上做动效帧率与字体锐度验证。

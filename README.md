@@ -5,7 +5,7 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 0 · 项目初始化（已完成，等待验收）**  
+> **当前状态：Phase 0 · 项目初始化（已完成，含 UI 质感升级）**  
 > 本阶段交付可构建的工程骨架、设计系统、基础首页与导航框架。**真实的音频采集、TFLite 推理、流式识别、Room 数据库与完整便签功能尚未实现**，将严格按 Phase 1 → Phase 7 逐步接入。当前不存在任何模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
@@ -13,12 +13,24 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 ## Phase 0 完成内容
 
 - Kotlin + Jetpack Compose + Gradle Kotlin DSL + Version Catalog 工程，可成功执行 `:app:assembleDebug`。
-- 固定暖光设计系统：暖米白 `#F6F3ED`、深灰 `#34332F`、低饱和暖棕 `#B69A7C`（及可读性派生色），集中管理颜色 / 字体 / 间距 / 圆角。
-- 基础首页：Memento 品牌词、当天日期、搜索入口、欢迎文案、136dp 麦克风主按钮（2.4s 轻呼吸光晕）、最近记录空状态、历史记录 / 设置入口。
-- Compose Navigation 导航框架：Home / Recording / History / Search / Settings / NoteDetail 六个路由、淡入 + 短距离滑动过渡、NoteDetail 的 `Long` 参数解析。
+- 固定暖光设计系统：暖米白 `#F6F3ED`、深灰 `#34332F`、低饱和暖棕 `#B69A7C`（及可读性派生色），集中管理颜色 / 字体 / 间距 / 圆角 / 动效 token。
+- **精致字体**：Instrument Serif 品牌词 + 子集化 Noto Serif SC 编辑感标题（SIL OFL 1.1，许可证随包）；正文与控件使用系统无衬线，动态内容永不受子集限制。
+- **基础首页**：Instrument Serif `Memento.` 字标、衬线日期、柔和圆形搜索按钮、30sp 衬线主问题、140dp 暖棕渐变麦克风按钮（径向柔光 + 3.2s 呼出细环 + 0.94 弹簧按压 + 轻触感）、带星芒的暖白空状态卡片、悬浮胶囊历史 / 设置入口。
+- **线性图标**：自绘圆头描边麦克风、搜索、历史、设置、返回图标与四角星芒，保持统一的 1.8dp 笔触。
+- **克制动效**：首屏错峰入场、导航淡入 + 短滑 + 微缩放、占位页轨道圆点 22s 慢旋转、按钮按压弹簧与触感反馈；所有参数集中在 `Motion.kt`。
+- Compose Navigation 导航框架：Home / Recording / History / Search / Settings / NoteDetail 六个路由、NoteDetail 的 `Long` 参数解析。
 - 非 Home 页面为如实标注的“即将接入”占位页，不伪造录音 / 识别 / 便签数据。
 - 单元测试 4 个、Compose 导航仪器测试 6 个、Android Lint 检查、模拟器安装启动与截图验证（结果见 [TEST_REPORT](docs/TEST_REPORT.md)）。
 - Manifest 不声明 `INTERNET`、`RECORD_AUDIO` 等任何权限；关闭自动备份与设备迁移。
+
+## UI 质感升级（本轮）
+
+1. **字体**：拉丁品牌词使用 Instrument Serif，中文主问题 / 标题 / 日期 / 诗性文案使用 Noto Serif SC Regular / Medium / SemiBold；完整字体约 25 MB，`scripts/build_fonts.py` 将三档字重实例化并子集化到 UI 字符集（每档约 138 KB），字体与 SIL OFL 许可证随应用打包。
+2. **排版层次**：主问题 30sp / 42sp 行高 SemiBold；副文案系统 Sans 14sp、字距 +0.7sp；日期衬线 Medium 13sp、字距 +0.7sp；分区标题与空状态文案使用衬线，形成“编辑感标题 + 清晰系统正文”的对比。
+3. **交互**：麦克风与图标按钮按压弹簧缩放、阴影 / 色调变化与轻触感；底部入口为悬浮胶囊 dock，按压时底色、文字颜色与缩放同步过渡。
+4. **动效**：首屏 0–390ms 错峰淡入上移（只播一次）、麦克风呼出细环、导航短滑 + 微缩放转场、占位页星芒轨道慢旋转；不使用随机或伪造识别的动画。
+
+完整规范见 [docs/UI_DESIGN.md](docs/UI_DESIGN.md)。
 
 ## 技术栈与版本矩阵
 
@@ -26,6 +38,7 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 |---|---|
 | 语言 | Kotlin 2.2.21 |
 | UI | Jetpack Compose（BOM 2025.12.01 · Compose UI 1.10.0 · Material 3 1.4.0） |
+| 字体 | Instrument Serif（品牌词）+ Noto Serif SC 子集 400/500/600（展示标题）+ 系统 Sans（正文 / 控件）；SIL OFL 1.1 |
 | 架构 | 单 Activity + Compose Navigation，目标 MVVM + Repository + StateFlow |
 | 构建 | Android Gradle Plugin 8.13.2 · Gradle 8.14.3 · Gradle Kotlin DSL |
 | SDK | compileSdk / targetSdk 36 · minSdk 26（Android 8.0）· Build-Tools 36.1.0 |
@@ -63,6 +76,8 @@ app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 ```
 
 Linux / macOS 直接使用 `./gradlew :app:assembleDebug`。
+
+**字体资产**：子集字体与许可证已提交，普通构建无需重新生成。若 UI 新增了中文文案并希望继续使用衬线显示，可在有 `fonttools` 的 Python 3 环境中运行 `python scripts/build_fonts.py`（脚本从 Google Fonts 拉取源文件并带镜像回退）；未覆盖字符会按系统字体回退，不会乱码。
 
 ### Windows · CMD / PowerShell
 
@@ -127,11 +142,12 @@ Memento/
 │       │   │   │   └── navigation/         # MementoDestination、MementoNavHost
 │       │   │   ├── core/
 │       │   │   │   ├── common/             # TestTags
-│       │   │   │   └── designsystem/       # theme、component
+│       │   │   │   └── designsystem/       # theme（Color/Type/Fonts/Motion/Dimens）、component
 │       │   │   └── presentation/
 │       │   │       ├── common/             # PlaceholderScreen
 │       │   │       └── home/               # HomeScreen
-│       │   └── res/                        # 字符串、主题、图标、备份规则
+│       │   ├── assets/licenses/            # Instrument Serif / Noto Serif SC OFL 文本
+│       │   └── res/                        # 字符串、主题、自绘图标、字体、备份规则
 │       ├── test/                           # JUnit 单元测试
 │       └── androidTest/                    # Compose 导航仪器测试
 ├── docs/
@@ -149,7 +165,9 @@ Memento/
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/
-├── scripts/build.sh
+├── scripts/
+│   ├── build.sh                            # Git Bash / MSYS2 构建入口
+│   └── build_fonts.py                      # 字体子集化与许可证同步
 ├── writing-block.md                        # 原始项目开发方案
 ├── README.md
 └── build.gradle.kts · settings.gradle.kts · gradle.properties
@@ -164,7 +182,7 @@ Memento/
 | [writing-block.md](writing-block.md) | 原始完整项目开发方案与任务书 |
 | [docs/PRD.md](docs/PRD.md) | 产品需求摘要、页面、约束与验收标准 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 架构原则、包结构、导航、版本矩阵、阶段门禁 |
-| [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | 颜色 / 排版 / 间距 / 首页布局 / 动效 / 无障碍 |
+| [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | 颜色 / 字体搭配与子集化 / 排版 / 首页布局 / 动效系统 / 无障碍 |
 | [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) | ASR 模型选型与验证门槛（待 Phase 1 填写结论） |
 | [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（待 Phase 1/3） |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | 数据库设计（待 Phase 4） |
@@ -177,7 +195,7 @@ Memento/
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| Phase 0 | 项目初始化：工程、构建、设计系统、首页、导航、Git | ✅ 完成，待验收 |
+| Phase 0 | 项目初始化：工程、构建、设计系统、首页、导航、Git（含 UI 质感升级） | ✅ 已完成 |
 | Phase 1 | ASR 模型验证：格式 / 张量 / 许可证 / 中文 / 英文 / 混说 / 流式 / 性能 | ⏳ 下一步 |
 | Phase 2 | 音频采集：权限、`AudioRecord`、PCM、分块、缓冲、音量、生命周期 | 待开始 |
 | Phase 3 | TFLite / LiteRT 推理与流式识别：加载、预处理、partial/final、异常恢复、性能统计 | 待开始 |

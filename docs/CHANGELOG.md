@@ -2,6 +2,28 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-15 · UI 质感升级（Phase 0 迭代）
+
+### Added
+
+- 品牌与展示字体：Instrument Serif（拉丁品牌词）+ Noto Serif SC 子集（400 / 500 / 600，中文 / 拉丁编辑感标题），均为 SIL OFL 1.1；许可证随 APK 打包在 `assets/licenses/`。
+- `scripts/build_fonts.py` 可复现字体管线：下载上游变量字体、实例化三档字重、按 `strings.xml` 字符集子集化并同步许可证（每档约 138 KB，完整字体约 25 MB）。
+- `Fonts.kt`、`Motion.kt`、`MementoTextStyles` 与新增颜色 token（`AccentLight`、`AccentShade`、`SurfaceWarm`、`RimLight`、`Transparent`）。
+- 自绘 1.8dp 圆头线性图标：麦克风、搜索、历史、设置、返回与四角星芒。
+- 首页一次性错峰入场、麦克风呼出细环（3.2s）+ 静态径向柔光、按压弹簧缩放 / 阴影收拢 / 轻触感、图标按钮弹簧按压、悬浮底部 Dock 与按压反馈。
+- 占位页轨道环 + 暖白圆盘 + 星芒装饰与 22s 环绕圆点；转场加入 0.985 → 1 微缩放与更长减速曲线。
+
+### Changed
+
+- 首页排版升级：Instrument Serif `Memento.` 字标、衬线日期、30sp 衬线主问题、14sp 宽字距副文案、18sp 衬线分区标题、衬线空状态文案；正文 / 控件继续使用系统 Sans。
+- 主视觉与尺寸调整：麦克风按钮 136 → 140dp、光晕舞台 164 → 168dp、顶栏 56 → 64dp；新增 56dp 悬浮入口与 112dp 占位页装饰。
+- 图标按钮由 Material `IconButton` 改为柔和圆形自绘按钮（暖白半透明底 + 发丝描边 + 轻暖阴影 + 弹簧按压）。
+- 导航转场更新为 340ms 进入 / 200ms 退出，`MementoMotion.Emphasized` / `Standard` 曲线。
+
+### Fixed
+
+- 字体下载源不稳定：脚本增加镜像回退（ghfast / gh-proxy）与文件完整性校验，避免把未完成的字体缓存当作完整文件。
+
 ## [0.1.0] - 2026-12-15 · Phase 0 项目初始化
 
 ### Added

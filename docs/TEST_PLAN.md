@@ -12,7 +12,7 @@
 | 构建与产物检查 | `assembleDebug`、`apkanalyzer` / `aapt2` | APK 生成、包信息、权限列表（确认无 INTERNET） |
 | 手工 / 模拟器验收 | API 36 模拟器（Pixel 7） | 安装、启动、截图、页面导航、断网行为 |
 
-模拟器：`memento_api36`（Pixel 7 / Android 16 / API 36 / x86_64 / google_apis），工作区自包含的 `ANDROID_AVD_HOME`，WHPX 加速。
+模拟器：`memento_api36`（Pixel 7 设备模板，实际配置 720×1280、320dpi、4 核、2GB RAM；Android 16 / API 36 / x86_64 / google_apis），工作区自包含的 `ANDROID_AVD_HOME`，WHPX 加速。
 
 ## 2. Phase 0 测试用例
 
@@ -35,6 +35,19 @@
 | P0-M4 | 真机式点击导航 | `input tap` / uiautomator / Compose 测试 | 首页四个入口均能进入对应占位页并返回 |
 | P0-M5 | 权限与离线边界 | 检查打包后的 APK 权限 | 无任何权限（无 INTERNET、无 RECORD_AUDIO） |
 | P0-M6 | Lint 检查 | `:app:lintDebug` | 无 error（warning 需逐条确认） |
+
+### 2.1 UI 质感升级测试项（2026-12-15）
+
+| 编号 | 用例 | 方法 | 预期 |
+|---|---|---|---|
+| P0-UI1 | 字体资产完整 | 列出 `res/font/` 与 `assets/licenses/` | 4 个 TTF + 2 份 OFL 文本；Noto 三档字重可加载 |
+| P0-UI2 | 字体字符覆盖 | Python fontTools 检查 cmap | Noto 三档覆盖 `strings.xml` 全部字符（缺失 0）；Instrument 仅用于拉丁品牌词 |
+| P0-UI3 | 字体打包进 APK | 检查 APK zip 条目 | `res/font/*.ttf` 与 `assets/licenses/*.txt` 存在 |
+| P0-UI4 | 字体与排版渲染 | 模拟器截图核对 | 品牌词、中文衬线标题、日期、空状态、占位页标题均正常渲染，无豆腐块 / 错位 |
+| P0-UI5 | 动效下功能回归 | 安装新 APK 后运行 `adb shell am instrument` | 6 个导航仪器测试全部通过，入场 / 无限装饰动画不阻塞测试 |
+| P0-UI6 | 按压 / 触感微交互 | 模拟器点击麦克风、搜索、历史、设置、返回 | 页面跳转正常、无崩溃；按压态缩放与色调切换生效 |
+| P0-UI7 | 布局无溢出 | 720×1280 下截图检查 | 首页与占位页内容完整显示，无裁切、重叠或台阶错位 |
+| P0-UI8 | 构建 / 单元 / Lint 回归 | `assembleDebug`、`testDebugUnitTest`、`lintDebug` | 构建成功；4/4 单元测试通过；Lint 0 error |
 
 ## 3. 后续阶段测试重点（提前约定）
 

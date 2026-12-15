@@ -40,9 +40,8 @@ com.memento
 │   ├── common
 │   │   └── TestTags              # UI 测试共享 semantics tag
 │   └── designsystem
-│       ├── component             # MementoIconButton 等基础组件
-│       ├── icon                  # 预留：自定义 ImageVector / 图标封装
-│       └── theme                 # Color / Type / Dimens / Shapes / Theme
+│       ├── component             # MementoIconButton 等基础组件（弹簧按压 + 轻触感）
+│       └── theme                 # Color / Type / Fonts / Motion / Dimens / Shapes / Theme
 └── presentation
     ├── common
     │   └── PlaceholderScreen     # 后续阶段功能的明确占位页
@@ -76,14 +75,21 @@ com.memento
 | NoteDetail | `note/{noteId}` | `noteId: Long` | 占位（Phase 4–5 接入） |
 
 - 起始目的地：`home`。
-- 页面过渡：进入 300ms 淡入 + 1/12 屏宽短距离右滑；退出 180ms 淡出；返回 240ms 淡入 / 260ms 淡出 + 短距离滑出（`FastOutSlowInEasing` / `LinearOutSlowInEasing`）。
+- 页面过渡：进入 340ms 淡入 + 1/14 屏宽短距离右滑 + 0.985 → 1 微缩放；退出 200ms 淡出；返回前页淡入 300ms + 1/18 屏宽左滑与微缩放 340ms，当前页淡出 200ms + 右滑 1/14 300ms；曲线使用 `MementoMotion.Emphasized`（`CubicBezierEasing(0.2, 0, 0, 1)`）与 `Standard`。
 - 返回行为：占位页左上角返回按钮调用 `popBackStack()`；后续 Recording 等页面需明确弹出/保存策略。
 - Home 的麦克风、搜索、历史、设置入口均已连接到对应路由，便于在真实功能接入前验证导航框架。
 
 ## 5. 设计系统
 
-- 颜色、字体、间距、圆角、触控最小尺寸全部集中在 `core/designsystem/theme`，页面禁止硬编码颜色（详见 `docs/UI_DESIGN.md`）。
-- `MementoTheme` 将品牌色映射到 Material 3 `lightColorScheme`；后续新增组件直接使用 `MaterialTheme.colorScheme` 或 `MementoColors` 语义 token。
+- 颜色、字体、间距、圆角、触控最小尺寸、动效参数全部集中在 `core/designsystem/theme`，页面禁止硬编码颜色；统一规范见 `docs/UI_DESIGN.md`。
+- `MementoTheme` 将品牌色映射到 Material 3 `lightColorScheme`；新增组件直接使用 `MaterialTheme.colorScheme`、`MementoColors`、`MementoTextStyles` 与 `MementoMotion` 语义 token。
+- **字体资产**：
+  - `Fonts.kt` 定义 `BrandSerifFamily`（Instrument Serif，拉丁品牌词）与 `DisplaySerifFamily`（Noto Serif SC 400/500/600，中文/拉丁编辑感标题）。
+  - 正文、控件与动态用户内容使用系统无衬线，保证任意语种与字符完整覆盖。
+  - `scripts/build_fonts.py` 是可复现的字体管线：下载上游 OFL 变量字体 → 实例化三档字重 → 按 `strings.xml` 字符集子集化 → 输出到 `res/font/` 并同步 OFL 许可证到 `assets/licenses/`。当前每档约 138 KB（完整变量字体约 25 MB）。字体文件与许可证随仓库提交，普通构建无需运行脚本或联网。
+  - 修改 UI 中文文案后，若希望新字符继续使用衬线显示，重新运行 `python scripts/build_fonts.py`；未覆盖字符会回退到系统字体，不会显示方框。
+- **动效系统**：`Motion.kt` 集中定义曲线、时长与弹簧；页面只组合展示层动效（入场错峰、麦克风呼出细环、按压弹簧、轨道慢旋转、转场），不参与音频与推理线程。
+- **图标**：`res/drawable/ic_*.xml` 为自绘 1.8dp 圆头线性图标（mic / search / history / settings / arrow_back / spark），与 `MementoIconButton` 的 48dp 柔和圆形按压容器配合。
 
 ## 6. 规划中的数据与语音链路（后续阶段）
 

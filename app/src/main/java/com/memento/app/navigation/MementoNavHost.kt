@@ -1,10 +1,9 @@
 package com.memento.app.navigation
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
@@ -15,21 +14,21 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.memento.app.R
+import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.presentation.common.PlaceholderScreen
 import com.memento.presentation.home.HomeScreen
 
-private const val ENTER_DURATION_MS = 300
-private const val EXIT_DURATION_MS = 180
-private const val POP_ENTER_DURATION_MS = 240
-private const val POP_EXIT_DURATION_MS = 260
-private const val SLIDE_FRACTION = 12
+private const val ENTER_SLIDE_FRACTION = 14
+private const val POP_ENTER_SLIDE_FRACTION = 18
+private const val ENTER_SCALE = 0.985f
 
 /**
  * Application navigation graph.
  *
- * Lightweight fade + short horizontal slide transitions keep page changes calm and smooth.
- * Only Home is fully implemented in Phase 0; the remaining destinations are explicit
- * placeholders until their real modules land in later phases.
+ * Page transitions pair a short horizontal slide with a fade and a barely perceptible scale
+ * change, using the emphasized decelerate curve from [MementoMotion]. Only Home is fully
+ * implemented in Phase 0; the remaining destinations are explicit placeholders until their real
+ * modules land in later phases.
  */
 @Composable
 fun MementoNavHost(
@@ -41,22 +40,68 @@ fun MementoNavHost(
         startDestination = MementoDestination.Home.route,
         modifier = modifier,
         enterTransition = {
-            fadeIn(tween(ENTER_DURATION_MS, easing = FastOutSlowInEasing)) +
-                slideInHorizontally(tween(ENTER_DURATION_MS, easing = FastOutSlowInEasing)) { fullWidth ->
-                    fullWidth / SLIDE_FRACTION
-                }
+            fadeIn(
+                animationSpec = tween(
+                    durationMillis = MementoMotion.ENTER_MS,
+                    easing = MementoMotion.Emphasized,
+                ),
+            ) +
+                slideInHorizontally(
+                    animationSpec = tween(
+                        durationMillis = MementoMotion.ENTER_MS,
+                        easing = MementoMotion.Emphasized,
+                    ),
+                ) { fullWidth -> fullWidth / ENTER_SLIDE_FRACTION } +
+                scaleIn(
+                    animationSpec = tween(
+                        durationMillis = MementoMotion.ENTER_MS,
+                        easing = MementoMotion.Emphasized,
+                    ),
+                    initialScale = ENTER_SCALE,
+                )
         },
         exitTransition = {
-            fadeOut(tween(EXIT_DURATION_MS, easing = LinearOutSlowInEasing))
+            fadeOut(
+                animationSpec = tween(
+                    durationMillis = MementoMotion.EXIT_MS,
+                    easing = MementoMotion.Standard,
+                ),
+            )
         },
         popEnterTransition = {
-            fadeIn(tween(POP_ENTER_DURATION_MS, easing = FastOutSlowInEasing))
+            fadeIn(
+                animationSpec = tween(
+                    durationMillis = MementoMotion.ENTER_MS - 40,
+                    easing = MementoMotion.Emphasized,
+                ),
+            ) +
+                slideInHorizontally(
+                    animationSpec = tween(
+                        durationMillis = MementoMotion.ENTER_MS,
+                        easing = MementoMotion.Emphasized,
+                    ),
+                ) { fullWidth -> -fullWidth / POP_ENTER_SLIDE_FRACTION } +
+                scaleIn(
+                    animationSpec = tween(
+                        durationMillis = MementoMotion.ENTER_MS,
+                        easing = MementoMotion.Emphasized,
+                    ),
+                    initialScale = ENTER_SCALE,
+                )
         },
         popExitTransition = {
-            fadeOut(tween(EXIT_DURATION_MS, easing = LinearOutSlowInEasing)) +
-                slideOutHorizontally(tween(POP_EXIT_DURATION_MS, easing = FastOutSlowInEasing)) { fullWidth ->
-                    fullWidth / SLIDE_FRACTION
-                }
+            fadeOut(
+                animationSpec = tween(
+                    durationMillis = MementoMotion.EXIT_MS,
+                    easing = MementoMotion.Standard,
+                ),
+            ) +
+                slideOutHorizontally(
+                    animationSpec = tween(
+                        durationMillis = MementoMotion.ENTER_MS - 40,
+                        easing = MementoMotion.Emphasized,
+                    ),
+                ) { fullWidth -> fullWidth / ENTER_SLIDE_FRACTION }
         },
     ) {
         composable(MementoDestination.Home.route) {
