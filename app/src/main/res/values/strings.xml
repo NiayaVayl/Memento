@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Memento</string>
+
+    <!-- Home -->
+    <string name="home_greeting">此刻有什么想法？</string>
+    <string name="home_subtitle">轻触，记录你的灵感。</string>
+    <string name="home_recent_title">最近记录</string>
+    <string name="home_empty_recent">你的灵感将从这里开始。</string>
+    <string name="home_date_format">%1$d月%2$d日 · %3$s</string>
+    <string-array name="weekdays">
+        <item>星期一</item>
+        <item>星期二</item>
+        <item>星期三</item>
+        <item>星期四</item>
+        <item>星期五</item>
+        <item>星期六</item>
+        <item>星期日</item>
+    </string-array>
+
+    <!-- Actions / accessibility -->
+    <string name="action_search">搜索</string>
+    <string name="action_settings">设置</string>
+    <string name="action_history">历史记录</string>
+    <string name="action_back">返回</string>
+    <string name="action_start_recording">开始录音</string>
+
+    <!-- Placeholder pages (replaced by real features in later phases) -->
+    <string name="placeholder_recording_title">实时录音</string>
+    <string name="placeholder_recording_desc">真实音频采集与本地流式识别将在 Phase 2–3 接入。</string>
+    <string name="placeholder_history_title">历史记录</string>
+    <string name="placeholder_history_desc">本地便签数据库将在 Phase 4 接入。</string>
+    <string name="placeholder_search_title">搜索</string>
+    <string name="placeholder_search_desc">搜索功能将在本地便签数据库完成后接入。</string>
+    <string name="placeholder_settings_title">设置</string>
+    <string name="placeholder_settings_desc">设置项将在对应功能真实可用后接入。</string>
+    <string name="placeholder_note_title">便签详情</string>
+    <string name="placeholder_note_desc">便签详情与编辑将在数据库完成后接入。</string>
+    <string name="placeholder_stage_label">即将接入</string>
+    <string name="placeholder_note_id_format">便签 ID：%1$d</string>
+</resources>

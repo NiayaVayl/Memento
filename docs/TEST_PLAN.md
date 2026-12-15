@@ -1,0 +1,67 @@
+# Memento · 测试计划
+
+> 每个阶段都必须执行测试并在 `docs/TEST_REPORT.md` 记录真实结果。本计划随阶段推进补充用例。
+
+## 1. 测试层级
+
+| 层级 | 工具 | 覆盖内容 |
+|---|---|---|
+| 静态检查 | Gradle / Kotlin 编译、Android Lint | 工程可编译、资源与 Manifest 合法、明显静态问题 |
+| 单元测试 | JUnit 4（`app/src/test`） | 纯 Kotlin 逻辑：路由、后续的解码器、文本拼接、Repository 等 |
+| 仪器 / UI 测试 | AndroidX Test + Compose UI Test（`app/src/androidTest`） | 真实 Activity 启动、导航、后续的权限与录音/数据库流程 |
+| 构建与产物检查 | `assembleDebug`、`apkanalyzer` / `aapt2` | APK 生成、包信息、权限列表（确认无 INTERNET） |
+| 手工 / 模拟器验收 | API 36 模拟器（Pixel 7） | 安装、启动、截图、页面导航、断网行为 |
+
+模拟器：`memento_api36`（Pixel 7 / Android 16 / API 36 / x86_64 / google_apis），工作区自包含的 `ANDROID_AVD_HOME`，WHPX 加速。
+
+## 2. Phase 0 测试用例
+
+| 编号 | 用例 | 方法 | 预期 |
+|---|---|---|---|
+| P0-B1 | 工程构建 | `:app:assembleDebug` | BUILD SUCCESSFUL，生成 `app/build/outputs/apk/debug/app-debug.apk` |
+| P0-U1 | 便签详情路由包含 ID | `MementoDestinationTest.noteDetailRouteEmbedsTheNoteId` | `createRoute(42L) == "note/42"` |
+| P0-U2 | 路由参数声明正确 | `MementoDestinationTest.noteDetailRouteDeclaresItsArgument` | `note/{noteId}` |
+| P0-U3 | 所有路由唯一 | `MementoDestinationTest.allRoutesAreUnique` | 无重复路由 |
+| P0-U4 | 主路由集合完整 | `MementoDestinationTest.primaryRoutesContainEveryEntryPage` | home/recording/history/search/settings |
+| P0-I1 | 首页为起始页且入口齐全 | `MementoNavigationTest.homeIsTheStartDestination` | 首页可见，麦克风/搜索/历史/设置入口可见 |
+| P0-I2 | 麦克风 → 录音占位 → 返回 | `microphoneButtonOpensRecordingAndBackReturnsHome` | 进入“实时录音”，返回首页 |
+| P0-I3 | 搜索 → 搜索占位 → 返回 | `searchButtonOpensSearchAndBackReturnsHome` | 进入“搜索”，返回首页 |
+| P0-I4 | 历史 → 历史占位 → 返回 | `historyButtonOpensHistoryAndBackReturnsHome` | 进入“历史记录”，返回首页 |
+| P0-I5 | 设置 → 设置占位 → 返回 | `settingsButtonOpensSettingsAndBackReturnsHome` | 进入“设置”，返回首页 |
+| P0-I6 | 四个主入口可连续往返 | `everyPrimaryDestinationCanBeOpenedSequentially` | 每次返回后首页仍可交互 |
+| P0-M1 | 安装到模拟器 | `adb install -r app-debug.apk` | Success |
+| P0-M2 | 启动应用 | `am start` + `dumpsys activity` | 前台 Activity 为 `com.memento.app/.MainActivity`，进程存活 |
+| P0-M3 | 首页视觉检查 | 截图核对 | 米白背景、深灰文字、暖棕麦克风按钮、留白与间距符合规范，无裁切/溢出 |
+| P0-M4 | 真机式点击导航 | `input tap` / uiautomator / Compose 测试 | 首页四个入口均能进入对应占位页并返回 |
+| P0-M5 | 权限与离线边界 | 检查打包后的 APK 权限 | 无任何权限（无 INTERNET、无 RECORD_AUDIO） |
+| P0-M6 | Lint 检查 | `:app:lintDebug` | 无 error（warning 需逐条确认） |
+
+## 3. 后续阶段测试重点（提前约定）
+
+### Phase 1 · ASR 模型验证
+
+- 模型文件格式与元数据、输入/输出张量形状与类型、采样率/特征/归一化要求。
+- 桌面端真实推理；中文普通话、英文、中英混合音频；流式状态支持与 partial/final 能力。
+- 模型许可证、文件大小、内存占用、单帧/实时率（RTF）性能；TFLite / LiteRT Interpreter 兼容性。
+- 若不合格：输出 `MODEL_REPORT.md` 风险报告，提交技术路线决策，不擅自替换。
+
+### Phase 2 · 音频采集
+
+- 真实 `AudioRecord` 16kHz 单声道 PCM16 采集（按 Phase 1 模型要求最终确定参数）。
+- 权限授予 / 拒绝 / 永久拒绝；麦克风被占用与异常；开始/停止/释放；UI 线程不阻塞；PCM 分块正确性与音量检测。
+
+### Phase 3 · 推理与流式识别
+
+- 真实 Interpreter 加载与推理；连续语音多段处理；partial 实时更新；final 稳定性；不重复拼接。
+- 异常恢复、连续多段录音、性能统计（加载耗时、每帧推理耗时、RTF、峰值内存）。
+
+### Phase 4 · 数据库与便签
+
+- Room 建表/迁移；自动保存；编辑自动保存；删除；按日期分组；标题+正文搜索；空状态；并发写入。
+- 重启 App 后数据仍在；不丢字；删除后可预期。
+
+### Phase 5–7 · UI / 集成 / 性能与验收
+
+- 全链路：真实麦克风 → 本地识别 → 实时文字 → 自动保存 → 历史/详情/编辑/删除/搜索。
+- 中英文识别质量、断网（飞行模式）完整流程、连续多段录音、低端性能、内存与耗电。
+- 最终 APK 安装启动与人工验收演示。

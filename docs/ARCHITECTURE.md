@@ -1,0 +1,130 @@
+# Memento · 架构设计
+
+> 状态：Phase 0（项目初始化）  
+> 适用代码：`app/src/main/java/com/memento/`
+
+## 1. 架构原则
+
+- **分层**：`Presentation → Domain → Data / Speech`，依赖方向只能向下。
+  - Presentation 只依赖 Domain（后续通过 ViewModel + StateFlow 暴露状态）。
+  - Domain 是纯 Kotlin 的模型、Repository 接口与 UseCase，不依赖 Android UI 或具体推理库。
+  - Data 实现便签持久化（Room / SQLite）。
+  - Speech 封装 `AudioRecord`、音频预处理、TFLite / LiteRT Interpreter、解码与流式引擎。
+- **单一 Activity + Compose**：`MainActivity` 只负责 edge-to-edge 与挂载 `MementoApp()`，业务状态不放在 Activity。
+- **离线优先**：核心识别完全本地；Manifest 中刻意不申请 `INTERNET` 权限，保证不会依赖云端 ASR。
+- **先验证后开发**：ASR 模型、AudioRecord、流式解码按阶段验证后再做完整 UI。
+
+## 2. Phase 0 决策
+
+| 决策 | 结论 | 理由 |
+|---|---|---|
+| Gradle 模块 | 单 `:app` 模块，包结构分层 | Phase 0 最小可运行；避免空模块拖慢构建。包边界按目标架构划分，后续当 `speech` / `data` 规模变大时可平滑拆成 Gradle 模块 |
+| 导航 | Navigation Compose + 字符串路由 + `sealed interface MementoDestination` | 不引入序列化插件；类型安全的常量集中管理，便于测试 |
+| 主题 | 固定暖光主题，关闭动态取色 | 保证产品视觉一致性，符合设计规范 |
+| DI | Phase 0 不引入 DI 框架 | 尚无 Repository / Engine 实例需要装配；引入时再评估（手工构造优先，必要时 Hilt） |
+| 权限 | Phase 0 不声明任何权限 | `RECORD_AUDIO` 与权限引导随 Phase 2 的真实 AudioRecord 一起加入 |
+| 备份 | `android:allowBackup="false"` | 本地隐私优先；避免便签数据被自动备份到云端 |
+| 版本管理 | Version Catalog (`gradle/libs.versions.toml`) | 依赖版本集中、可审计；与开发方案要求记录版本一致 |
+
+## 3. 包结构与职责
+
+```text
+com.memento
+├── app
+│   ├── MainActivity              # 唯一 Activity，edge-to-edge 宿主
+│   ├── MementoApp                # 根 Composable：主题 + NavHost
+│   └── navigation
+│       ├── MementoDestination    # 全部路由定义（sealed interface）
+│       └── MementoNavHost        # NavHost 组装、页面过渡、参数解析
+├── core
+│   ├── common
+│   │   └── TestTags              # UI 测试共享 semantics tag
+│   └── designsystem
+│       ├── component             # MementoIconButton 等基础组件
+│       ├── icon                  # 预留：自定义 ImageVector / 图标封装
+│       └── theme                 # Color / Type / Dimens / Shapes / Theme
+└── presentation
+    ├── common
+    │   └── PlaceholderScreen     # 后续阶段功能的明确占位页
+    └── home
+        └── HomeScreen            # 首页（真实布局与导航入口）
+```
+
+后续阶段加入（目录与边界先约定）：
+
+| 包 | 内容 | 计划阶段 |
+|---|---|---|
+| `domain/model`, `domain/repository`, `domain/usecase` | Note 模型、NoteRepository 接口、保存/编辑/搜索用例 | Phase 4 |
+| `data/database`, `data/dao`, `data/entity`, `data/repository` | Room Database、DAO、Entity、Repository 实现 | Phase 4 |
+| `speech/audio` | AudioRecord 封装、PCM 分块、音量、生命周期 | Phase 2 |
+| `speech/preprocessing` | PCM → 模型输入特征（按 Phase 1 模型要求实现） | Phase 1/3 |
+| `speech/model` | 模型配置、资源读取 | Phase 1/3 |
+| `speech/inference` | Interpreter 初始化、输入输出张量、推理执行 | Phase 1/3 |
+| `speech/decoder` | 解码策略、partial/final 文本拼接 | Phase 3 |
+| `speech/engine` | 流式识别引擎、状态与错误恢复、性能统计 | Phase 3 |
+| `presentation/*` | recording / notes / history / search / settings 页面与 ViewModel | Phase 5 |
+
+## 4. 导航设计
+
+| 目的地 | 路由 | 参数 | Phase 0 状态 |
+|---|---|---|---|
+| Home | `home` | – | 真实首页 |
+| Recording | `recording` | – | 占位（Phase 2–3 接入） |
+| History | `history` | – | 占位（Phase 4–5 接入） |
+| Search | `search` | – | 占位（Phase 4–5 接入） |
+| Settings | `settings` | – | 占位（后续接入） |
+| NoteDetail | `note/{noteId}` | `noteId: Long` | 占位（Phase 4–5 接入） |
+
+- 起始目的地：`home`。
+- 页面过渡：进入 300ms 淡入 + 1/12 屏宽短距离右滑；退出 180ms 淡出；返回 240ms 淡入 / 260ms 淡出 + 短距离滑出（`FastOutSlowInEasing` / `LinearOutSlowInEasing`）。
+- 返回行为：占位页左上角返回按钮调用 `popBackStack()`；后续 Recording 等页面需明确弹出/保存策略。
+- Home 的麦克风、搜索、历史、设置入口均已连接到对应路由，便于在真实功能接入前验证导航框架。
+
+## 5. 设计系统
+
+- 颜色、字体、间距、圆角、触控最小尺寸全部集中在 `core/designsystem/theme`，页面禁止硬编码颜色（详见 `docs/UI_DESIGN.md`）。
+- `MementoTheme` 将品牌色映射到 Material 3 `lightColorScheme`；后续新增组件直接使用 `MaterialTheme.colorScheme` 或 `MementoColors` 语义 token。
+
+## 6. 规划中的数据与语音链路（后续阶段）
+
+```text
+AudioRecord (16kHz mono PCM16, Phase 2)
+   → 分块 / 环形缓冲 / 音量检测
+   → 预处理 (按 Phase 1 验证的模型输入格式)
+   → TFLite / LiteRT Interpreter (本地真实推理, Phase 3)
+   → 解码器 (greedy / CTC / 模型对应解码, Phase 3)
+   → StreamingAsrEngine (partial/final, 错误恢复, 性能统计)
+   → RecordingViewModel (StateFlow<RecordingUiState>, Phase 5)
+   → NoteRepository (Room, Phase 4) → 自动保存 → NoteDetail / History / Search
+```
+
+- 流式状态管理必须区分 `confirmedText` 与 `partialText`，禁止把 partial 结果重复追加。
+- 录音、推理、数据库操作全部在后台调度器执行，UI 只消费 `StateFlow`。
+- 识别语言设置（自动 / 中文优先 / 英文优先）必须映射到真实模型能力；Phase 1 验证后再确定。
+
+## 7. 版本矩阵（Phase 0 记录）
+
+| 项 | 版本 |
+|---|---|
+| Android Gradle Plugin | 8.13.2 |
+| Gradle | 8.14.3 |
+| Kotlin | 2.2.21 |
+| Compose Compiler Gradle Plugin | 2.2.21（与 Kotlin 一致） |
+| Compose BOM | 2025.12.01（Compose UI 1.10.0 / Material3 1.4.0） |
+| Navigation Compose | 2.9.7 |
+| Lifecycle | 2.9.4 |
+| Activity Compose | 1.12.2 |
+| Core KTX | 1.17.0 |
+| Kotlin Coroutines | 1.10.2 |
+| compileSdk / targetSdk | 36 / 36 |
+| minSdk | 26（Android 8.0） |
+| Build-Tools | 36.1.0 |
+| Java 工具链（编译目标 17） | Gradle 运行 JDK 21（Gradle 8.14.3 支持 JDK 17–24） |
+| TensorFlow Lite / LiteRT 运行时 | 待 Phase 1 模型验证后锁定 |
+| Room | 待 Phase 4 引入（计划使用 KSP 生成） |
+
+> 注意：Android Studio 2026.2.1 自带的 JBR 25 高于 Gradle 8.14.3 支持范围（17–24）。在 Android Studio 中打开项目时，请把 **Gradle JDK** 指向 JDK 17–24（推荐 21）；命令行构建验证使用 JDK 21。
+
+## 8. 阶段门禁
+
+每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1 的模型验证（格式、I/O 张量、许可证、桌面端推理、中英文识别、流式能力、Android 兼容与性能）通过前，不进入 Phase 2/3 的完整实现。

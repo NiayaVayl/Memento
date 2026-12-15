@@ -1,0 +1,27 @@
+# Gradle / Android build outputs
+.gradle/
+.gradle-home/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+captures/
+.cxx/
+.externalNativeBuild/
+.kotlin/
+
+# Local tooling and scratch space (never committed)
+.tools/
+.tmp/
+.scratch/
+.android-home/
+.avd-home/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# OS files
+.DS_Store
+Thumbs.db
