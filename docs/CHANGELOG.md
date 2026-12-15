@@ -2,6 +2,13 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-15 · 选型确认与提交规范
+
+### Changed
+
+- 项目负责人确认采用 **方案 A**：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）；方案 B（Nemotron 原生流式）与方案 C（Qwen3-ASR-0.6B）保留为后续备选；Phase 2 音频采集启动。
+- Git 提交信息统一采用 **约定式提交（Conventional Commits）**：`类型(范围): 中文描述`；此前 3 条提交已改写为 `chore(init)`、`feat(ui)`、`test(asr)` 前缀（内容与树对象不变），并修正了 Phase 1 提交正文中的字面 `\n` 转义。
+
 ## [Unreleased] - 2026-12-15 · Phase 1 ASR 模型验证
 
 ### Added

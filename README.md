@@ -5,7 +5,7 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 1 · ASR 模型验证（已完成实测，等待选型确认）**  
+> **当前状态：Phase 1 · ASR 模型验证已完成，项目负责人已确认方案 A（SenseVoice-Small Q8）；Phase 2 音频采集进行中**  
 > Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 已完成真实 TFLite/LiteRT 推理与 Android 互操作验证，建议采用 **SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**，并已如实报告流式、混合语言与许可证差距（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）。**真实音频采集、生产 ASR 集成、Room 数据库与完整便签功能尚未实现**；当前不存在任何模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
@@ -32,7 +32,7 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 
 完整规范见 [docs/UI_DESIGN.md](docs/UI_DESIGN.md)。
 
-## Phase 1 · ASR 模型验证（已完成，待选型确认）
+## Phase 1 · ASR 模型验证（已完成，方案 A 已确认）
 
 真实音频（5 段 FLEURS 普通话 + 3 段 FLEURS 英文 + JFK 演讲 + CosyVoice 中文 + 1 段构造中英混合）、真实 TFLite/LiteRT 推理，桌面与 Android 模拟器均已完成；完整数据与决策请求见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)，复现方式见 [phase1/README.md](phase1/README.md)。
 
@@ -45,10 +45,9 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 
 其他候选（Qwen3-ASR-0.6B 793.9 MB/959.6 MB `.litertlm`、Nemotron-3.5-ASR-Streaming-0.6B 约 1.26 GB 真流式、TensorFlowASR 无官方中文权重）均只完成调研，未下载/未实测，原因与数据见报告。
 
-**待项目负责人确认（Phase 1 门禁）**：
-- 方案 A（推荐）：接受 SenseVoice 的滑窗分桶 CTC 流式实现、257 MB 体积/较高内存、以及单窗中英混合的语言切换限制，并完成上游许可证复核；
-- 方案 B：若必须原生流式，批准评估 Nemotron（约 1.26 GB、约 2.6 GB 峰值内存）；
-- 方案 C：若必须 Apache-2.0 且中文优先，批准评估 Qwen3-ASR-0.6B（约 794 MB/960 MB）。
+**项目负责人决策（2026-12-15）**：选择 **方案 A（推荐）**——采用 **SenseVoice-Small Q8 LiteRT**，以分桶 CTC + 滑窗更新 + 逐窗语言检测实现流式识别。方案 B（Nemotron 原生流式）与方案 C（Qwen3-ASR-0.6B）保留为后续可重新评估的备选。
+
+后续按方案 A 执行，并在 Phase 3/7 持续跟踪以下已确认风险：非原生流式（窗口级 partial 合并/去重）、单窗中英混合只能转写一种语言、上游 FunASR MODEL_LICENSE 需完成许可复核、257 MB 体积与较高内存开销。识别运行时仍坚持 TFLite/LiteRT，不引入 ONNX、云端或系统语音识别替代。
 
 在确认前不将 ASR 运行时或模型接入正式 App；不擅自更换为 ONNX / 云端 / 系统语音识别。
 
@@ -227,15 +226,15 @@ Memento/
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | Phase 0 | 项目初始化：工程、构建、设计系统、首页、导航、Git（含 UI 质感升级） | ✅ 已完成 |
-| Phase 1 | ASR 模型验证：格式 / 张量 / 许可证 / 中文 / 英文 / 混说 / 流式 / 性能 | ✅ 实测完成，⏳ 等待选型确认 |
-| Phase 2 | 音频采集：权限、`AudioRecord`、PCM、分块、缓冲、音量、生命周期 | ⏳ 下一步（选型确认后） |
+| Phase 1 | ASR 模型验证：格式 / 张量 / 许可证 / 中文 / 英文 / 混说 / 流式 / 性能 | ✅ 已完成，方案 A 已确认 |
+| Phase 2 | 音频采集：权限、`AudioRecord`、PCM、分块、缓冲、音量、生命周期 | ⏳ 进行中（AudioRecorder 模块实现） |
 | Phase 3 | TFLite / LiteRT 推理与流式识别：加载、预处理、partial/final、异常恢复、性能统计 | 待开始 |
 | Phase 4 | 数据库与便签系统：Room、自动保存、编辑、删除、历史、搜索 | 待开始 |
 | Phase 5 | 完整 UI 与交互动效 | 待开始 |
 | Phase 6 | 模块集成与端到端验收 | 待开始 |
 | Phase 7 | 性能优化、APK 与最终报告 | 待开始 |
 
-**Phase 1 的模型验证报告已提交；其中流式、中英混合与许可证差距需项目负责人确认（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) §1.6），确认前不进入 Phase 2/3 的完整开发。**
+**Phase 1 选型已确认（方案 A，见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) §1.6）；Phase 2 音频采集模块已启动，后续按方案 A 进入 Phase 3 集成。**
 
 ## 工程约束
 

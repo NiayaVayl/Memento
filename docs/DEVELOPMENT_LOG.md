@@ -181,3 +181,11 @@
 - 但按第 21 节机制，以下差距必须由项目负责人确认，尚未进入生产集成：① 非原生流式（分窗 + 窗口级输出，首字约 1.2 s 主机模拟）；② 单窗中英混合弱（顺序切换可逐窗检测，句内混说未解决）；③ SenseVoice 上游许可证需确认；④ 257 MB 模型与主机 RSS +1.2 GB（Android 峰值内存待测）；⑤ 社区转换来源；⑥ 小样本（11 段）不足以替代大规模基准；⑦ Android 仅验证互操作，完整前端/流式实现留待 Phase 3。
 - 备选：若必须原生流式 → Nemotron-3.5-ASR-Streaming-0.6B LiteRT（约 1.26 GB、~2.6 GB 峰值、需 native runner，中文未独立验证）；若必须 Apache-2.0 → Qwen3-ASR-0.6B（约 794/960 MB，LiteRT-LM Omni 5 s 滑窗，未实测）；若只追求极小体积/英文 → Whisper-Tiny/Base。
 - 下一步：等待项目负责人确认方案 A/B/C 后再进入 Phase 2（AudioRecord）与 Phase 3（ASR Engine 集成）；Phase 1 报告与交付物已落盘并提交。UI / 导航 / 权限边界未改动；正式 APK 仍不包含 ASR 运行时或模型。
+
+---
+
+## 2026-12-15 · 选型确认与约定式提交
+
+- 项目负责人选择 Phase 1 推荐的 **方案 A**：SenseVoice-Small Q8 LiteRT（257.4 MB，分桶 CTC + 滑窗），接受非原生流式、单窗中英混合限制、上游 FunASR MODEL_LICENSE 需复核与较高内存开销；方案 B（Nemotron 原生流式）与方案 C（Qwen3-ASR-0.6B）保留为后续备选。据此启动 Phase 2。
+- Git 提交信息改用**约定式提交**：英文类型/范围前缀 + 中文描述。此前三条提交通过 `git commit-tree` plumbing 改写为：`chore(init): 初始化 Memento Android 工程（Phase 0）`、`feat(ui): 升级字体、动效与首页交互质感`、`test(asr): 完成 ASR 模型验证并提交选型报告`；树对象、作者时间与提交内容不变，`main`/`develop` 同步。顺带把 Phase 1 提交正文中字面 `\n` 转义改为真实换行，便于阅读。
+- 后续提交同样遵循约定式提交；类型按主要变更选择（`feat` / `fix` / `docs` / `test` / `chore` / `refactor` 等），范围可省略。

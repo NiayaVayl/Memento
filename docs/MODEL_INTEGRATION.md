@@ -1,6 +1,6 @@
 # Memento · ASR 模型集成说明
 
-> 状态：**Phase 1 验证已完成，待项目负责人确认选型；生产集成（Phase 3）尚未开始**。正式 App 目前不包含任何 ASR 运行时或模型；Phase 1 的 LiteRT 2.1.6 仅作为 `androidTest` 依赖用于兼容性验证，模型文件在 `.tools/models/` 中，不随 App 分发。
+> 状态：**Phase 1 已完成，项目负责人已于 2026-12-15 确认采用方案 A（SenseVoice-Small Q8 LiteRT，分桶 CTC + 滑窗）；Phase 2 音频采集已启动，生产 ASR 集成（Phase 3）尚未开始**。正式 App 目前不包含任何 ASR 运行时或模型；Phase 1 的 LiteRT 2.1.6 仅作为 `androidTest` 依赖用于兼容性验证，模型文件在 `.tools/models/` 中，不随 App 分发。
 
 ## Phase 1 已确认的候选契约（待选型确认后写入正式集成）
 

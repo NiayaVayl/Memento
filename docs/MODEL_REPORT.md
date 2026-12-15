@@ -2,7 +2,7 @@
 
 - **阶段**：Phase 1 · ASR 模型验证
 - **日期**：2026-12-15
-- **结论状态**：**真实推理与 Android 互操作验证已完成；选型建议为 SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。存在需要项目负责人确认的差距与风险，尚未进入生产集成。**
+- **结论状态**：**真实推理与 Android 互操作验证已完成；项目负责人已于 2026-12-15 确认采用方案 A：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。Phase 2 音频采集已启动；生产 ASR 集成留待 Phase 3，风险按 §7 持续跟踪。**
 - **原则**：没有凭模型名称、仓库说明或宣传直接下结论；下列所有“实测”数字都来自本仓库 `phase1/` 脚本或 Android 仪器测试的真实运行。
 
 ## 1. 结论摘要
@@ -28,11 +28,9 @@
    - SenseVoice-Small Q8：`sv_63` 加载 **4,579 ms**、推理 **564 ms**、19 token 与桌面一致；
    - Whisper-Tiny INT8：加载 **302 ms**、`encode` **485 ms**、贪心 `decode` **2,374 ms**、24 token 与桌面一致；
    - 3 个兼容性测试全部通过（`OK (3 tests)`，8.5 s）。这些测试使用桌面预计算特征/梅尔并以同一套 token 对照，验证的是**模型 + Interpreter + 张量签名兼容性**；完整 Android 前端、流式状态与性能仍属 Phase 3。
-6. **需要项目负责人确认的事项**（按第 21 节机制）：因为首选 SenseVoice 仍不满足“原生流式”且中英混合有差距，许可证也需要确认，**本报告不等同于“模型已选定可直接集成”**。请确认：
-   - **方案 A（推荐）**：采用 SenseVoice-Small Q8 LiteRT，接受“分桶 CTC + 滑窗更新 + 逐窗语言检测”的流式实现，接受 257 MB 模型与较高内存开销；启动前完成许可证复核，并在 Phase 3 设计 partial/final 合并、跨窗去重与语言切换策略。
-   - **方案 B**：如果“原生流式”是硬性要求，批准评估 Nemotron-3.5-ASR-Streaming-0.6B LiteRT（真流式，但约 1.26 GB、约 2.6 GB 峰值内存，且需自行验证中文）。
-   - **方案 C**：如果必须 Apache-2.0 且优先中文质量，批准评估 Qwen3-ASR-0.6B LiteRT（约 794 MB/960 MB，LiteRT-LM Omni，5 s 滑窗）。
-   - 在确认前，不进入生产 ASR 集成；也不以 ONNX / 云端 / 系统语音识别替换 TFLite 路线。
+6. **项目负责人决策（2026-12-15）**：选择 **方案 A（推荐）**——采用 **SenseVoice-Small Q8 LiteRT**，接受“分桶 CTC + 滑窗更新 + 逐窗语言检测”的流式实现、257 MB 模型与较高内存开销，并在 Phase 3 设计 partial/final 合并、跨窗去重与语言切换策略。许可证复核仍需在发布前完成；风险持续记录于 §7。
+   - 保留备选（不在本轮执行）：**方案 B** Nemotron-3.5-ASR-Streaming-0.6B LiteRT（原生流式，约 1.26 GB、约 2.6 GB 峰值内存，中文准确率待独立验证）；**方案 C** Qwen3-ASR-0.6B LiteRT（约 794 MB/960 MB，LiteRT-LM Omni，5 s 滑窗，Apache-2.0）。
+   - 决策后仍坚持 TFLite/LiteRT 本地推理路线；不以 ONNX / 云端 / 系统语音识别替换。
 
 ## 2. 验证环境与方法
 
@@ -262,9 +260,9 @@ interface AsrEngine {
 
 ## 10. 下一步
 
-1. 项目负责人确认 §1 第 6 点的方案 A / B / C（建议 A，并允许同时保留 A/B 两条线的调研结论）。
-2. 确认后进入 Phase 2（权限与 `AudioRecord` 真实采集，使用 16 kHz 单声道 PCM16；采集模块与模型选择解耦）与 Phase 3（ASR Engine：流式滑窗、特征流水线、partial/final 合并、错误恢复、性能统计、Android 端内存与延迟实测）。
-3. 若选择 SenseVoice：先做许可证复核与上游官方 SenseVoiceSmall 输出对照抽样，再实现 Android 端 kaldi fbank/LFR/CMVN（与桌面特征做数值对照）与滑窗合并器；若选择 Nemotron/Qwen3：先做体积/内存与原生运行时的专项可行性评估，再投入集成。
-4. 所有后续模型结论继续以真实推理与真实音频为依据，不以仓库宣传替代验证。
+1. **已完成**：项目负责人确认采用方案 A（SenseVoice-Small Q8 LiteRT，分桶 CTC + 滑窗）。
+2. **进行中**：Phase 2 音频采集（16 kHz 单声道 PCM16、`AudioRecord`、分块、环形缓冲、音量、权限与生命周期，采集模块与模型选择解耦）。
+3. **下一步 Phase 3**：实现 Android 端 kaldi fbank/LFR/CMVN（与桌面特征做数值对照）与 SenseVoice 滑窗合并器、ASR Engine、partial/final 更新、错误恢复与性能统计；发布前完成 SenseVoice 许可证复核与上游官方 SenseVoiceSmall 输出抽样对照。
+4. 所有后续模型结论继续以真实推理与真实音频为依据，不以仓库宣传替代验证；方案 B/C 仅在重新评估时启用。
 
 > 本报告所有“实测”数值均可由 `phase1/` 脚本与 Android 测试复现；模型文件哈希固定于 `phase1/models/README.md`。本轮未将 ASR 运行时或模型加入正式 APK，未修改任何云端/网络能力。
