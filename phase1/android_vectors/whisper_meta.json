@@ -1,0 +1,39 @@
+{
+  "model": "whisper_tiny_30s_i8.tflite",
+  "prefix": [
+    50258,
+    50259,
+    50359,
+    50363
+  ],
+  "eos_token": 50257,
+  "context_tokens": 128,
+  "expected_generated_token_ids": [
+    400,
+    370,
+    452,
+    7177,
+    6280,
+    1029,
+    406,
+    437,
+    428,
+    1941,
+    393,
+    360,
+    337,
+    291,
+    11,
+    1029,
+    437,
+    291,
+    393,
+    360,
+    337,
+    428,
+    1941,
+    13
+  ],
+  "expected_text": "And so my fellow Americans ask not what your country can do for you, ask what you can do for your country.",
+  "note": "jfk_en.wav log-mel 80x3000 float32 little-endian; decode with the given prefix and greedy argmax."
+}

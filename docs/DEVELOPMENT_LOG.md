@@ -132,3 +132,52 @@
 - 字体子集只覆盖当前 UI 字符；后续新增中文标题文案时需重新运行 `scripts/build_fonts.py`，否则新字符回退系统字体（不会乱码）。
 - 尚未在实体设备 / 1080p 高密度屏幕验证动效帧率与字体锐度；超大系统字体下的布局适配留待 Phase 5 完整 UI 阶段。
 - 本轮仅完成 UI 质感升级，Phase 1（ASR 模型验证）尚未开始。
+
+---
+
+## 2026-12-15 · Phase 1：ASR 模型验证
+
+### 1. 任务与执行原则
+
+- 按开发方案第 19–21 节：先调研候选模型，再真实检查格式/张量/预处理/解码/许可，完成桌面真实推理与中文/英文/混合/流式评估，并验证 Android TFLite/LiteRT 兼容性；未凭仓库说明下结论，未用 ONNX/云端/系统 SpeechRecognizer 替代。
+- 用户要求：Git 提交备注统一用中文，并把之前两条提交信息改为中文（内容不变）：`1da95bd 初始化 Memento Android 工程（Phase 0）`、`e089ba3 升级字体、动效与首页交互质感`。后续提交均使用中文备注。
+
+### 2. 调研与候选筛选
+
+- **TensorFlowASR**：官方仓库 Apache-2.0，框架支持 TFLite 导出与流式推理（`docs/tutorials/tflite.md`、`streaming_tflite.py`、`live_streaming_tflite.py`），但官方 Pretrained Models 仅英文/越南语示例，无中文权重；社区中文 fork（AISHELL-1，百度网盘分发）非官方、以中文为主、无现成双语 TFLite 产物 → 不进入实测。
+- **Qwen3-ASR-0.6B LiteRT**：官方/社区 LiteRT 转换，Apache-2.0；`.tflite` 793.93 MB、`.litertlm` 959.63 MB、FP32 3.13 GB；需要 LiteRT-LM Omni 或 LiteRT SDK 的 5 s 滑窗解码；模型卡建议 3–4 GB 可用内存；计划第 20 节已明确约 794 MB 模型不能当轻量首选 → 本轮未下载/未实测，列为需批准的重型备选。
+- **Nemotron-3.5-ASR-Streaming-0.6B LiteRT**（官方 litert-community）：真流式 cache-aware FastConformer + RNN-T，320 ms chunk（lookahead 3）；CPU 组合约 1.26 GB（mel 0.96 MB + pre 18.4 MB + conformer f16 1.22 GB + decoder i8 24.3 MB），NPU 1.22 GB，GPU 1.30 GB；OpenMDW 1.1；发布方在 Galaxy S26/Pixel 11 Pro 上实测（CPU RTF 0.128/0.278，峰值内存约 2.65/2.64 GB），但官方卡未列中文准确率；社区 q4-mix 663 MB 版本需 LiteRT-Next `CompiledModel`（INT4 FULLY_CONNECTED 经典 CPU kernel 无法分配）→ 本轮未下载/未实测，作为“原生流式硬约束”备选。
+- **其他**：X-ASR zh-en Zipformer2 LiteRT（社区，295 MB，许可/解码器待核查）、sherpa-onnx（ONNX，违反技术约束，不得替代）、Moonshine（英文）。均仅记录，未选。
+- **Whisper 系列**：
+  - `litert-community/whisper-tiny`（41,116,288 B，i8，Apache-2.0 模型卡）与 `whisper-base`（77,012,960 B，i8）→ 完整实测；
+  - `DocWolle/whisper_tflite_models` 的 `whisper-small-transcribe-translate.tflite`（248,684,440 B，MIT）→ 仅 4 段 smoke；
+- **SenseVoice-Small Q8 LiteRT**（`Luigi/sensevoice-litert`，257,388,128 B，`dynamic_wi8_afp32`，CTC 分桶；转换仓库标注 Apache-2.0，上游 `FunAudioLLM/SenseVoiceSmall` 为自定义 FunASR MODEL_LICENSE）→ 完整实测，成为推荐首选。
+
+### 3. 实现与验证过程
+
+1. 模型下载：从 `hf-mirror.com` 下载（模型卡片/权重）；先前 GitHub raw 下载 25 MB 字体的经验说明大文件需镜像回退；本次 HF 镜像下载速度良好（约 20–35 MB/s 推送/下载实测）。文件哈希固定在 `phase1/models/README.md`，`phase1/fetch_models.py` 自动校验。
+2. 桌面运行时：在项目内 `.tools/py` 安装 `ai-edge-litert==2.4.1`、`tokenizers==0.23.3`、`kaldi-native-fbank==1.24.0`、`opencc-python-reimplemented==0.1.7`（`phase1/requirements.txt`）。
+3. 实现 `phase1/whisper_tflite.py`：16 kHz 单声道重采样、80-bin Whisper log-mel（Hann/periodic、n_fft 400/hop 160、Slaney mel、log10、max-8 clamp、+4 /4 归一化）、`encode`/`decode` 签名调用、128-token causal mask、贪心解码、BPE 还原；验证签名：encode `[1,80,3000]→[1,1500,384/512]`，decode `[1,1500,D]+[1,128]+[1,1,128,128]→[1,128,51865]`。
+4. 实现 `phase1/sensevoice_tflite.py`：`kaldi_native_fbank` 25/10 ms Hamming 80 bins（dither 0、snip_edges、能量下限 0、波形×32768）→ 官方 `apply_lfr(7,6)` → `cmvn.json` 560 维 shift/scale → `sv_63/125/250/500` 选择 → CTC 贪心（去连续重复、去 blank）→ `tokens.txt` 还原与 ITN 后处理（withitn）。核对官方 SenseVoice `utils/frontend.py` 与 FunASR `postprocess_utils.py`。
+5. 测试音频：5 段 FLEURS 普通话 + 3 段 FLEURS 英文（从 `google/fleurs` 测试集 `test.tar.gz` 流式解压取前若干段并映射 test.tsv 参考文本；CC-BY-4.0）+ CosyVoice `zero_shot_prompt.wav` + JFK `whisper.cpp/samples/jfk.wav` + 拼接混合 `mixed_zh_en.wav`（中文 3.48 s + 0.35 s 静音 + 英文 11.0 s，明确标注为构造音频、非自然语码转换）；统一 16 kHz PCM16，浮点片段峰值归一化至约 0.9。
+6. 桌面评测脚本 `benchmark.py`、`benchmark_sensevoice.py`、`streaming_sim.py` 与结果文件（JSON + Markdown）全部落盘。指标：CER/WER（NFKC、小写、去标点/符号/空格、编辑距离；宏平均 + 语料级）；Whisper-Small 额外 OpenCC t2s。
+7. Android 兼容性：新增 `androidTestImplementation(libs.litert)`（LiteRT 2.1.6）与 `app/src/androidTest/java/com/memento/app/asr/Phase1TfliteCompatTest.kt`；用 `phase1/make_android_vectors.py` 生成桌面特征/梅尔与期望 token；`phase1/android/push_vectors.sh` 推送到 App 外部文件目录；在 AVD `memento_api36`（API 36 x86_64，`emulator-5556`）上运行。结果：3/3 通过；SenseVoice 加载 4,578.6 ms / 推理 564 ms / 19 token 一致；Whisper-Tiny 加载 302 ms / encode 485 ms / decode 2,374 ms / 24 token 一致。
+
+### 4. 关键实测结果
+
+- Whisper-Tiny：中文 CER 宏平均 **29.29%**（语料级 34.93%），英文 WER **10.62%**（语料级 11.58%）；片段总时延 1.10–5.44 s；分窗流式（5 s 窗 / 1 s 步进）RTF **0.927**，首个部分结果 1.696 s；本机 RSS +147.5 MB。
+- Whisper-Base：中文 CER **31.49%**（29.19%），英文 WER **6.73%**（7.37%）；片段 2.41–8.92 s；分窗流式 RTF **1.808**，首结果 2.225 s；RSS +235.9 MB。
+- SenseVoice-Small Q8：中文 CER **3.13%**（语料级 4.31%，9/209），英文 WER **5.77%**（5.26%，5/95）；片段 0.19–1.21 s；分窗流式（3.7 s 窗 / 1 s 步进）RTF **0.206**，首个非空结果约 **1.189 s**（1.0 s 窗口 + 189 ms）；本机 RSS 112.3 → 1,326.2 MB（+1,213.9 MB）。
+- 中英混合单窗口：Whisper-Tiny/Base 出现翻译/幻觉（如 Base auto：“I hope you can do better than me.”）；SenseVoice auto/zh 只输出中文段、en 只输出英文段；所有模型单窗都不能完整转写双语。SenseVoice 逐窗自动语言检测在顺序混合中约 t=6 s 由 zh 切至 en，但边界窗口有混淆。
+- 测试期间发现另一台 `emulator-5554`（非本 AVD）接入 adb，误将 APK/向量推送到该设备后已立即卸载 App 并逐文件删除推送内容，之后所有命令显式使用 `-s emulator-5556`；`push_vectors.sh` 改为必须显式 `ANDROID_SERIAL`，不再默认为 5554。
+- Android 文件权限踩坑：API 36 上 shell 在 App 外部目录新建的子目录保留 shell 专属遍历权限，App 读不到（测试首个版本 3 个全部 assume-skip）；改为直接推送到 App 自己的外部文件根目录后，3 个测试真实运行并全部通过。
+- 依赖版本：LiteRT Android 2.4.1 的 `litert-api` 使用 Kotlin 2.4 元数据，与项目 Kotlin 2.2.21 编译器不兼容；改用满足 SenseVoice ≥2.1.6 的 **2.1.6**（可编译且兼容），仅限 androidTest。
+- 模型许可证：SenseVoice 上游为 FunASR MODEL_LICENSE（自定义，要求署名/保留模型名，非 OSI 标准），与转换仓库 Apache-2.0 标签不一致；需项目负责人/法务确认后才能在产品中分发。
+- 已知测试环境问题：加入 Phase 1 测试后，将 6 个导航测试 + 3 个兼容性测试放在同一 runner 复跑时，完整套件在第 4 个 `settingsButtonOpensSettingsAndBackReturnsHome` 处停滞；logcat 为测试进程 ANR / `ActivityScenario` `EmptyActivity` stop timeout，宿主 16 GB 内存一度仅余约 333 MB。释放内存、重启 2 GB AVD 后仍在该用例停滞；单独 `homeIsTheStartDestination` 可通过（约 47.7 s），Phase 1 兼容性测试单独运行 3/3 通过。详细记录见 `docs/TEST_REPORT.md` §11.4；这是未解决的测试基础设施/模拟器稳定性问题，App 业务代码在本阶段未改动。
+
+### 5. 结论与待确认
+
+- 推荐首选 **SenseVoice-Small Q8 LiteRT**（分桶 CTC + 滑窗）：中英文准确率与速度在实测中显著优于 Whisper-Tiny/Base，且 Android Interpreter 互操作通过。
+- 但按第 21 节机制，以下差距必须由项目负责人确认，尚未进入生产集成：① 非原生流式（分窗 + 窗口级输出，首字约 1.2 s 主机模拟）；② 单窗中英混合弱（顺序切换可逐窗检测，句内混说未解决）；③ SenseVoice 上游许可证需确认；④ 257 MB 模型与主机 RSS +1.2 GB（Android 峰值内存待测）；⑤ 社区转换来源；⑥ 小样本（11 段）不足以替代大规模基准；⑦ Android 仅验证互操作，完整前端/流式实现留待 Phase 3。
+- 备选：若必须原生流式 → Nemotron-3.5-ASR-Streaming-0.6B LiteRT（约 1.26 GB、~2.6 GB 峰值、需 native runner，中文未独立验证）；若必须 Apache-2.0 → Qwen3-ASR-0.6B（约 794/960 MB，LiteRT-LM Omni 5 s 滑窗，未实测）；若只追求极小体积/英文 → Whisper-Tiny/Base。
+- 下一步：等待项目负责人确认方案 A/B/C 后再进入 Phase 2（AudioRecord）与 Phase 3（ASR Engine 集成）；Phase 1 报告与交付物已落盘并提交。UI / 导航 / 权限边界未改动；正式 APK 仍不包含 ASR 运行时或模型。

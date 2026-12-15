@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-12-15T21:00:20+0800",
+  "model": {
+    "label": "Whisper-Small transcribe-translate (DocWolle/MIT) — exploratory smoke",
+    "model_file": ".tools\\models\\whisper-small-docwolle\\whisper-small-transcribe-translate.tflite",
+    "model_bytes": 248684440,
+    "signature": "serving_transcribe",
+    "input": "float32[1,80,3000]",
+    "output": "int32[1,451]",
+    "note": "Traditional Chinese output converted with OpenCC t2s before scoring; not a full benchmark."
+  },
+  "runs": [
+    {
+      "id": "jfk_en",
+      "language": "en",
+      "duration_s": 11.0,
+      "total_ms": 3358.98,
+      "raw_text": "And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+      "simplified_text": "And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+      "wer": 0.0,
+      "wer_word_edits": 0,
+      "wer_ref_words": 22
+    },
+    {
+      "id": "cosyvoice_zh",
+      "language": "zh",
+      "duration_s": 3.48,
+      "total_ms": 2449.55,
+      "raw_text": "希望你以後能夠做得比我還好喲!",
+      "simplified_text": "希望你以后能够做得比我还好哟!",
+      "cer": 0.1429,
+      "cer_edits": 2,
+      "cer_ref_len": 14
+    },
+    {
+      "id": "fleurs_zh_01",
+      "language": "zh",
+      "duration_s": 10.38,
+      "total_ms": 2666.14,
+      "raw_text": "這並不是告別,這是一個偏張的結束,也是新偏張的開始。",
+      "simplified_text": "这并不是告别,这是一个偏张的结束,也是新偏张的开始。",
+      "cer": 0.1739,
+      "cer_edits": 4,
+      "cer_ref_len": 23
+    },
+    {
+      "id": "fleurs_en_01",
+      "language": "en",
+      "duration_s": 10.56,
+      "total_ms": 2643.78,
+      "raw_text": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+      "simplified_text": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+      "wer": 0.0526,
+      "wer_word_edits": 1,
+      "wer_ref_words": 19
+    }
+  ]
+}

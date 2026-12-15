@@ -1,0 +1,29 @@
+{
+  "signature": "sv_63",
+  "lfr_frames": 58,
+  "language_id": 0,
+  "textnorm_id": 14,
+  "expected_token_ids": [
+    24884,
+    25001,
+    24993,
+    25016,
+    12111,
+    13305,
+    10153,
+    10076,
+    10817,
+    16418,
+    11537,
+    10289,
+    15134,
+    13887,
+    12624,
+    18205,
+    11590,
+    10972,
+    9729
+  ],
+  "expected_text": "希望你以后能够做的比我还好哟。",
+  "note": "Features are padded to the export bucket; valid rows = lfr_frames + 4."
+}

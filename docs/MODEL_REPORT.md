@@ -1,49 +1,270 @@
-# Memento · ASR 模型选型与验证报告
+# Memento · ASR 模型选型与验证报告（Phase 1）
 
-> 状态：**待 Phase 1 完成**。本文件当前只记录验证门槛与交付格式，任何模型结论都必须来自真实测试，禁止凭仓库说明宣布可用。
+- **阶段**：Phase 1 · ASR 模型验证
+- **日期**：2026-12-15
+- **结论状态**：**真实推理与 Android 互操作验证已完成；选型建议为 SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。存在需要项目负责人确认的差距与风险，尚未进入生产集成。**
+- **原则**：没有凭模型名称、仓库说明或宣传直接下结论；下列所有“实测”数字都来自本仓库 `phase1/` 脚本或 Android 仪器测试的真实运行。
 
-## 1. 硬性要求
+## 1. 结论摘要
 
-- 必须能由 TensorFlow Lite / LiteRT `Interpreter` 在 Android 设备本地加载与执行。
-- 中文普通话优先，兼顾英文，并尽量支持中英混合。
-- 支持流式识别（或可通过模型自身状态实现增量 partial / final 结果）。
-- 模型许可证允许在应用中使用与分发（需记录名称、来源、许可证与限制）。
-- 模型体积、内存与推理速度满足实时便签场景。
+1. **真实 TFLite / LiteRT 推理已跑通**：
+   - Whisper-Tiny INT8（41.1 MB）与 Whisper-Base INT8（77.0 MB）：真实 `encode` / `decode` 推理 + BPE 解码，在真实中文、英文、混合音频上完成评测；Whisper-Tiny 另在 Android 16 模拟器上完成 LiteRT Interpreter 互操作测试（输出 token 与桌面完全一致）。
+   - **SenseVoice-Small Q8**（257.4 MB，动态 INT8，CTC 分桶）：真实 kaldi fbank → LFR → CMVN → `sv_63/125/250/500` 推理 → CTC 解码；桌面与 Android 模拟器均完成，Android 输出 19 个 CTC token 与桌面完全一致。
+2. **质量 / 速度 / 体积对比**（本机 CPU，4 线程 XNNPACK；中文 6 段、英文 4 段真实人声，宏平均）：
 
-## 2. 候选方向（待验证，不代表可用）
+   | 模型 | 大小 | 中文 CER | 英文 WER | 单片段推理（本机） | 分窗流式 RTF（本机） | 结论 |
+   |---|---:|---:|---:|---:|---:|---|
+   | Whisper-Tiny INT8 | 41.1 MB | 29.29% | 10.62% | 1.10–5.44 s | 0.927（5 s 窗 / 1 s 步进） | 体积小、英文可用；**中文太差**，不建议作为中文优先主模型 |
+   | Whisper-Base INT8 | 77.0 MB | 31.49% | 6.73% | 2.41–8.92 s | 1.808（同上，追不上实时） | 英文更好；中文仍太差，流式开销大 |
+   | **SenseVoice-Small Q8** | **257.4 MB** | **3.13%** | **5.77%** | **0.19–1.21 s** | **0.206（3.7 s 窗 / 1 s 步进）** | **推荐首选**；速度快、中英文质量明显更好；非原生流式，需滑窗 + 合并 |
+   | Whisper-Small（DocWolle，仅 4 段 smoke） | 248.7 MB | 14.29% / 17.39%（两段） | 0% / 5.26%（两段） | 2.45–3.36 s | 未测 | 输出繁体、需 OpenCC；不如 SenseVoice；仅作对照 |
+   | Qwen3-ASR-0.6B LiteRT（仅调研） | 793.9 MB `.tflite` / 959.6 MB `.litertlm` | 未实测（上游宣称强中文） | 未实测 | 未测 | 5 s 滑窗（LiteRT-LM Omni） | Apache-2.0，但体积/内存过重；计划中已提示不能当轻量首选 |
+   | Nemotron-3.5-ASR-Streaming-0.6B LiteRT（仅调研） | 约 1.22–1.30 GB（CPU/NPU/GPU 组合） | 未实测（官方卡未列中文准确率） | 未实测 | 未测 | **原生流式 320 ms chunk**；发布方实测 RTF 0.13–0.28、峰值内存约 2.6 GB | 唯一原生流式候选；体积与内存对便签应用过重，需要原生 runner/NDK |
+   | TensorFlowASR（仅调研） | 需自行训练/导出 | 无官方中文预训练权重 | 官方仅英文/越南语示例 | 未测 | 框架支持流式 TFLite | **不构成可直接验证的候选模型** |
 
-- **TensorFlowASR**（Conformer / Transformer 等）：需核查 TensorFlow 模型导出为 TFLite 的可行性、流式状态与中文能力。
-- **Qwen3-ASR**：需核查模型规模、是否为 TFLite / LiteRT 可直接运行的格式、端侧性能与中文流式能力。
-- **其他轻量中文流式模型**：如 Kaldi / WeNet / Sherpa 系列导出、Icefall / Zipformer 导出、ModelScope / FunASR 端侧模型等，逐一验证格式与许可证。
+3. **中英混合的实测差距**：所有模型在**单个 30 s / 单语言窗口**内都不能可靠转写“中文句 + 英文句”的混合输入。Whisper-Tiny/Base 自动模式会把中文部分翻译/幻觉成英文（例如 Base 输出 “I hope you can do better than me.”），强制语言模式只能转写其中一种；SenseVoice 在 auto/zh 下只输出中文部分，在 en 下只输出英文部分。分窗模拟中，SenseVoice 的逐窗自动语言检测能在连续语音中由 zh 切到 en，但这只能处理**分段/顺序**的中英切换，**句内自然语码转换**仍是未解决风险。
+4. **流式能力**：没有一个轻量候选是原生流式。Whisper 固定 30 s 窗口；SenseVoice 是 3.8/7.5/15/30 s 分桶 CTC；LiteRT 官方 ASR 示例也明确说明其支持的模型均非流式，而是用重叠窗口。SenseVoice 在 1 s 步进、3.7 s 尾部窗口下本机流式 RTF 约 **0.206**，首个非空部分结果出现在模拟时间约 **1.19 s**（窗口 1 s + 推理 189 ms）；Whisper-Tiny 为 0.927（勉强跟上），Whisper-Base 为 1.808（追不上）。这些是**主机 CPU** 数据；手机端性能和真实流式合并仍须在 Phase 3 验证。
+5. **Android 兼容性已实测**：在 Android 16 / API 36 x86_64 模拟器（AVD `memento_api36`）上，通过 **LiteRT Android 2.1.6**（`com.google.ai.edge.litert:litert`，仅 `androidTest` 依赖）：
+   - SenseVoice-Small Q8：`sv_63` 加载 **4,579 ms**、推理 **564 ms**、19 token 与桌面一致；
+   - Whisper-Tiny INT8：加载 **302 ms**、`encode` **485 ms**、贪心 `decode` **2,374 ms**、24 token 与桌面一致；
+   - 3 个兼容性测试全部通过（`OK (3 tests)`，8.5 s）。这些测试使用桌面预计算特征/梅尔并以同一套 token 对照，验证的是**模型 + Interpreter + 张量签名兼容性**；完整 Android 前端、流式状态与性能仍属 Phase 3。
+6. **需要项目负责人确认的事项**（按第 21 节机制）：因为首选 SenseVoice 仍不满足“原生流式”且中英混合有差距，许可证也需要确认，**本报告不等同于“模型已选定可直接集成”**。请确认：
+   - **方案 A（推荐）**：采用 SenseVoice-Small Q8 LiteRT，接受“分桶 CTC + 滑窗更新 + 逐窗语言检测”的流式实现，接受 257 MB 模型与较高内存开销；启动前完成许可证复核，并在 Phase 3 设计 partial/final 合并、跨窗去重与语言切换策略。
+   - **方案 B**：如果“原生流式”是硬性要求，批准评估 Nemotron-3.5-ASR-Streaming-0.6B LiteRT（真流式，但约 1.26 GB、约 2.6 GB 峰值内存，且需自行验证中文）。
+   - **方案 C**：如果必须 Apache-2.0 且优先中文质量，批准评估 Qwen3-ASR-0.6B LiteRT（约 794 MB/960 MB，LiteRT-LM Omni，5 s 滑窗）。
+   - 在确认前，不进入生产 ASR 集成；也不以 ONNX / 云端 / 系统语音识别替换 TFLite 路线。
 
-> 不预设任何候选模型“可以直接运行”。所有结论以实际张量检查、桌面推理与 Android 兼容测试为准。
+## 2. 验证环境与方法
 
-## 3. 必须完成的验证项
+| 项 | 值 |
+|---|---|
+| 桌面验证 | Windows 11（10.0.26200），Python 3.12.4，`ai-edge-litert==2.4.1`（XNNPACK CPU，4 线程），`tokenizers==0.23.3`，`kaldi-native-fbank==1.24.0`，`opencc-python-reimplemented==0.1.7` |
+| 模型文件 | 存于工作区 `.tools/models/`（git-ignored）；获取方式、字节数与 SHA-256 见 [`phase1/models/README.md`](../phase1/models/README.md) 与 [`phase1/fetch_models.py`](../phase1/fetch_models.py) |
+| Android 验证 | AVD `memento_api36`，Android 16 / API 36 / x86_64，720×1280，4 核；LiteRT Android 2.1.6（`org.tensorflow.lite.Interpreter` 兼容 API + XNNPACK）；测试类 `Phase1TfliteCompatTest` |
+| 测试音频 | 11 段：5 段 FLEURS 普通话 + 3 段 FLEURS 英文 + JFK 英文演讲 + CosyVoice 中文 prompt + 1 段构造混合（中文真实录音 + 0.35 s 静音 + 英文真实录音）。来源与许可见 [`phase1/audio/SOURCES.md`](../phase1/audio/SOURCES.md) |
+| 参考文本 | FLEURS 测试集参考转写、CosyVoice 官方示例 prompt、JFK 公开演讲文本；混合片段参考为两段参考文本的拼接；**不是自然语码转换** |
+| 预处理 | SenseVoice：`kaldi_native_fbank`（25/10 ms、Hamming、80 bins、dither 0、能量下限 0、snip_edges）+ 官方 `apply_lfr(7,6)` + `cmvn.json` 560 维 shift/scale；Whisper：16 kHz 单声道、30 s 零填充、80-bin Whisper log-mel（n_fft=400、hop=160、Slaney mel、log10 归一化） |
+| 解码 | Whisper：`encode`/`decode` 贪心，128-token 上下文、causal mask；SenseVoice：对 4 个 prompt 行 + 有效帧行做 argmax，去连续重复、去 blank（id 0），`tokens.txt` BPE/SentencePiece 还原 |
+| 指标 | 中文 CER（NFKC、小写、去标点/空格、字符编辑距离/参考字符数）；英文 WER（去标点、按空格分词、词编辑距离/参考词数）；宏平均 = 各片段等权，语料级 = 总编辑数/总参考长度。SenseVoice 使用 `withitn`（带逆文本正则，数字/标点）；Whisper 直接输出。Whisper-Small 额外用 OpenCC `t2s` 做繁转简后评分 |
+| 计时 | 桌面为重复 2 次取最小总时延；`RTF_clip` = 总时延/片段时长，`RTF_30s` = 总时延/30 s 窗口；流式模拟见 §5.3。**主机 CPU 数据不代表手机性能** |
 
-| 编号 | 验证项 | 证据要求 |
+### 2.1 样本规模说明
+
+本轮是 Phase 1 的选型级验证，不是大规模基准：中文 6 段（含 1 段 3.48 s、5 段 8.3–15.4 s）、英文 4 段（8.8–11.5 s）、混合 1 段（14.83 s）、Whisper-Small 仅 4 段 smoke。结论足够区分候选路线，但不能替代 Phase 7 的更大规模 CER/WER 评测。
+
+## 3. 候选模型研究与验证记录
+
+### 3.1 TensorFlowASR
+
+- 来源：[TensorSpeech/TensorFlowASR](https://github.com/TensorSpeech/TensorFlowASR)（Apache-2.0；仓库在 2026-12 仍有更新）。官方文档 [`docs/tutorials/tflite.md`](https://github.com/TensorSpeech/TensorFlowASR/blob/main/docs/tutorials/tflite.md)、`examples/inferences/streaming_tflite.py`、`live_streaming_tflite.py` 表明框架支持导出 TFLite 以及分块流式推理（有 chunk 几何元数据、Flex delegate 说明）。
+- **中文预训练模型**：官方 README 的 Pretrained Models 只链接 examples 结果（LibriSpeech、Common Voice 英文、Vivos/VietBud500 越南语）；仓库 `examples/datasets` 仅包含 librispeech、vietbud500、vivos，**未发现官方中文权重**。
+- 社区中文作品（如 `ponder-lab/TensorflowASR`、`Z-yq/TensorflowASR`）提供 AISHELL-1 中文流式模型（StreamingConformerCTC / ChunkConformer 等，约 10–15M 参数，宣称 CER 约 6–11%），但：① 非官方仓库，权重经百度网盘分发；② 仅中文（无英文/混合预训练）；③ 未提供可直接使用的双语 TFLite 产物，需要自行训练/导出与验证。
+- **结论**：没有可立即验证的中英双语 TFLite 预训练产物；若走此路线需要自行训练或导出（超出 Phase 1 范围且周期/风险高）。不作为首选；保留为“若必须 Apache-2.0 流式 TFLite，可立项训练/导出的长期方向”。
+
+### 3.2 Qwen3-ASR
+
+- 来源：[litert-community/Qwen3-ASR-0.6B](https://huggingface.co/litert-community/Qwen3-ASR-0.6B)（LiteRT 社区转换；Apache-2.0）。
+- 格式与体积：`qwen3_asr_0.6b_5s_i8.tflite` **793.93 MB**；`qwen3_asr_0.6b_5s_i8.litertlm` **959.63 MB**；FP32 3.13 GB；另有 SoC 专用 NPU 文件 1.88–2.19 GB。模型卡另列 1.7B 版本（[litert-community/Qwen3-ASR-1.7B](https://huggingface.co/litert-community/Qwen3-ASR-1.7B)）。
+- 运行时：`.litertlm` 需要 **LiteRT-LM Omni**（`OmniEngine`/`omni_runner`，Bazel/NDK）；独立 `.tflite` 需要 LiteRT SDK 的 encode/decode 路径；5 秒固定音频窗口，长音频使用 2.5–3.0 s 步进的重叠窗口（模型卡称最长 30 s 滑窗）。
+- 架构：Whisper 风格 128-bin log-mel 前端 + 音频 encoder + 28 层 Qwen3 自回归 LM（每 5 s 窗口）+ 词表 tokenizer；模型卡建议 3–4 GB 可用内存。
+- 许可证：Apache-2.0（继承自 `Qwen/Qwen3-ASR-0.6B`）。
+- **本轮未下载/未实测**：计划第 20 节已明确提示约 794 MB 的社区 INT8 文件不能直接视为轻量级首选；且需要 LiteRT-LM Omni 或额外解码器，桌面与 Android 集成成本高。按第 21 节“先 TFLite、再中文、再英文、最后体积速度”的原则，它先满足格式与语言覆盖，但体积/内存明显不满足便签应用默认门槛；如选它需项目负责人批准超大体积与运行时方案。
+
+### 3.3 其他轻量候选
+
+#### A. Whisper-Tiny / Whisper-Base（LiteRT 社区，INT8）— 已实测
+
+- 来源：[litert-community/whisper-tiny](https://huggingface.co/litert-community/whisper-tiny)、[litert-community/whisper-base](https://huggingface.co/litert-community/whisper-base)；模型卡许可证 Apache-2.0；上游 `openai/whisper`。
+- 文件：`whisper_tiny_30s_i8.tflite` 41,116,288 B；`whisper_base_30s_i8.tflite` 77,012,960 B（INT8 动态范围量化）；另有 FP32 基线 151 MB / 290 MB。
+- 接口：`encode(args_0 float32[1,80,3000] → output_0 float32[1,1500,D])`，D=384（tiny）/512（base）；`decode(args_0 encoder hidden, args_1 int32[1,128] token ids, args_2 float32[1,1,128,128] causal mask → output_0 float32[1,128,51865] logits)`。开始/结束 token：50258 / 50257；词表由 OpenAI Whisper `tokenizer.json`（51,865 项）还原。
+- 流式：固定 30 s encoder-decoder；LiteRT 官方 ASR 示例 README 明确写到其支持的模型都不是流式模型，而是重叠窗口；我们按 5 s 尾部窗口 + 1 s 步进实测（见 §5.3）。
+- 许可证：模型卡 Apache-2.0（需与上游 OpenAI Whisper 的许可一并保留）。
+- 结论：**体积小、英文识别很好、易部署**；但中文 CER 约 30%（宏平均），无法满足“中文普通话优先”；只建议作为英文优先/极低存储的备选。
+
+#### B. Whisper-Small（DocWolle，transcribe-translate）— 仅 smoke
+
+- 来源：[DocWolle/whisper_tflite_models](https://huggingface.co/DocWolle/whisper_tflite_models)，`whisper-small-transcribe-translate.tflite` **248,684,440 B**；license MIT；上游 openai/whisper。
+- 接口：`serving_transcribe(input_features float32[1,80,3000] → sequences int32[1,451])`，整图包含 450 步生成循环；`serving_default` / `serving_translate` 同签名。无需语言/任务输入参数，模型自动预测语言（4 个 smoke 样本中英文均正确）。
+- 实测（仅 4 段 smoke，OpenCC `t2s` 评分；见 `phase1/results/whisper_small_smoke.md`）：JFK 英文 WER 0%；FLEURS en_01 WER 5.26%；CosyVoice 中文 CER 14.29%（“做得/做的”“哟/呦”）；FLEURS zh_01 CER 17.39%（“偏张” vs “篇章”，2 处共 4 字）；每段 2.45–3.36 s。输出为**繁体中文**，产品化需加 OpenCC 繁转简。
+- 结论：比 Tiny/Base 中文好，但仍明显不如 SenseVoice，且更慢、更大；仅作对照，不推荐。
+
+#### C. SenseVoice-Small Q8 LiteRT（动态 INT8、CTC 分桶）— 已实测，推荐首选
+
+- 来源：[Luigi/sensevoice-litert](https://huggingface.co/Luigi/sensevoice-litert)（转换自 [FunAudioLLM/SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall)）。
+- 文件：`sensevoice_small_q8.tflite` **257,388,128 B**；`tokens.txt` 315,894 B；`cmvn.json` 23,220 B。量化：`dynamic_wi8_afp32`（dynamic int8 权重 + fp32 激活），转换说明称 int4 版本 CER 约 21% 已放弃。
+- 接口：签名 `sv_63 / sv_125 / sv_250 / sv_500`（最多约 3.8 / 7.5 / 15 / 30 s）；`args_0` f32 `[1,T,560]` LFR(7,6) + CMVN fbank；`args_1` i32 `[1]` 真实 LFR 帧数；`args_2` i32 `[1]` 语言（auto 0、zh 3、en 4、yue 7、ja 11、ko 12）；`args_3` i32 `[1]` 文本正则（withitn 14、woitn 15）；输出 CTC logits `[1,T_bucket+4,25055]`（前 4 行 prompt，blank=0，有效行 = 实际帧数 + 4，每行 60 ms）。
+- 前端：`kaldi_native_fbank`（25/10 ms、Hamming、80 bins、20 Hz–8 kHz、dither 0、snip_edges、波形 ×32768、预加重 0.97、去直流）+ LFR(7,6) + `cmvn.json`（shift/scale，560 维）。官方 frontend 的 `WavFrontend` 代码与本实现一一对应。
+- 许可证：**转换仓库标签 Apache-2.0，但上游模型卡为 `other / model-license`（FunASR MODEL_LICENSE v1.1）**。该协议允许使用、复制、修改、分享，要求署名并保留模型名称，含使用限制与免责声明；**不是标准 Apache-2.0/MIT，投入生产前必须确认分发合规**。
+- 结论：目前唯一在本轮实测中同时具备**强中文、良好英文、可接受速度与中等体积**的 TFLite 候选；但非原生流式、单窗混合语言弱、上游许可证需确认、内存开销高（桌面 RSS 增量约 1.2 GB，需在 Android 上继续测量）。**推荐为首选，但以项目负责人确认上述风险为前提。**
+
+#### D. Nemotron-3.5-ASR-Streaming-0.6B LiteRT — 仅调研（真流式备选）
+
+- 官方 LiteRT 社区仓库：[litert-community/nemotron-3.5-asr-streaming-0.6b](https://huggingface.co/litert-community/nemotron-3.5-asr-streaming-0.6b)（OpenMDW License Agreement 1.1；模型源 `nvidia/nemotron-3.5-asr-streaming-0.6b`）。另有社区 q4-mix 版本 [Luigi/nemotron-asr-litert](https://huggingface.co/Luigi/nemotron-asr-litert)（663 MB，NVIDIA Open Model License，INT4 encoder 需要 LiteRT-Next `CompiledModel`，经典 Interpreter 参考 CPU kernel 无法分配）。
+- 官方文件：`nemotron_asr_mel.tflite` 0.96 MB、`pre` 18.4 MB、`conformer_f16_cpu` **1,217.29 MB**、`decoder_i8` 24.27 MB（CPU 组合约 **1.26 GB**）；NPU 组合约 1.22 GB；GPU 约 1.30 GB；FP32 conformer 2.35 GB。
+- 流式架构：cache-aware FastConformer + RNN-T，lookahead 3、**320 ms chunk**（每块带 attention/conv caches 输入输出）；支持 40 个语言区域，含 zh、en、ja、ko 等；需要原生 C runner（`nemotron_stream_runner.cc` + NDK/LiteRT C API）；Python 也提供示例但使用 float32 文件。
+- 发布方性能（官方卡）：Galaxy S26 CPU 中位 40.2 ms/chunk、RTF 0.128、峰值内存约 2.65 GB；Pixel 11 Pro CPU 70.3 ms/chunk、RTF 0.278、峰值约 2.64 GB；NPU 25.4 ms/chunk。官方卡准确率表包含 LibriSpeech、FLEURS 德/法/俄/日，**未列中文准确率**（因此中文能力在本报告中没有独立实测证据）。
+- 结论：若“原生流式”是硬性要求，它是唯一现有、真正流式且 TFLite/LiteRT 原生的中文候选，但约 1.26 GB 文件、2.6 GB 内存、需要 native runner，与“轻量便签应用”的默认产品定位冲突；本轮未下载/实测，需项目负责人批准后才投入验证。
+
+#### E. 其他仅记录、未选的候选
+
+- **X-ASR zh-en Zipformer2（Luigi/xasr-litert）**：295 MB q8 OCTAV，离线 zipformer2 transducer（中英 + 标点），但为社区转换、仓库许可标签 Apache-2.0、上游许可需核查，需要自定义 transducer 解码器；未实测。
+- **sherpa-onnx（ONNX）**：支持流式中文（如 Streaming Zipformer WenetSpeech），但运行时是 ONNX Runtime，**不符合“必须 TFLite / LiteRT Interpreter”的技术约束**，不得用它替代本路线。
+- **Moonshine-Tiny（LiteRT）**：英文模型（litert-community/moonshine-tiny，约 5 s 窗口），不满足中文优先，未测。
+
+## 4. 统一接口映射（Phase 3 实现输入，尚未写产品代码）
+
+开发方案第 22 节要求的统一接口可在 Phase 3 映射如下（仅设计输入，不是已实现代码）：
+
+```kotlin
+interface AsrEngine {
+    suspend fun initialize()
+    suspend fun startSession()
+    suspend fun acceptAudio(samples: FloatArray): RecognitionResult
+    suspend fun finishSession(): RecognitionResult
+    fun close()
+}
+```
+
+- 若采用 SenseVoice：`acceptAudio` 将 PCM 16 kHz 追加到环形缓冲；按固定步进（例如 1 s）取出最多 3.7 s 的尾部窗口；通过 kaldi fbank/LFR/CMVN 特征 → `sv_63`（或按窗口长度选桶）→ CTC 解码；每个窗口产生一个“临时/已确认”文本候选，由 Phase 3 的合并器做跨窗去重与稳定前缀确认；语言由逐窗 `auto` 或用户指定（自动/中文优先/英文优先）映射到 `args_2`。**模型本身没有跨窗状态**，状态由客户端窗口管理与文本合并器维护。
+- 若采用 Whisper：固定 30 s 窗口与 128-token 上下文，每次 `acceptAudio` 维护 30 s 滑窗（需要 2 s 级步进，1 s 步进在 Base 上不可持续）；解码状态是每窗重新贪心解码，无跨窗 cache。
+- 以上两种均需在 Phase 3 实测：partial/final 合并、VAD/静音检测、首字延迟、连续长时间运行、内存峰值、录音与推理并行时的掉帧与正确性。
+
+## 5. 实测结果
+
+### 5.1 Whisper-Tiny / Base（`phase1/results/benchmark.md`，桌面）
+
+**自动语言模式**：
+
+| 模型 | 中文 CER 宏平均 | 中文语料级 | 英文 WER 宏平均 | 英文语料级 | 每条片段总时延（best of 2） | RTF_clip 范围 |
+|---|---:|---:|---:|---:|---:|---:|
+| Whisper-Tiny INT8（41.1 MB） | 29.29% | 34.93% | 10.62% | 11.58% | 1.10–5.44 s | 0.12–0.35 |
+| Whisper-Base INT8（77.0 MB） | 31.49% | 29.19% | 6.73% | 7.37% | 2.41–8.92 s | 0.29–0.69 |
+
+- 语言自动检测在 10 段单语片段上 10/10 正确（zh 6/6，en 4/4）；但混合片段自动模式选了 zh，输出丢失或错译（下表）。
+- 中文逐片段 CER：Tiny `21.74 / 42.86 / 32.43 / 45.78 / 25.81 / 7.14%`；Base `39.13 / 42.86 / 27.03 / 20.48 / 45.16 / 14.29%`（顺序：FLEURS zh 01–05、CosyVoice）。
+- 英文逐片段 WER：Tiny `5.26 / 19.05 / 18.18 / 0%`；Base `5.26 / 9.52 / 12.12 / 0%`（FLEURS en 01–03、JFK）。
+- 模型加载与进程 RSS 增量（Python 进程）：Tiny 加载 120 ms、RSS +147.5 MB；Base 加载 167 ms、RSS +235.9 MB。
+- 备注：Base 在中文上并不比 Tiny 好（本次小样本中甚至略差）；两者中文均存在漏字/错字/数字与英文词识别错误。
+
+### 5.2 SenseVoice-Small Q8（`phase1/results/sensevoice_benchmark.md`，桌面）
+
+**自动语言模式，`withitn`**：
+
+| 模型 | 中文 CER 宏平均 | 中文语料级 | 英文 WER 宏平均 | 英文语料级 | 每条片段总时延（best of 2） | RTF_clip 范围 |
+|---|---:|---:|---:|---:|---:|---:|
+| SenseVoice-Small Q8（257.4 MB） | **3.13%** | **4.31%**（9/209） | **5.77%** | **5.26%**（5/95） | **0.19–1.21 s** | **0.036–0.078** |
+
+- 语言自动检测 10/10 正确。
+- 中文逐片段 CER：FLEURS zh 01–05 = `0 / 0 / 0 / 8.43 / 3.23%`，CosyVoice = `7.14%`（“哟” vs 参考“呦”）。错误示例：zh_04 “回应网络材料” → “回忆网络材料”、“oravec 2002” → “work2002”；zh_05 “科学家们” → “科学作家们”。
+- 英文逐片段 WER：FLEURS en 01–03 = `10.53 / 9.52 / 3.03%`，JFK = `0%`。错误示例：en_01 “styles” → “Sts”；en_02 “word sie” → “world safe”；en_03 “splendours” → “splenerous”。ITN 将数字正确输出为 “25 to 30 years”“15 米”“2011 年 8 月”等。
+- 资源：模型加载+分配 604 ms；进程 RSS 从 112.3 MB 升至 **1,326.2 MB（+1,213.9 MB）**；这是 Python/XNNPACK 进程级观测值，包含解释器与张量分配开销，并非 Android 最终内存；但提示 **Phase 3 必须做 Android 内存分析与可能的按桶/按需加载优化**。
+- 分桶命中：zh_01/02/03/05、en_01–03、JFK、mixed 使用 `sv_250`；zh_04 使用 `sv_500`（15.42 s）；CosyVoice 使用 `sv_63`。
+
+### 5.3 分窗模拟流式（`phase1/results/streaming_sim.md`，桌面）
+
+方法：1 s 步进（tick），每个 tick 对尾部窗口转写（SenseVoice 最多 3.7 s → `sv_63`；Whisper 5.0 s → 零填充到 30 s）；`output_time = 窗口可用时刻 + 实测计算时间`，假设按序处理；若总计算时间 > 音频时长（RTF_stream > 1），真实场景会产生积压，实际延迟会继续增长。`first_partial` 记录首个非空文本（SenseVoice 可能先是标点）。
+
+| 模型 / 片段 | 窗口 / 步进 | tick 数 | 总计算时间 | 音频时长 | RTF_stream | 首个非空部分结果 | 备注 |
+|---|---|---:|---:|---:|---:|---|---|
+| SenseVoice / mixed_zh_en（14.83 s） | 3.7 s / 1 s | 15 | 3,056.8 ms | 14.83 s | **0.206** | 窗口 1.0 s + 189 ms = **1.189 s**，“希望你以后。” | 每 tick 185–251 ms；约 t=6 s 起语言标签由 zh 切到 en，边缘窗口出现中英夹杂（“我还my fellow.”） |
+| SenseVoice / fleurs_zh_05（12.90 s） | 3.7 s / 1 s | 13 | 2,626.1 ms | 12.90 s | 0.204 | 1.193 s（当时仅“.”；3.0 s 起首个词“科学。”，3.25 s） | 每 tick 183–248 ms；尾部出现误判 en 的噪声窗口 |
+| Whisper-Tiny / mixed_zh_en | 5.0 s / 1 s | 15 | 13,753.0 ms | 14.83 s | **0.927** | 1.696 s（“希望你以后”） | 每 tick 289–1,211 ms；本机勉强跟上，部分 tick 为空；手机几乎必然追不上 |
+| Whisper-Base / mixed_zh_en | 5.0 s / 1 s | 15 | 26,812.3 ms | 14.83 s | **1.808** | 2.225 s | 每 tick 1,138–2,595 ms；明显追不上 1 s 步进 |
+
+> 这些结果只验证“非流式模型分窗后是否具备实时可行性与大致延迟”；部分结果会反复改写（如窗口重叠导致的重复/边界错误），需要 Phase 3 的稳定前缀合并与跨窗去重，本轮没有实现文本合并器。SenseVoice 的 3.7 s 窗口边界样本会出现短暂语言误判，需要语言平滑/用户指定语言或 VAD 辅助。
+
+### 5.4 中英混合（单窗口 30 s）
+
+| 模型 / 模式 | 输出（节选/说明） | 判断 |
 |---|---|---|
-| M1 | 模型格式与版本 | 文件哈希、TFLite schema / FlatBuffer 可解析、算子列表 |
-| M2 | 输入张量 | 名称、shape、dtype、采样率 / 帧长 / 特征类型 |
-| M3 | 输出张量 | 名称、shape、dtype、词表 / token 语义 |
-| M4 | 预处理 | 实测 PCM → 模型输入链路（特征、归一化、分帧） |
-| M5 | 解码 | greedy / beam / CTC / 其他；中英文词表映射 |
-| M6 | 流式状态 | 状态张量、chunk 大小、partial/final 语义、是否可连续多段 |
-| M7 | 中文普通话 | 固定测试音频，识别文本与 CER/人工核对 |
-| M8 | 英文 | 固定测试音频，识别文本与 WER/人工核对 |
-| M9 | 中英混合 | 固定测试音频，识别文本与人工核对 |
-| M10 | 许可证 | 名称、链接、分发限制 |
-| M11 | 体积与内存 | 模型文件大小、初始化/峰值内存（桌面与 Android） |
-| M12 | Android 兼容 | TFLite / LiteRT 版本、ABI、minSdk、真实设备/模拟器加载 |
-| M13 | 推理性能 | 加载耗时、每 chunk 推理耗时、RTF、CPU/GPU/NNAPI 选项实测 |
-| M14 | 流式端到端 | Android 端真实 Interpreter 连续运行并输出 partial/final |
+| Whisper-Tiny auto | “If you want to do it, please give me a good opinion.” | 中文丢失并被英文幻觉替代；失败 |
+| Whisper-Tiny 强制 zh | 中文部分含错字（“好用”等） | 仅中文；英文丢失 |
+| Whisper-Tiny 强制 en | “If you want to know how to do this, please subscribe and like.” | 英文幻觉，中文丢失；失败 |
+| Whisper-Base auto | “I hope you can do better than me.” | 把中文翻译成英文，英文部分丢失 |
+| Whisper-Base 强制 zh | 中文部分（“好用”等错字） | 仅中文 |
+| Whisper-Base 强制 en | JFK 英文句正确 | 仅英文，中文丢失 |
+| SenseVoice auto/zh | “希望你以后能够做的比我还好.”（仅中文部分，13 汉字） | 仅中文；去掉 0.35 s 静音与英文后段，完整参考 mixed CER 86.6% |
+| SenseVoice en | JFK 英文句正确（83 字母） | 仅英文，中文丢失；完整参考 mixed CER 14.43% |
 
-## 4. 验收结论（Phase 1 填写）
+**结论**：单窗口单语模型不能同时转写中英两种语言；顺序混合可通过**分窗 + 逐窗语言识别**（SenseVoice 的模拟中已观察到 zh→en 切换）缓解，但句内自然语码转换、以及边界处的语言判定，是产品必须显式定义预期并验证的缺口。
 
-- 最终选定模型：
-- 版本 / 哈希 / 许可证：
-- 流式能力与状态说明：
-- 中文 / 英文 / 混合测试结果：
-- Android 兼容性与性能结论：
-- 未解决风险与备选路线：
+### 5.5 Android 互操作验证（`Phase1TfliteCompatTest`）
 
-> 若候选模型不满足 TFLite 兼容性、中文能力或流式要求，将在此输出风险报告并提交技术路线决策；未经项目负责人确认，不擅自更换推理框架。
+- 环境：AVD `memento_api36`（Android 16 / API 36 / x86_64，720×1280），LiteRT Android **2.1.6**（`com.google.ai.edge.litert:litert`，仅 androidTest），4 线程 XNNPACK；`Interpreter.runSignature` / `Interpreter`。
+- 输入：由 `phase1/make_android_vectors.py` 用桌面 LiteRT Python 2.4.1 生成的特征（SenseVoice `cosyvoice_zh` 的 58 帧 LFR 特征填充到 `sv_63`）与 Whisper-Tiny 的 JFK 80×3000 log-mel；期望 token 同样来自桌面 Python 2.4.1。
+- 结果（`adb -s emulator-5556 shell am instrument ...`）：
+  - SenseVoice-Small Q8：`signature=sv_63`，模型加载 **4,578.6 ms**，单次推理 **564 ms**，得到 19 个 token，与桌面期望完全一致（前 8 个：`24884, 25001, 24993, 25016, 12111, 13305, 10153, 10076`）。
+  - Whisper-Tiny INT8：加载 **302.0 ms**，`encode` **485 ms**，贪心 `decode` **2,374 ms**，24 个生成 token 与桌面完全一致。
+  - 结果：`OK (3 tests)`，总耗时 8.534 s（含文件存在性守卫）。最终构建在负载较高的模拟器上复跑：`OK (3 tests)`，11.987 s；SenseVoice 加载 6,536.7 ms / 推理 812 ms、Whisper-Tiny 加载 385.9 ms / encode 460 ms / decode 3,034 ms，token 仍完全一致；时延差异来自运行负载，不作为手机真实性能结论。
+- 边界：本测试验证模型文件、签名、Interpreter 与 token 输出的跨运行时一致性；**不包含** Android 端实时 fbank/LFR/CMVN 实现、真实麦克风采集、滑窗合并与性能。按计划，这些属于 Phase 3 的实现与验证。
+- 依赖说明：LiteRT 2.4.x 的安卓 AAR 使用 Kotlin 2.4 元数据，与项目 Kotlin 2.2.21 编译器不兼容；选用满足 SenseVoice 最低要求的 **2.1.6**，且仅作为 `androidTestImplementation`，正式 APK 未引入 ASR 运行时。
+
+## 6. 选型对照表（按开发方案第 21 节字段）
+
+| 项目 | Whisper-Tiny | Whisper-Base | Whisper-Small（DocWolle） | **SenseVoice-Small Q8** | Qwen3-ASR-0.6B | Nemotron-3.5-ASR-Streaming-0.6B | TensorFlowASR |
+|---|---|---|---|---|---|---|---|
+| 模型名称 | Whisper-Tiny INT8 | Whisper-Base INT8 | Whisper-Small transcribe-translate | SenseVoiceSmall Q8 bucketed CTC | Qwen3-ASR-0.6B i8 | Nemotron 3.5 ASR Streaming 0.6B | 框架（无官方中文权重） |
+| 模型来源 | litert-community / openai | litert-community / openai | DocWolle 社区 | Luigi 社区转换 / FunAudioLLM | litert-community / Qwen | litert-community 官方转换 / NVIDIA | TensorSpeech 官方仓库 |
+| 模型格式 | TFLite `encode`+`decode` | TFLite `encode`+`decode` | TFLite 单图生成 | TFLite 多签名 CTC | TFLite / `.litertlm` | 多个 TFLite 子图（latent/caches） | TF → TFLite 导出 |
+| 模型大小 | 41.1 MB | 77.0 MB | 248.7 MB | 257.4 MB | 793.9 MB `.tflite` / 959.6 MB `.litertlm` | 约 1.26 GB（CPU）/ 1.22 GB（NPU） | 依训练/导出 |
+| 量化方式 | INT8 动态范围 | INT8 动态范围 | 未标注（非 FP32 体积；需进一步核实） | dynamic int8 权重 + fp32 激活 | INT8（上游卡） | f16 CPU/NPU 组合 + i8 decoder（官方）；INT4 q4-mix 社区 | 视导出配置 |
+| 中文能力（实测） | CER 29.29% 宏平均；中文弱 | CER 31.49% 宏平均；中文弱 | 2 段 smoke：14.29% / 17.39%（繁转简后）；输出繁体 | **CER 3.13% 宏平均 / 4.31% 语料级** | 未实测 | 未实测（官方卡未列中文） | 无官方中文权重；社区 AISHELL 模型未验证 |
+| 英文能力（实测） | WER 10.62% 宏平均 | WER 6.73% 宏平均 | 2 段 smoke：0% / 5.26% | **WER 5.77% 宏平均 / 5.26% 语料级** | 未实测 | 未实测 | 官方有英文数据/示例，未导出中文双语 |
+| 流式能力（实测/结论） | 非原生，5 s 尾部窗 1 s 步进模拟；RTF 0.927 | 非原生，同窗口 RTF 1.808，跟不上 | 非原生（未做流式评估） | **非原生 CTC；3.7 s 桶 + 1 s 步进模拟 RTF 0.206**；逐窗语言检测可在顺序混合中切换 | 模型卡：5 s 滑窗，2.5–3.0 s 步进（LiteRT-LM Omni）；未实测 | **原生流式** 320 ms chunk（cache-aware FastConformer RNNT）；未在本地复现 | 框架支持 `streaming_tflite.py`；无可用双语中文权重 |
+| 首字延迟（实测） | 1.696 s（模拟 tick 1 s + 计算，主机） | 2.225 s（同上） | 未测（单次约 2.45–3.36 s） | **1.189 s（模拟 tick 1 s + 189 ms，主机；窗口级输出，无 token 级 partial）** | 未测 | 未测（发布方中位 chunk 40–70 ms；不等于首字） | 未测 |
+| 实时率（实测） | 流式 RTF 0.927；片段 RTF 0.12–0.35 | 流式 RTF 1.808；片段 RTF 0.29–0.69 | 片段约 2.45–3.36 s/段（未算完整 RTF） | **流式 RTF 0.206；片段 RTF 0.036–0.078** | 未测 | 发布方：Galaxy S26 CPU RTF 0.128；Pixel 11 Pro CPU 0.278 | 未测 |
+| 内存占用（实测） | 本机 RSS +147.5 MB | 本机 RSS +235.9 MB | 未测 | **本机 RSS +1,213.9 MB（加载后 1,326 MB）；Android 峰值 PSS 未测** | 模型卡建议 3–4 GB 可用内存 | 发布方约 2.6 GB 峰值 | 未测 |
+| 许可证 | 模型卡 Apache-2.0（上游 OpenAI Whisper；需一并保留上游许可） | 模型卡 Apache-2.0（同上） | MIT | 转换仓库 Apache-2.0；**上游 FunASR MODEL_LICENSE（自定义，需确认）** | Apache-2.0 | OpenMDW 1.1（官方转换）；社区 q4 为 NVIDIA Open Model License | Apache-2.0（代码） |
+| Android 兼容性（实测） | ✅ LiteRT 2.1.6 模拟器，token 与桌面一致 | 同架构未单独测 | 未测 | ✅ LiteRT 2.1.6 模拟器，`sv_63` 推理 564 ms，token 与桌面一致 | 未测（官方示例支持；需 LiteRT/Omni） | 发布方在 Galaxy S26 / Pixel 11 Pro 上测过（原生 runner）；本机未测 | 未测 |
+
+补充说明：
+
+- “首字延迟”在本轮对非原生模型只能测量**窗口级输出**：SenseVoice 的 CTC 是一次性输出整段文本（不是逐 token 自回归），因此不存在内部 token 级 partial；Whisper 也是窗口完成后一次性输出。产品要求“识别文字逐步显示”将通过窗口级 partial/final 更新 + 前端平滑实现（Phase 3 任务），不伪造逐字流式。
+- Whisper 的 `RTF_clip` 对比对象是实际片段时长；由于模型固定计算 30 s 窗口，短片段 RTF 会被高估；`RTF_30s` 更接近连续处理 30 s 窗口的成本（见结果文件）。
+- “推荐”不等于“已满足所有约束”：正式进入 Phase 3 前请先确认 §1 的第 6 点。
+
+## 7. 风险与差距（必须随选型一并确认）
+
+1. **流式语义差距（SenseVoice / Whisper）**：模型非原生流式；窗口级结果需要客户端做 partial/final 稳定化、跨窗去重、静音/VAD、语言平滑。若产品硬性要求 token 级低延迟原生流式，只能考虑 Nemotron 路线（体积/内存代价大）。
+2. **中英混合**：句内语码转换在单窗口下均失败；顺序分段混合可由 SenseVoice 逐窗语言检测处理，但边界窗口会混语言/出错，需要语言约束、平滑策略或 VAD 分段；产品验收中的“中英混合”需定义是“交替说两种语言”还是“句内混说”，并据此验收。
+3. **SenseVoice 许可证**：上游 FunASR MODEL_LICENSE 是自定义协议（非 OSI 标准）；转换仓库的 Apache-2.0 声明不能替代上游许可。商业化/分发前需确认署名、保留模型名称、使用限制（不得贬损等）与免责条款；如不能接受，需改用 Apache-2.0 的 Qwen3 或自训/自导出模型等。
+4. **体积与内存**：SenseVoice 257 MB，桌面 RSS 增量约 1.2 GB（Android 端尚未测 PSS）；对低端设备和安装包体积有压力。需要 Phase 3 在真实/模拟设备上测峰值内存、加载时间与长时间运行稳定性；必要时评估按需下载模型、模型压缩（量化/裁剪）或选用 794 MB Qwen3 的更高配路线（并非“轻量”）。
+5. **量化与社区转换可信度**：SenseVoice 来自个人社区转换（非 litert-community 官方），上游模型卡声明与转换仓库不一致（许可证）；虽然桌面/Android token 一致性已验证，但仍建议在 Phase 3 抽样对照官方 PyTorch 输出或更多音频。
+6. **测试覆盖有限**：仅 16 kHz 真实片段 11 段（Whisper-Small 4 段），没有背景噪声、远场、方言、不同麦克风、长时连续语音、真实自然语码转换；Phase 3/7 需要扩充。
+7. **平台限制**：Android 验证仅在 x86_64 模拟器、LiteRT 2.1.6；ARM64 真机性能/功耗/ABI 与更新 LiteRT 版本需在 Phase 3/7 复测。桌面和 Android 的“首字延迟/RTF”都是主机/模拟器数据，不代表目标手机。
+8. **未采用项**：ONNX/云端/系统 SpeechRecognizer 均未被用于替代；TensorFlowASR 因无官方中文双语预训练权重未进入模型实测；其社区 AISHELL 模型未验证。
+
+## 8. 交付物
+
+| 交付物 | 位置 |
+|---|---|
+| 本报告 | `docs/MODEL_REPORT.md` |
+| 模型获取说明 / 脚本 / 哈希与许可 | `phase1/models/README.md`、`phase1/fetch_models.py` |
+| 桌面推理 Demo 与预处理/解码实现 | `phase1/whisper_tflite.py`、`phase1/sensevoice_tflite.py` |
+| 评测脚本与结果 | `phase1/benchmark.py` → `phase1/results/benchmark.{json,md}`；`phase1/benchmark_sensevoice.py` → `phase1/results/sensevoice_benchmark.{json,md}`；`phase1/benchmark_whisper_small.py` → `phase1/results/whisper_small_smoke.{json,md}`；`phase1/streaming_sim.py` → `phase1/results/streaming_sim.{json,md}` |
+| 测试音频与清单/来源许可 | `phase1/audio/`（11 个 WAV、`manifest.json`、`SOURCES.md`） |
+| Android 兼容性测试向量与测试类 | `phase1/android_vectors/`、`phase1/make_android_vectors.py`、`app/src/androidTest/java/com/memento/app/asr/Phase1TfliteCompatTest.kt`、`phase1/android/push_vectors.sh` |
+| 复现说明 | `phase1/README.md` |
+| 模型文件（不提交） | 运行 `python phase1/fetch_models.py` 下载到 `.tools/models/`（已忽略）；哈希见 `phase1/models/README.md` |
+
+## 9. 许可证记录摘要
+
+| 资产 | 许可证 / 声明 | 备注 |
+|---|---|---|
+| litert-community/whisper-tiny、whisper-base 转换与权重 | Apache-2.0（模型卡） | 上游 `openai/whisper-*`；分发时保留上游许可与署名 |
+| openai/whisper tokenizer.json | 上游模型卡元数据 Apache-2.0（代码仓库 MIT） | 词表文件；随模型一并保留许可说明 |
+| DocWolle/whisper_tflite_models | MIT | 上游 OpenAI Whisper |
+| Luigi/sensevoice-litert 转换与 `.tflite` | 仓库标签 Apache-2.0 | **上游 `FunAudioLLM/SenseVoiceSmall` 为 FunASR MODEL_LICENSE v1.1（自定义）**；需法务确认 |
+| litert-community/Qwen3-ASR-0.6B | Apache-2.0 | 未下载/未实测 |
+| litert-community/nemotron-3.5-asr-streaming-0.6b | OpenMDW License Agreement 1.1 | 官方转换；社区 q4 版本为 NVIDIA Open Model License；均需复核 |
+| TensorFlowASR 代码 | Apache-2.0 | 无官方中文预训练权重 |
+| 测试音频 | 见 `phase1/audio/SOURCES.md` | FLEURS CC-BY-4.0；CosyVoice 样例仅内部验证；JFK 公开演讲；混合为拼接 |
+
+## 10. 下一步
+
+1. 项目负责人确认 §1 第 6 点的方案 A / B / C（建议 A，并允许同时保留 A/B 两条线的调研结论）。
+2. 确认后进入 Phase 2（权限与 `AudioRecord` 真实采集，使用 16 kHz 单声道 PCM16；采集模块与模型选择解耦）与 Phase 3（ASR Engine：流式滑窗、特征流水线、partial/final 合并、错误恢复、性能统计、Android 端内存与延迟实测）。
+3. 若选择 SenseVoice：先做许可证复核与上游官方 SenseVoiceSmall 输出对照抽样，再实现 Android 端 kaldi fbank/LFR/CMVN（与桌面特征做数值对照）与滑窗合并器；若选择 Nemotron/Qwen3：先做体积/内存与原生运行时的专项可行性评估，再投入集成。
+4. 所有后续模型结论继续以真实推理与真实音频为依据，不以仓库宣传替代验证。
+
+> 本报告所有“实测”数值均可由 `phase1/` 脚本与 Android 测试复现；模型文件哈希固定于 `phase1/models/README.md`。本轮未将 ASR 运行时或模型加入正式 APK，未修改任何云端/网络能力。

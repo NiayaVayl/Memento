@@ -58,6 +58,13 @@
 - 模型许可证、文件大小、内存占用、单帧/实时率（RTF）性能；TFLite / LiteRT Interpreter 兼容性。
 - 若不合格：输出 `MODEL_REPORT.md` 风险报告，提交技术路线决策，不擅自替换。
 
+**Phase 1 执行记录（2026-12-15）**：已完成，见 [docs/MODEL_REPORT.md](MODEL_REPORT.md) 与 `phase1/README.md`。
+- 候选调研：TensorFlowASR（无官方中文权重）、Qwen3-ASR-0.6B（794/960 MB，未实测）、Nemotron-3.5-ASR-Streaming-0.6B（约 1.26 GB 真流式，未实测）、Whisper-Tiny/Base（已实测）、Whisper-Small DocWolle（4 段 smoke）、SenseVoice-Small Q8（已实测，推荐）。
+- 桌面实测：Whisper-Tiny/Base、SenseVoice-Small 的真实 TFLite/LiteRT 推理；5 段 FLEURS 普通话 + 3 段 FLEURS 英文 + JFK + CosyVoice + 1 段构造混合；CER/WER、时延、RTF、RSS。
+- 流式实测：非原生模型按 1 s tick 分窗模拟（SenseVoice 3.7 s 窗 RTF 0.206；Whisper-Tiny 0.927、Base 1.808）。
+- Android：LiteRT 2.1.6（仅 androidTest）兼容性测试 3/3 通过，SenseVoice `sv_63` 与 Whisper-Tiny 输出 token 与桌面完全一致。
+- 未通过项/待确认：SenseVoice 非原生流式、单窗中英混合弱、上游许可证自定义、内存开销和 ARM64 真机性能未验证；结论与决策请求见 MODEL_REPORT §1、§7。
+
 ### Phase 2 · 音频采集
 
 - 真实 `AudioRecord` 16kHz 单声道 PCM16 采集（按 Phase 1 模型要求最终确定参数）。

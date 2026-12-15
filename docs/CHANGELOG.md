@@ -2,6 +2,27 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-15 · Phase 1 ASR 模型验证
+
+### Added
+
+- `phase1/` 可复现验证套件：Whisper-Tiny/Base 与 SenseVoice-Small 的桌面 LiteRT 推理（预处理、解码、计时、内存）、真实音频 benchmark、分窗流式模拟、Android 向量生成。
+- 11 段真实测试音频（5 段 FLEURS 普通话、3 段 FLEURS 英文、JFK 演讲、CosyVoice 中文 prompt、1 段构造中英混合）与来源/许可说明（FLEURS CC-BY-4.0 等）。
+- 模型获取脚本 `phase1/fetch_models.py` 与 `phase1/models/README.md`（URL、字节数、SHA-256、许可与仅调研候选）。
+- Android 兼容性测试 `Phase1TfliteCompatTest`（仅 `androidTest` 引入 LiteRT 2.1.6）：在 Android 16 模拟器上验证 SenseVoice `sv_63` 与 Whisper-Tiny `encode`/`decode`，token 与桌面 LiteRT Python 2.4.1 完全一致（3/3 通过）。
+- 完整 [`docs/MODEL_REPORT.md`](MODEL_REPORT.md)：候选调研、实测精度/时延/RTF/内存、流式与混合语言差距、许可证记录与选型决策请求。
+
+### Findings
+
+- Whisper-Tiny/Base（41/77 MB）英文可用，但中文 CER 约 29–31%（宏平均），不作为中文优先主模型；分窗流式在 5 s 窗/1 s 步进下 Base 追不上实时。
+- **SenseVoice-Small Q8（257 MB）** 中文 CER 3.13%、英文 WER 5.77%，速度明显更快（分窗流式 RTF 0.206）；推荐首选，但非原生流式、单窗中英混合只能转写一种语言、上游许可证为自定义 FunASR MODEL_LICENSE（需确认）、内存开销较高。
+- Qwen3-ASR-0.6B（约 794 MB/960 MB）、Nemotron-3.5-ASR-Streaming-0.6B（约 1.26 GB，真流式）仅完成调研；TensorFlowASR 官方无中文预训练权重；未用 ONNX/云端/系统识别替代。
+
+### Changed
+
+- README 与相关文档同步 Phase 1 结果、待确认事项与复现方式；正式 App 仍未接入 ASR 运行时或模型。
+- 后续 Git 提交信息统一使用中文；此前的提交信息已改写为中文（内容不变）。
+
 ## [Unreleased] - 2026-12-15 · UI 质感升级（Phase 0 迭代）
 
 ### Added

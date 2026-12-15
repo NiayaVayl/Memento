@@ -197,3 +197,53 @@ adb shell am instrument -w -r com.memento.app.test/androidx.test.runner.AndroidJ
 - `connectedDebugAndroidTest` 宿主机 UTP 启动失败仍为已知工具链问题；本轮未重复尝试，直接 adb 仪器测试 6/6 通过。
 - 字体子集只覆盖当前 UI 字符；新增中文标题后需运行 `scripts/build_fonts.py` 更新子集（未覆盖字符会回退系统字体）。
 - 模拟器仍为 API 36 x86_64、720×1280 轻量配置，未在实体设备与 1080p 高密度屏幕上做动效帧率与字体锐度验证。
+
+## 11. Phase 1 · ASR 模型验证（2026-12-15）
+
+- 完整报告与逐片段转写：[docs/MODEL_REPORT.md](MODEL_REPORT.md)；复现步骤：[phase1/README.md](../phase1/README.md)；结果明细：`phase1/results/`。
+- 本阶段未改变正式 App 的 UI、导航或功能代码；新增的 `Phase1TfliteCompatTest` 与 LiteRT 2.1.6 仅存在于 `androidTest`，正式 APK 仍不包含 ASR 运行时或模型。
+
+### 11.1 桌面验证结果
+
+- 环境：Windows 11 / Python 3.12.4 / `ai-edge-litert==2.4.1` / XNNPACK CPU 4 线程；所有数字均为真实模型推理，脚本与音频均随仓库提交（模型按 `phase1/models/README.md` 下载并校验哈希）。
+- 真实音频：11 段（5 段 FLEURS 中文、3 段 FLEURS 英文、JFK、CosyVoice、1 段构造中英混合；来源/许可 `phase1/audio/SOURCES.md`）。
+- 结果摘要（详细表格见 MODEL_REPORT §5）：
+
+| 模型 | 中文 CER（宏平均 / 语料级） | 英文 WER（宏平均 / 语料级） | 单片段时延 | 分窗流式 RTF（1 s tick） | 本机 RSS 增量 |
+|---|---:|---:|---:|---:|---:|
+| Whisper-Tiny INT8 | 29.29% / 34.93% | 10.62% / 11.58% | 1.10–5.44 s | 0.927（5 s 窗） | +147.5 MB |
+| Whisper-Base INT8 | 31.49% / 29.19% | 6.73% / 7.37% | 2.41–8.92 s | 1.808（5 s 窗） | +235.9 MB |
+| **SenseVoice-Small Q8** | **3.13% / 4.31%** | **5.77% / 5.26%** | **0.19–1.21 s** | **0.206（3.7 s 窗）** | **+1,213.9 MB** |
+| Whisper-Small DocWolle（4 段 smoke） | 14.29% / 17.39%（两段） | 0% / 5.26%（两段） | 2.45–3.36 s | 未测 | 未测 |
+
+- 中英混合单窗口：Whisper 自动模式出现翻译/幻觉（Base auto 输出 “I hope you can do better than me.”），强制模式只剩一种语言；SenseVoice auto/zh 只转写中文段、en 只转写英文段；所有模型都无法在单个单语窗口内同时转写两种语言。
+- 分窗流式：SenseVoice 在顺序混合音频中逐窗自动检测语言可由 zh 切到 en，首个非空窗口级结果约 1.189 s（1.0 s 窗口 + 189 ms 计算，主机）；Whisper-Tiny 1.696 s，Whisper-Base 2.225 s。窗口级 partial 需要 Phase 3 合并/去重，本轮未实现。
+- 模型许可证与仅调研候选（Qwen3-ASR-0.6B、Nemotron-3.5-ASR-Streaming-0.6B、TensorFlowASR 等）见 MODEL_REPORT §3、§9；尚未选型确认。
+
+### 11.2 构建、单元测试与 Lint（本阶段最终一次）
+
+命令：`JAVA_HOME=<jdk-21> ./scripts/build.sh --no-daemon --no-watch-fs --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug`
+
+- 结果：`BUILD SUCCESSFUL`。
+- 单元测试：`MementoDestinationTest` **4/4 通过**。
+- Lint：**0 errors, 5 warnings**（新增 1 个 LiteRT 版本提示 `GradleDependency`；原有 3 个 `NewerVersionAvailable`、1 个 `ObsoleteSdkInt`）。LiteRT 固定在 2.1.6 的原因见 MODEL_REPORT §5.5（2.4.x 的 Kotlin 元数据与项目 Kotlin 2.2.21 不兼容）。
+- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，**12,380,846 bytes**，SHA-256 `2fd98356a73d33087cea00f65ea4068345d9e0fb496a015e8bf2677ec0416d8f`。正式 APK 未引入 ASR 运行时或模型。
+
+### 11.3 Android LiteRT 兼容性测试
+
+- 测试类：`com.memento.app.asr.Phase1TfliteCompatTest`；模型/向量通过 `phase1/android/push_vectors.sh` 推送到 `com.memento.app` 外部文件根目录（必须显式 `ANDROID_SERIAL`）。
+- AVD：`memento_api36`（Android 16 / API 36 / x86_64 / 720×1280）。LiteRT Android 2.1.6 仅 `androidTestImplementation`。
+- 首次运行（2026-12-15，加载压力较低时）：**OK (3 tests)，8.534 s**
+  - SenseVoice-Small Q8：`sv_63` 模型加载 4,578.6 ms，推理 564 ms，19 个 token 与桌面 LiteRT Python 2.4.1 完全一致；
+  - Whisper-Tiny INT8：加载 302.0 ms，encode 485 ms，贪心 decode 2,374 ms，24 个 token 与桌面完全一致。
+- 最终构建复跑：**OK (3 tests)，11.987 s**
+  - SenseVoice：加载 6,536.7 ms，推理 812 ms，token 仍一致；
+  - Whisper-Tiny：加载 385.9 ms，encode 460 ms，decode 3,034 ms，token 仍一致。
+  - 差异来自模拟器/宿主负载波动（两次之间未改动测试逻辑），不作为手机真实性能结论。
+- 这些测试验证模型文件、签名、Interpreter 与 token 输出的跨运行时一致性；不包含 Android 侧实时 fbank/LFR/CMVN 实现、真实录音、滑窗合并或性能验收。
+
+### 11.4 未解决问题与测试环境说明
+
+- 集成后的**完整仪器测试套件复跑未能在当前模拟器上完成**：6 个已有导航测试 + 3 个兼容性测试共 9 个，完整运行在第 4 个 `settingsButtonOpensSettingsAndBackReturnsHome` 处停滞；logcat 显示测试进程 `com.memento.app.test` 启动/退出时发生 ANR（`Crashing app skipping ANR ... failed to complete startup`），`ActivityScenario` 的 `EmptyActivity` 出现 `Activity stop timeout`。当时宿主 16 GB 内存仅剩约 333 MB（本 AVD qemu 约 4.5 GB，另有其他大进程）；释放内存并重启 2 GB AVD 后完整导航套件仍在该用例停滞，而单独运行 `homeIsTheStartDestination` 可以通过（约 47.7 s）。**Phase 1 兼容性测试单独运行 3/3 通过**（见上）。本阶段未改动 App 的首页/导航代码，但该复跑结果不能作为“9/9 联跑通过”的证据。
+- 这是测试基础设施/模拟器稳定性问题，列为已知未解决项；在进入 Phase 2/3 前建议在更干净的环境重新跑一次导航套件（或为 Phase 1 兼容性测试拆独立 test module/测试 APK，避免测试期大依赖混入同一 APK）。
+- 仍未验证：ARM64 真机性能与内存 PSS、SenseVoice 前端在 Android 上的实时实现、完整滑窗合并、复杂真实语码转换、更大规模中文/英文 CER/WER。以上均为 Phase 3/7 的正式验收内容。

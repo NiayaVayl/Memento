@@ -126,7 +126,7 @@ AudioRecord (16kHz mono PCM16, Phase 2)
 | minSdk | 26（Android 8.0） |
 | Build-Tools | 36.1.0 |
 | Java 工具链（编译目标 17） | Gradle 运行 JDK 21（Gradle 8.14.3 支持 JDK 17–24） |
-| TensorFlow Lite / LiteRT 运行时 | 待 Phase 1 模型验证后锁定 |
+| TensorFlow Lite / LiteRT 运行时 | 桌面验证 LiteRT Python 2.4.1；Android 兼容性测试 LiteRT 2.1.6（仅 `androidTest`）；**生产运行时/模型待选型确认（Phase 1 报告已提交）** |
 | Room | 待 Phase 4 引入（计划使用 KSP 生成） |
 
 > 注意：Android Studio 2026.2.1 自带的 JBR 25 高于 Gradle 8.14.3 支持范围（17–24）。在 Android Studio 中打开项目时，请把 **Gradle JDK** 指向 JDK 17–24（推荐 21）；命令行构建验证使用 JDK 21。

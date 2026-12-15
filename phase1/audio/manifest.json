@@ -1,0 +1,99 @@
+[
+  {
+    "id": "fleurs_zh_01",
+    "file": "fleurs_zh_01.wav",
+    "language": "zh",
+    "reference": "这 并 不 是 告 别 这 是 一 个 篇 章 的 结 束 也 是 新 篇 章 的 开 始",
+    "duration_s": 10.38,
+    "source": "FLEURS cmn_hans_cn test",
+    "speaker_id": "1906"
+  },
+  {
+    "id": "fleurs_zh_02",
+    "file": "fleurs_zh_02.wav",
+    "language": "zh",
+    "reference": "钙 钾 等 元 素 属 于 金 属 银 和 金 等 元 素 当 然 也 是 金 属",
+    "duration_s": 8.28,
+    "source": "FLEURS cmn_hans_cn test",
+    "speaker_id": "2006"
+  },
+  {
+    "id": "fleurs_zh_03",
+    "file": "fleurs_zh_03.wav",
+    "language": "zh",
+    "reference": "桥 下 垂 直 净 空 15 米 该 项 目 于 2011 年 8 月 完 工 但 直 到 2017 年 3 月 才 开 始 通 车",
+    "duration_s": 13.86,
+    "source": "FLEURS cmn_hans_cn test",
+    "speaker_id": "1883"
+  },
+  {
+    "id": "fleurs_zh_04",
+    "file": "fleurs_zh_04.wav",
+    "language": "zh",
+    "reference": "适 当 使 用 博 客 可 以 使 学 生 变 得 更 善 于 分 析 和 进 行 思 辨 通 过 积 极 回 应 网 络 材 料 学 生 们 可 以 在 他 人 文 章 的 上 下 文 语 境 中 找 到 自 己 的 立 场 并 能 够 针 对 特 定 问 题 提 出 自 己 的 观 点 oravec 2002",
+    "duration_s": 15.42,
+    "source": "FLEURS cmn_hans_cn test",
+    "speaker_id": "1852"
+  },
+  {
+    "id": "fleurs_zh_05",
+    "file": "fleurs_zh_05.wav",
+    "language": "zh",
+    "reference": "科 学 家 们 可 以 得 出 结 论 暗 物 质 对 其 他 暗 物 质 的 影 响 方 式 与 普 通 物 质 相 同",
+    "duration_s": 12.9,
+    "source": "FLEURS cmn_hans_cn test",
+    "speaker_id": "1734"
+  },
+  {
+    "id": "fleurs_en_01",
+    "file": "fleurs_en_01.wav",
+    "language": "en",
+    "reference": "however due to the slow communication channels styles in the west could lag behind by 25 to 30 year",
+    "duration_s": 10.56,
+    "source": "FLEURS en_us test",
+    "speaker_id": "1904"
+  },
+  {
+    "id": "fleurs_en_02",
+    "file": "fleurs_en_02.wav",
+    "language": "en",
+    "reference": "all nouns alongside the word sie for you always begin with a capital letter even in the middle of a sentence",
+    "duration_s": 8.76,
+    "source": "FLEURS en_us test",
+    "speaker_id": "1675"
+  },
+  {
+    "id": "fleurs_en_03",
+    "file": "fleurs_en_03.wav",
+    "language": "en",
+    "reference": "to the north and within easy reach is the romantic and fascinating town of sintra and which was made famous to foreigners after a glowing account of its splendours recorded by lord byron",
+    "duration_s": 11.46,
+    "source": "FLEURS en_us test",
+    "speaker_id": "1950"
+  },
+  {
+    "id": "jfk_en",
+    "file": "jfk_en.wav",
+    "language": "en",
+    "reference": "And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+    "duration_s": 11.0,
+    "source": "whisper.cpp samples/jfk.wav (public speech)"
+  },
+  {
+    "id": "cosyvoice_zh",
+    "file": "cosyvoice_zh.wav",
+    "language": "zh",
+    "reference": "希望你以后能够做的比我还好呦。",
+    "duration_s": 3.48,
+    "source": "FunAudioLLM/CosyVoice asset/zero_shot_prompt.wav"
+  },
+  {
+    "id": "mixed_zh_en",
+    "file": "mixed_zh_en.wav",
+    "language": "mixed",
+    "reference": "希望你以后能够做的比我还好呦。 And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+    "duration_s": 14.83,
+    "source": "Concatenation of cosyvoice_zh.wav + 0.35s silence + jfk_en.wav (real human speech, not natural code-switching)",
+    "note": "Constructed mixed-language test: Chinese real clip followed by English real clip in one utterance."
+  }
+]

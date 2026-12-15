@@ -5,8 +5,8 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 0 · 项目初始化（已完成，含 UI 质感升级）**  
-> 本阶段交付可构建的工程骨架、设计系统、基础首页与导航框架。**真实的音频采集、TFLite 推理、流式识别、Room 数据库与完整便签功能尚未实现**，将严格按 Phase 1 → Phase 7 逐步接入。当前不存在任何模拟识别或伪造便签。
+> **当前状态：Phase 1 · ASR 模型验证（已完成实测，等待选型确认）**  
+> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 已完成真实 TFLite/LiteRT 推理与 Android 互操作验证，建议采用 **SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**，并已如实报告流式、混合语言与许可证差距（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）。**真实音频采集、生产 ASR 集成、Room 数据库与完整便签功能尚未实现**；当前不存在任何模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
 
@@ -23,7 +23,7 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - 单元测试 4 个、Compose 导航仪器测试 6 个、Android Lint 检查、模拟器安装启动与截图验证（结果见 [TEST_REPORT](docs/TEST_REPORT.md)）。
 - Manifest 不声明 `INTERNET`、`RECORD_AUDIO` 等任何权限；关闭自动备份与设备迁移。
 
-## UI 质感升级（本轮）
+## UI 质感升级（Phase 0 迭代）
 
 1. **字体**：拉丁品牌词使用 Instrument Serif，中文主问题 / 标题 / 日期 / 诗性文案使用 Noto Serif SC Regular / Medium / SemiBold；完整字体约 25 MB，`scripts/build_fonts.py` 将三档字重实例化并子集化到 UI 字符集（每档约 138 KB），字体与 SIL OFL 许可证随应用打包。
 2. **排版层次**：主问题 30sp / 42sp 行高 SemiBold；副文案系统 Sans 14sp、字距 +0.7sp；日期衬线 Medium 13sp、字距 +0.7sp；分区标题与空状态文案使用衬线，形成“编辑感标题 + 清晰系统正文”的对比。
@@ -31,6 +31,26 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 4. **动效**：首屏 0–390ms 错峰淡入上移（只播一次）、麦克风呼出细环、导航短滑 + 微缩放转场、占位页星芒轨道慢旋转；不使用随机或伪造识别的动画。
 
 完整规范见 [docs/UI_DESIGN.md](docs/UI_DESIGN.md)。
+
+## Phase 1 · ASR 模型验证（已完成，待选型确认）
+
+真实音频（5 段 FLEURS 普通话 + 3 段 FLEURS 英文 + JFK 演讲 + CosyVoice 中文 + 1 段构造中英混合）、真实 TFLite/LiteRT 推理，桌面与 Android 模拟器均已完成；完整数据与决策请求见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)，复现方式见 [phase1/README.md](phase1/README.md)。
+
+| 候选（实测） | 大小 | 中文 CER | 英文 WER | 流式 RTF（主机，1 s tick） | Android | 结论 |
+|---|---:|---:|---:|---:|---|---|
+| Whisper-Tiny INT8 | 41.1 MB | 29.29% | 10.62% | 0.927（5 s 窗） | ✅ LiteRT 2.1.6 token 一致 | 中文太差；英文优先备选 |
+| Whisper-Base INT8 | 77.0 MB | 31.49% | 6.73% | 1.808（同上，追不上） | 同架构未单独测 | 中文仍太差 |
+| **SenseVoice-Small Q8** | **257.4 MB** | **3.13%** | **5.77%** | **0.206（3.7 s 窗）** | ✅ LiteRT 2.1.6 token 一致（`sv_63` 推理 564 ms） | **推荐首选**，待确认 |
+| Whisper-Small（DocWolle，4 段 smoke） | 248.7 MB | 14.29% / 17.39%（两段） | 0% / 5.26%（两段） | 未测 | 未测 | 仅作对照，不推荐（[结果](phase1/results/whisper_small_smoke.md)） |
+
+其他候选（Qwen3-ASR-0.6B 793.9 MB/959.6 MB `.litertlm`、Nemotron-3.5-ASR-Streaming-0.6B 约 1.26 GB 真流式、TensorFlowASR 无官方中文权重）均只完成调研，未下载/未实测，原因与数据见报告。
+
+**待项目负责人确认（Phase 1 门禁）**：
+- 方案 A（推荐）：接受 SenseVoice 的滑窗分桶 CTC 流式实现、257 MB 体积/较高内存、以及单窗中英混合的语言切换限制，并完成上游许可证复核；
+- 方案 B：若必须原生流式，批准评估 Nemotron（约 1.26 GB、约 2.6 GB 峰值内存）；
+- 方案 C：若必须 Apache-2.0 且中文优先，批准评估 Qwen3-ASR-0.6B（约 794 MB/960 MB）。
+
+在确认前不将 ASR 运行时或模型接入正式 App；不擅自更换为 ONNX / 云端 / 系统语音识别。
 
 ## 技术栈与版本矩阵
 
@@ -44,7 +64,8 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 | SDK | compileSdk / targetSdk 36 · minSdk 26（Android 8.0）· Build-Tools 36.1.0 |
 | 依赖 | Navigation Compose 2.9.7 · Lifecycle 2.9.4 · Activity Compose 1.12.2 · Core KTX 1.17.0 · Coroutines 1.10.2 |
 | 音频 | `AudioRecord`（Phase 2 接入） |
-| 模型运行时 | TensorFlow Lite / LiteRT `Interpreter`（Phase 1 锁定版本） |
+| 模型运行时 | 桌面验证：LiteRT Python 2.4.1；Android 兼容性测试：LiteRT 2.1.6（仅 androidTest）；生产依赖待选型确认（Phase 1 已锁定候选，尚未接入正式 APK） |
+| ASR 候选（Phase 1） | SenseVoice-Small Q8 LiteRT（推荐，257 MB，CTC 分桶）；对照：Whisper-Tiny/Base INT8（LiteRT 社区） |
 | 持久化 | Room + SQLite（Phase 4 接入） |
 | 构建 JDK | JDK 17–24（本机以 JDK 21 验证；编译目标 JVM 17） |
 
@@ -55,6 +76,7 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - JDK 17–24（命令行构建验证使用 JetBrains Runtime 21）。
 - Android SDK：Platform 36、Build-Tools 36.1.0、Platform-Tools（`adb`）。
 - 可选：Android 模拟器（系统镜像 `system-images;android-36;google_apis;x86_64`）或实体设备（Android 8.0+）。
+- 可选（仅 Phase 1 验证脚本）：Python 3.12 + `phase1/requirements.txt`；模型由 `python phase1/fetch_models.py` 下载到 `.tools/models/`（约 375 MB，不提交）。
 - 依赖仓库：项目 `settings.gradle.kts` 优先使用阿里云镜像，`google()` / `mavenCentral()` / `gradlePluginPortal()` 作为回退；Gradle Wrapper 从华为云镜像获取 8.14.3（见 `gradle/wrapper/gradle-wrapper.properties`），可按注释切换为官方地址。
 
 ## 构建
@@ -126,7 +148,9 @@ adb shell am instrument -w -r \
 
 - 单元测试：`MementoDestinationTest`（4 个用例）。
 - 仪器测试：`MementoNavigationTest`（6 个用例，在真实 `MainActivity` 上验证首页与四个入口的往返导航）。
-- 完整测试设计与结果见 [docs/TEST_PLAN.md](docs/TEST_PLAN.md) 与 [docs/TEST_REPORT.md](docs/TEST_REPORT.md)。
+- Phase 1 兼容性测试：`Phase1TfliteCompatTest`（3 个用例，需先按 [phase1/README.md](phase1/README.md) 推送模型/向量并以 `-e class com.memento.app.asr.Phase1TfliteCompatTest` 运行；未推送时用例自动跳过）。实测结果：SenseVoice `sv_63` 加载 4,579 ms / 推理 564 ms / token 一致；Whisper-Tiny 加载 302 ms / encode 485 ms / decode 2,374 ms / token 一致。
+- Android 兼容性测试依赖 LiteRT 2.1.6 **仅存在于 `androidTest`**，正式 APK 不包含 ASR 运行时。
+- 完整测试设计与结果见 [docs/TEST_PLAN.md](docs/TEST_PLAN.md)、[docs/TEST_REPORT.md](docs/TEST_REPORT.md) 与 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)。
 
 ## 工程结构
 
@@ -149,7 +173,7 @@ Memento/
 │       │   ├── assets/licenses/            # Instrument Serif / Noto Serif SC OFL 文本
 │       │   └── res/                        # 字符串、主题、自绘图标、字体、备份规则
 │       ├── test/                           # JUnit 单元测试
-│       └── androidTest/                    # Compose 导航仪器测试
+│       └── androidTest/                    # Compose 导航测试 + Phase 1 LiteRT 兼容性测试
 ├── docs/
 │   ├── PRD.md
 │   ├── ARCHITECTURE.md
@@ -165,9 +189,15 @@ Memento/
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/
+├── phase1/                                 # Phase 1 模型验证：脚本、测试音频、实测结果
+│   ├── README.md
+│   ├── whisper_tflite.py / sensevoice_tflite.py
+│   ├── benchmark.py / benchmark_sensevoice.py / streaming_sim.py
+│   ├── fetch_models.py / make_android_vectors.py
+│   ├── audio/ · results/ · android_vectors/ · models/ · android/
 ├── scripts/
 │   ├── build.sh                            # Git Bash / MSYS2 构建入口
-│   └── build_fonts.py                      # 字体子集化与许可证同步
+│   ├── build_fonts.py                      # 字体子集化与许可证同步
 ├── writing-block.md                        # 原始项目开发方案
 ├── README.md
 └── build.gradle.kts · settings.gradle.kts · gradle.properties
@@ -183,8 +213,9 @@ Memento/
 | [docs/PRD.md](docs/PRD.md) | 产品需求摘要、页面、约束与验收标准 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 架构原则、包结构、导航、版本矩阵、阶段门禁 |
 | [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | 颜色 / 字体搭配与子集化 / 排版 / 首页布局 / 动效系统 / 无障碍 |
-| [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) | ASR 模型选型与验证门槛（待 Phase 1 填写结论） |
-| [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（待 Phase 1/3） |
+| [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) | **Phase 1 ASR 模型选型与验证报告（实测数据、风险、决策请求）** |
+| [phase1/README.md](phase1/README.md) | Phase 1 复现步骤、模型获取、Android 兼容性测试说明 |
+| [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（待选型确认后于 Phase 3 完成） |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | 数据库设计（待 Phase 4） |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | 各阶段测试计划 |
 | [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0 测试结果与环境记录 |
@@ -196,15 +227,15 @@ Memento/
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | Phase 0 | 项目初始化：工程、构建、设计系统、首页、导航、Git（含 UI 质感升级） | ✅ 已完成 |
-| Phase 1 | ASR 模型验证：格式 / 张量 / 许可证 / 中文 / 英文 / 混说 / 流式 / 性能 | ⏳ 下一步 |
-| Phase 2 | 音频采集：权限、`AudioRecord`、PCM、分块、缓冲、音量、生命周期 | 待开始 |
+| Phase 1 | ASR 模型验证：格式 / 张量 / 许可证 / 中文 / 英文 / 混说 / 流式 / 性能 | ✅ 实测完成，⏳ 等待选型确认 |
+| Phase 2 | 音频采集：权限、`AudioRecord`、PCM、分块、缓冲、音量、生命周期 | ⏳ 下一步（选型确认后） |
 | Phase 3 | TFLite / LiteRT 推理与流式识别：加载、预处理、partial/final、异常恢复、性能统计 | 待开始 |
 | Phase 4 | 数据库与便签系统：Room、自动保存、编辑、删除、历史、搜索 | 待开始 |
 | Phase 5 | 完整 UI 与交互动效 | 待开始 |
 | Phase 6 | 模块集成与端到端验收 | 待开始 |
 | Phase 7 | 性能优化、APK 与最终报告 | 待开始 |
 
-**Phase 1 的模型验证（含风险报告）通过并经项目负责人确认前，不进入 Phase 2/3 的完整开发。**
+**Phase 1 的模型验证报告已提交；其中流式、中英混合与许可证差距需项目负责人确认（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) §1.6），确认前不进入 Phase 2/3 的完整开发。**
 
 ## 工程约束
 
