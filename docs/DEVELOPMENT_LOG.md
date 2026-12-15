@@ -189,3 +189,30 @@
 - 项目负责人选择 Phase 1 推荐的 **方案 A**：SenseVoice-Small Q8 LiteRT（257.4 MB，分桶 CTC + 滑窗），接受非原生流式、单窗中英混合限制、上游 FunASR MODEL_LICENSE 需复核与较高内存开销；方案 B（Nemotron 原生流式）与方案 C（Qwen3-ASR-0.6B）保留为后续备选。据此启动 Phase 2。
 - Git 提交信息改用**约定式提交**：英文类型/范围前缀 + 中文描述。此前三条提交通过 `git commit-tree` plumbing 改写为：`chore(init): 初始化 Memento Android 工程（Phase 0）`、`feat(ui): 升级字体、动效与首页交互质感`、`test(asr): 完成 ASR 模型验证并提交选型报告`；树对象、作者时间与提交内容不变，`main`/`develop` 同步。顺带把 Phase 1 提交正文中字面 `\n` 转义改为真实换行，便于阅读。
 - 后续提交同样遵循约定式提交；类型按主要变更选择（`feat` / `fix` / `docs` / `test` / `chore` / `refactor` 等），范围可省略。
+
+---
+
+## 2026-12-15 · Phase 2：音频采集
+
+### 1. 实现
+
+- 新增 `app/src/main/java/com/memento/speech/audio/`：
+  - `AudioConfig`：16 kHz / 单声道 / PCM16、20 ms 分块（320 samples）、5 s 环形缓冲（80,000 samples），参数校验与 `AudioConfig.Default`。
+  - `PcmAudio`：PCM16→Float32 归一化（32768 满量程，-32768→-1.0）、RMS、峰值、dBFS（静音地板 -120 dBFS，0 dBFS 封顶）。
+  - `PcmRingBuffer`：线程安全固定容量环形缓冲，写满淘汰最旧样本，按时间顺序返回最新 N 个样本。
+  - `AudioModels`：`AudioRecorderState`（Idle / Recording / Error(error,message) / Released）、`AudioRecorderError`、`AudioRecorderException`、`AudioChunk`（batch 序号、Float 样本、采样率、rms/peak/rmsDb、采集时间）。
+  - `AudioInput` / `AudioInputFactory` 与 `AndroidAudioInput`：真实 `AudioRecord` 封装（`getMinBufferSize` 校验、初始化状态校验、startRecording 校验、`SecurityException` 透传、stop/release 幂等）；`AudioRecorder.android(context)` 工厂。
+  - `AudioRecorder`：从 `AudioRecorder.android(context)` 或注入的工厂创建；构造函数支持 `AudioInputFactory`、`permissionCheck`、`CoroutineDispatcher`、`idlePollDelayMs`；`start()` 检查权限并启动真实输入、`chunks` SharedFlow（容量 64，DROP_OLDEST）、`recentSamples()` 环形缓冲快照、`stop()`/`release()` 挂起且幂等；采集循环在 IO dispatcher 上读取、分块、计算音量并发块，异常（权限撤销/读失败/初始化失败）映射为状态与 `Result.failure`，失败时释放输入。
+  - `AudioPermission`：`RECORD_AUDIO` 权限检查；Manifest 仅新增该权限。
+- 未改动 Home/导航 UI；录音页与运行时权限请求 UI 按计划留到 Phase 5。没有引入 INTERNET 或其他权限。
+- 测试：
+  - JVM 单测新增 24 个（`AudioConfigTest` 5、`AudioRecorderTest` 8、`PcmAudioTest` 6、`PcmRingBufferTest` 5），使用 `FakeAudioInput` 验证真实分块/音量/环形缓冲/权限拒绝/初始化失败/读取失败/重复启动/停止重启与释放；总单测 28/28 通过。
+  - Instrumentation：`app/src/androidTest/java/com/memento/speech/audio/AudioRecorderAndroidTest.kt` + `androidTest/AndroidManifest.xml`（测试 APK 声明 `RECORD_AUDIO`，因为测试进程有独立 UID）。测试启动前需给 `com.memento.app` 与 `com.memento.app.test` 授权。模拟器启动去掉 `-no-audio` 使用宿主音频；测试在 1.039 s 通过，真实 `AudioRecord` 采集 5 个分块 / 1,600 samples，RMS 约 -91.3 / -78.4 / -80.3 / -120.0 / -77.5 dBFS，最大峰值 2.44e-4（近静音），验证 start → read → chunk → stop → release 全链路。宿主存在 Realtek 与 HECATE 麦克风，但模拟器输入信号很弱，不能证明物理设备语音内容识别质量。
+- 验证命令/结果：
+  - `:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` → BUILD SUCCESSFUL；单测 28/28；Lint 0 errors / 5 warnings（均为既有或 LiteRT 版本提示）。
+  - Debug APK 12,406,594 bytes，SHA-256 `fb7d23e0677fed4fcb3b0c28f204a6ff2d6f9da31edc04e9bfb69955afa19882`；测试 APK 28,912,333 bytes；正式 APK 未引入 ASR 运行时或模型。
+- 已知限制与后续：
+  - 音频焦点变化、来电打断、麦克风占用等系统级场景尚未接线到 UI/会话状态机（Phase 3/5/6 随录音页与 ViewModel 实现）；当前模块负责权限、初始化/读取错误和资源释放。
+  - 运行时权限请求与永久拒绝后的设置引导尚未实现 UI；`AudioPermission.hasPermission` 与 `AudioRecorder` 权限检查已就绪。
+  - Phase 1 记录的完整仪器套件导航用例在模拟器上 ANR/`ActivityScenario` 停滞问题仍存在；本阶段新增真实录音测试单独运行通过，未再进行导航+兼容性+录音的大联跑。
+  - 提交信息继续采用约定式提交；本阶段按 `feat(audio): 实现真实音频采集与麦克风权限管理` 记录（选型决策单独提交为 `docs(asr)`）。

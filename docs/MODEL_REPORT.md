@@ -261,7 +261,7 @@ interface AsrEngine {
 ## 10. 下一步
 
 1. **已完成**：项目负责人确认采用方案 A（SenseVoice-Small Q8 LiteRT，分桶 CTC + 滑窗）。
-2. **进行中**：Phase 2 音频采集（16 kHz 单声道 PCM16、`AudioRecord`、分块、环形缓冲、音量、权限与生命周期，采集模块与模型选择解耦）。
+2. **已完成（模块）**：Phase 2 音频采集——`speech/audio` 提供 16 kHz 单声道 PCM16、`AudioRecord`、分块、5 s 环形缓冲、RMS/峰值/DBFS、权限检查与生命周期；JVM 单测 28/28 通过，Android 模拟器真实 `AudioRecord` 冒烟通过（近静音，见 `docs/TEST_REPORT.md` §12）。物理麦克风语音内容、音频焦点/来电打断与权限引导 UI 留待 Phase 3/5/6。
 3. **下一步 Phase 3**：实现 Android 端 kaldi fbank/LFR/CMVN（与桌面特征做数值对照）与 SenseVoice 滑窗合并器、ASR Engine、partial/final 更新、错误恢复与性能统计；发布前完成 SenseVoice 许可证复核与上游官方 SenseVoiceSmall 输出抽样对照。
 4. 所有后续模型结论继续以真实推理与真实音频为依据，不以仓库宣传替代验证；方案 B/C 仅在重新评估时启用。
 

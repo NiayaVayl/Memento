@@ -2,7 +2,7 @@
 
 > 状态：**Phase 1 已完成，项目负责人已于 2026-12-15 确认采用方案 A（SenseVoice-Small Q8 LiteRT，分桶 CTC + 滑窗）；Phase 2 音频采集已启动，生产 ASR 集成（Phase 3）尚未开始**。正式 App 目前不包含任何 ASR 运行时或模型；Phase 1 的 LiteRT 2.1.6 仅作为 `androidTest` 依赖用于兼容性验证，模型文件在 `.tools/models/` 中，不随 App 分发。
 
-## Phase 1 已确认的候选契约（待选型确认后写入正式集成）
+## Phase 1 已确认的模型契约（方案 A；待 Phase 3 写入正式集成）
 
 - **推荐首选 SenseVoice-Small Q8**（来源/哈希/许可：`phase1/models/README.md`）：
   - 签名 `sv_63 / sv_125 / sv_250 / sv_500`（最多约 3.8 / 7.5 / 15 / 30 s），输入 `args_0 f32 [1,T,560]`（LFR(7,6)+CMVN 的 kaldi fbank）、`args_1 i32 [1]` 实际帧数、`args_2 i32 [1]` 语言（auto 0 / zh 3 / en 4 / yue 7 / ja 11 / ko 12）、`args_3 i32 [1]` 文本正则（withitn 14 / woitn 15）；输出 `[1,T_bucket+4,25055]` CTC logits，前 4 行为 prompt，blank=0。

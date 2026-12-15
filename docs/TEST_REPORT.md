@@ -247,3 +247,35 @@ adb shell am instrument -w -r com.memento.app.test/androidx.test.runner.AndroidJ
 - 集成后的**完整仪器测试套件复跑未能在当前模拟器上完成**：6 个已有导航测试 + 3 个兼容性测试共 9 个，完整运行在第 4 个 `settingsButtonOpensSettingsAndBackReturnsHome` 处停滞；logcat 显示测试进程 `com.memento.app.test` 启动/退出时发生 ANR（`Crashing app skipping ANR ... failed to complete startup`），`ActivityScenario` 的 `EmptyActivity` 出现 `Activity stop timeout`。当时宿主 16 GB 内存仅剩约 333 MB（本 AVD qemu 约 4.5 GB，另有其他大进程）；释放内存并重启 2 GB AVD 后完整导航套件仍在该用例停滞，而单独运行 `homeIsTheStartDestination` 可以通过（约 47.7 s）。**Phase 1 兼容性测试单独运行 3/3 通过**（见上）。本阶段未改动 App 的首页/导航代码，但该复跑结果不能作为“9/9 联跑通过”的证据。
 - 这是测试基础设施/模拟器稳定性问题，列为已知未解决项；在进入 Phase 2/3 前建议在更干净的环境重新跑一次导航套件（或为 Phase 1 兼容性测试拆独立 test module/测试 APK，避免测试期大依赖混入同一 APK）。
 - 仍未验证：ARM64 真机性能与内存 PSS、SenseVoice 前端在 Android 上的实时实现、完整滑窗合并、复杂真实语码转换、更大规模中文/英文 CER/WER。以上均为 Phase 3/7 的正式验收内容。
+
+## 12. Phase 2 · 音频采集（2026-12-15）
+
+### 12.1 实现范围
+
+- 新增 `com.memento.speech.audio`：16 kHz 单声道 PCM16、20 ms 分块、5 s 环形缓冲、PCM 归一化、RMS/峰值/DBFS 音量、权限检查、状态机（Idle/Recording/Error/Released）、start/stop/release 与异常资源释放。
+- 生产入口 `AudioRecorder.android(context)`；`AudioInput` 契约允许 JVM 假输入替换，Android 实现使用真实 `AudioRecord`（MIC）。
+- Manifest 新增 `RECORD_AUDIO`；无 `INTERNET`。录音页 UI、运行时权限弹窗与设置引导在 Phase 5 接线；当前首页麦克风仍进入占位页，不启动录音。
+
+### 12.2 执行结果
+
+| 检查 | 命令 / 环境 | 结果 |
+|---|---|---|
+| JVM 单元测试 | `./scripts/build.sh --no-daemon :app:testDebugUnitTest` | **28/28 通过**：MementoDestinationTest 4、AudioConfigTest 5、AudioRecorderTest 8、PcmAudioTest 6、PcmRingBufferTest 5；跳过/失败 0 |
+| 构建 + Lint | `:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` | `BUILD SUCCESSFUL`；Lint **0 errors / 5 warnings**（均为既有告警 + LiteRT 版本提示；本阶段无新增错误/警告） |
+| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` | 12,406,594 bytes；SHA-256 `fb7d23e0677fed4fcb3b0c28f204a6ff2d6f9da31edc04e9bfb69955afa19882`；无 ASR 运行时/模型 |
+| 测试 APK | `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk` | 28,912,333 bytes（含 Phase 1 LiteRT 与 Phase 2 音频测试） |
+| 真实 AudioRecord | AVD `memento_api36`（API 36 x86_64，2 GB，宿主音频开启，`emulator-5556`）；`adb pm grant` 给 `com.memento.app` 与 `com.memento.app.test`；`AudioRecorderAndroidTest` | **OK (1 test)，1.039 s**；真实 `AudioRecord` 采集 **5 个分块 / 1,600 samples**（20 ms/块，16 kHz），快速停止与释放成功 |
+| 真实采集信号 | logcat `Phase2AudioCapture` | rmsDb ≈ `-91.28 / -78.38 / -80.35 / -120.0 / -77.54`，maxPeak ≈ `2.44e-4`：模拟器输入近静音（宿主有 Realtek / HECATE 麦克风，但信号极弱） |
+
+单元测试覆盖：PCM16 归一化（含 -32768→-1.0）、RMS/峰值、dBFS 边界、无效窗口；环形缓冲回卷/容量/淘汰/清零/边界；分块序号与 16 kHz 采样率；5 s 默认缓冲；权限拒绝时工厂不被调用且不启动输入；SecurityException 映射为 `PERMISSION_DENIED`；初始化失败映射与释放；读取失败后释放并发布 `Error`；录音中重复 start 返回 `ALREADY_RUNNING`；停止后重新开始创建新 input；重复 release 幂等、释放后 start 返回 `RELEASED`；`recentSamples()` 保留新样本。
+
+### 12.3 未完成 / 风险
+
+- **物理设备麦克风语音内容未验证**：模拟器真实 AudioRecord 链路通过，但采集到的是近静音；尚未在实体手机上验证真实语音、不同麦克风、权限拒绝/永久拒绝、麦克风被占用、音频焦点变化、来电打断与后台/切页面生命周期。这些在 Phase 3/5/6 随录音页与会话状态机实现并验收。
+- 运行时权限请求 UI 尚未接入（目前仅 Manifest 与 `AudioPermission.hasPermission` / `AudioRecorder` 权限检查；首页导航保持 Phase 0 行为）。
+- 自动化测试套件仍有 Phase 1 已记录的模拟器 `ActivityScenario`/ANR 稳定性问题；本轮真实录音测试单独运行通过，未再把导航、LiteRT 兼容性与音频测试放在同一 runner 联跑。
+- 真实采集测试需要显式授权两个包并开启音频；未授权时用例以 `AssumptionViolated` 跳过，因此不是 CI 默认必过项。
+
+### 12.4 结论
+
+Phase 2 的独立 `AudioRecorder` 模块、PCM 处理、分块、缓冲、音量检测、权限与生命周期已实现并通过 28 个 JVM 用例及 Android 模拟器真实 `AudioRecord` 冒烟。按计划，物理设备语音内容、系统打断与权限 UI 验收留到后续阶段；不将模拟器静音采集宣称为完整真机录音验收。

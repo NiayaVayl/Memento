@@ -63,12 +63,17 @@
 - 桌面实测：Whisper-Tiny/Base、SenseVoice-Small 的真实 TFLite/LiteRT 推理；5 段 FLEURS 普通话 + 3 段 FLEURS 英文 + JFK + CosyVoice + 1 段构造混合；CER/WER、时延、RTF、RSS。
 - 流式实测：非原生模型按 1 s tick 分窗模拟（SenseVoice 3.7 s 窗 RTF 0.206；Whisper-Tiny 0.927、Base 1.808）。
 - Android：LiteRT 2.1.6（仅 androidTest）兼容性测试 3/3 通过，SenseVoice `sv_63` 与 Whisper-Tiny 输出 token 与桌面完全一致。
-- 未通过项/待确认：SenseVoice 非原生流式、单窗中英混合弱、上游许可证自定义、内存开销和 ARM64 真机性能未验证；结论与决策请求见 MODEL_REPORT §1、§7。
+- 已知差距（方案 A 已于 2026-12-15 确认，持续跟踪）：SenseVoice 非原生流式、单窗中英混合弱、上游许可证自定义、内存开销和 ARM64 真机性能未验证；结论见 MODEL_REPORT §1、§7。
 
 ### Phase 2 · 音频采集
 
 - 真实 `AudioRecord` 16kHz 单声道 PCM16 采集（按 Phase 1 模型要求最终确定参数）。
 - 权限授予 / 拒绝 / 永久拒绝；麦克风被占用与异常；开始/停止/释放；UI 线程不阻塞；PCM 分块正确性与音量检测。
+
+**Phase 2 执行记录（2026-12-15）**：`speech/audio` 模块已完成，详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §12。
+- JVM 单元测试 28/28 通过（新增 24 个音频用例：AudioConfig、AudioRecorder、PcmAudio、PcmRingBuffer），覆盖 PCM 归一化、RMS/峰值/dBFS、环形缓冲、分块顺序、权限拒绝、SecurityException、初始化失败、读取失败、重复启动与停止/释放/重启。
+- 真实 AudioRecord：Android 16 API 36 x86_64 模拟器（宿主音频开启）`AudioRecorderAndroidTest` 通过，采集 5 个分块 / 1,600 samples，输入近静音，验证开始、读取、停止与释放；物理麦克风语音内容、麦克风占用/来电打断/音频焦点、权限引导 UI 仍待 Phase 3/5/6 真机与录音页验收。
+- 静态检查：Lint 0 errors / 5 warnings（沿用既有警告）；Debug 构建设备 APK 与测试 APK 成功。
 
 ### Phase 3 · 推理与流式识别
 

@@ -3,8 +3,9 @@
 
     <!--
         Deliberately no INTERNET permission: Memento is local-first and must never depend on
-        cloud ASR. The microphone permission is added in Phase 2 with the real AudioRecord module.
+        cloud ASR. RECORD_AUDIO is requested at runtime and is checked before AudioRecord starts.
     -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:allowBackup="false"

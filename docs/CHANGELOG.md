@@ -2,6 +2,22 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-15 · Phase 2 音频采集
+
+### Added
+
+- `speech/audio` 独立音频采集模块：16 kHz 单声道 PCM16、20 ms 分块、5 s 环形缓冲、RMS/峰值/DBFS 音量、`StateFlow<AudioRecorderState>` 与 `SharedFlow<AudioChunk>`、权限检查、停止/释放/错误状态。
+- `AudioInput` / `AudioInputFactory` 抽象与 Android `AudioRecord` 实现；生产入口 `AudioRecorder.android(context)`，采集循环运行在 IO dispatcher，不阻塞调用线程。
+- Manifest 新增 `RECORD_AUDIO`（仅此权限；无 `INTERNET`）。
+- 24 个 JVM 音频单元测试（`AudioConfigTest` 5、`AudioRecorderTest` 8、`PcmAudioTest` 6、`PcmRingBufferTest` 5）；`AudioRecorderAndroidTest` 真实 `AudioRecord` 冒烟测试（需麦克风与运行时权限）。
+- 实测：Android 16 API 36 x86_64 模拟器开启宿主音频后，真实 `AudioRecord` 采集 5 个分块 / 1,600 samples，输入近静音（RMS -91.3 ~ -77.5 dBFS），验证开始、读取、停止与释放；流程见 `docs/TEST_REPORT.md` §12。
+
+### Changed
+
+- 项目负责人确认 Phase 1 方案 A（SenseVoice-Small Q8 LiteRT，分桶 CTC + 滑窗）；README/ARCHITECTURE/MODEL_REPORT/MODEL_INTEGRATION 状态同步。
+- 录音页 UI、运行时权限请求弹窗与设置引导仍属 Phase 5；当前 App 首页麦克风继续进入占位页，不会开始录音或识别。
+- 尚未验证：物理设备麦克风语音内容、麦克风被占用、来电打断、音频焦点变化与真实硬件上的权限拒绝流程。
+
 ## [Unreleased] - 2026-12-15 · 选型确认与提交规范
 
 ### Changed

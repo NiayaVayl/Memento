@@ -22,7 +22,7 @@
 | 导航 | Navigation Compose + 字符串路由 + `sealed interface MementoDestination` | 不引入序列化插件；类型安全的常量集中管理，便于测试 |
 | 主题 | 固定暖光主题，关闭动态取色 | 保证产品视觉一致性，符合设计规范 |
 | DI | Phase 0 不引入 DI 框架 | 尚无 Repository / Engine 实例需要装配；引入时再评估（手工构造优先，必要时 Hilt） |
-| 权限 | Phase 0 不声明任何权限 | `RECORD_AUDIO` 与权限引导随 Phase 2 的真实 AudioRecord 一起加入 |
+| 权限 | 仅 `RECORD_AUDIO`（Phase 2 加入）；无 `INTERNET` | 运行时权限检查随 `speech/audio` 实现；权限请求与设置引导 UI 在 Phase 5 录音页接线 |
 | 备份 | `android:allowBackup="false"` | 本地隐私优先；避免便签数据被自动备份到云端 |
 | 版本管理 | Version Catalog (`gradle/libs.versions.toml`) | 依赖版本集中、可审计；与开发方案要求记录版本一致 |
 
@@ -42,6 +42,8 @@ com.memento
 │   └── designsystem
 │       ├── component             # MementoIconButton 等基础组件（弹簧按压 + 轻触感）
 │       └── theme                 # Color / Type / Fonts / Motion / Dimens / Shapes / Theme
+├── speech
+│   └── audio                     # Phase 2：AudioRecorder / AudioInput / PCM / 环形缓冲 / 音量 / 权限
 └── presentation
     ├── common
     │   └── PlaceholderScreen     # 后续阶段功能的明确占位页
@@ -55,7 +57,7 @@ com.memento
 |---|---|---|
 | `domain/model`, `domain/repository`, `domain/usecase` | Note 模型、NoteRepository 接口、保存/编辑/搜索用例 | Phase 4 |
 | `data/database`, `data/dao`, `data/entity`, `data/repository` | Room Database、DAO、Entity、Repository 实现 | Phase 4 |
-| `speech/audio` | AudioRecord 封装、PCM 分块、音量、生命周期 | Phase 2 |
+| `speech/audio` | AudioRecord 封装、PCM 分块、环形缓冲、音量、权限与生命周期 | Phase 2 ✅ 已实现（UI 接线 Phase 5） |
 | `speech/preprocessing` | PCM → 模型输入特征（按 Phase 1 模型要求实现） | Phase 1/3 |
 | `speech/model` | 模型配置、资源读取 | Phase 1/3 |
 | `speech/inference` | Interpreter 初始化、输入输出张量、推理执行 | Phase 1/3 |
@@ -68,7 +70,7 @@ com.memento
 | 目的地 | 路由 | 参数 | Phase 0 状态 |
 |---|---|---|---|
 | Home | `home` | – | 真实首页 |
-| Recording | `recording` | – | 占位（Phase 2–3 接入） |
+| Recording | `recording` | – | 占位（Phase 5 接入；Phase 2 音频模块、Phase 3 引擎已/将具备） |
 | History | `history` | – | 占位（Phase 4–5 接入） |
 | Search | `search` | – | 占位（Phase 4–5 接入） |
 | Settings | `settings` | – | 占位（后续接入） |
@@ -94,7 +96,7 @@ com.memento
 ## 6. 规划中的数据与语音链路（后续阶段）
 
 ```text
-AudioRecord (16kHz mono PCM16, Phase 2)
+AudioRecord (16kHz mono PCM16, Phase 2 已实现)
    → 分块 / 环形缓冲 / 音量检测
    → 预处理 (按 Phase 1 验证的模型输入格式)
    → TFLite / LiteRT Interpreter (本地真实推理, Phase 3)
