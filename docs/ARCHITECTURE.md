@@ -43,7 +43,12 @@ com.memento
 │       ├── component             # MementoIconButton 等基础组件（弹簧按压 + 轻触感）
 │       └── theme                 # Color / Type / Fonts / Motion / Dimens / Shapes / Theme
 ├── speech
-│   └── audio                     # Phase 2：AudioRecorder / AudioInput / PCM / 环形缓冲 / 音量 / 权限
+│   ├── audio                      # Phase 2：AudioRecorder / AudioInput / PCM / 环形缓冲 / 音量 / 权限
+│   ├── preprocessing              # Phase 3：Kaldi fbank、LFR、CMVN
+│   ├── decoder                    # Phase 3：CTC 贪心解码、tokens、文本清理
+│   ├── inference                  # Phase 3：LiteRT Interpreter 封装与分桶签名
+│   ├── engine                     # Phase 3：AsrEngine、滑窗合并、partial/final、异常
+│   └── model                      # Phase 3：APK assets 模型安装与运行时组装
 └── presentation
     ├── common
     │   └── PlaceholderScreen     # 后续阶段功能的明确占位页
@@ -58,11 +63,11 @@ com.memento
 | `domain/model`, `domain/repository`, `domain/usecase` | Note 模型、NoteRepository 接口、保存/编辑/搜索用例 | Phase 4 |
 | `data/database`, `data/dao`, `data/entity`, `data/repository` | Room Database、DAO、Entity、Repository 实现 | Phase 4 |
 | `speech/audio` | AudioRecord 封装、PCM 分块、环形缓冲、音量、权限与生命周期 | Phase 2 ✅ 已实现（UI 接线 Phase 5） |
-| `speech/preprocessing` | PCM → 模型输入特征（按 Phase 1 模型要求实现） | Phase 1/3 |
-| `speech/model` | 模型配置、资源读取 | Phase 1/3 |
-| `speech/inference` | Interpreter 初始化、输入输出张量、推理执行 | Phase 1/3 |
-| `speech/decoder` | 解码策略、partial/final 文本拼接 | Phase 3 |
-| `speech/engine` | 流式识别引擎、状态与错误恢复、性能统计 | Phase 3 |
+| `speech/preprocessing` | PCM → Kaldi fbank → LFR(7,6) → CMVN；与 Phase 1 Python 参考对齐 | Phase 3 ✅ 已实现 |
+| `speech/model` | APK assets 模型安装、tokens/cmvn 读取、运行时组装 | Phase 3 ✅ 已实现 |
+| `speech/inference` | LiteRT Interpreter、分桶签名、行级 argmax | Phase 3 ✅ 已实现 |
+| `speech/decoder` | CTC 贪心解码、tokens、文本清理/时间戳 | Phase 3 ✅ 已实现 |
+| `speech/engine` | 统一 `AsrEngine`、滑窗稳定前缀合并、partial/final、错误恢复、性能统计 | Phase 3 ✅ 已实现（UI 接线 Phase 5/6） |
 | `presentation/*` | recording / notes / history / search / settings 页面与 ViewModel | Phase 5 |
 
 ## 4. 导航设计
@@ -70,7 +75,7 @@ com.memento
 | 目的地 | 路由 | 参数 | Phase 0 状态 |
 |---|---|---|---|
 | Home | `home` | – | 真实首页 |
-| Recording | `recording` | – | 占位（Phase 5 接入；Phase 2 音频模块、Phase 3 引擎已/将具备） |
+| Recording | `recording` | – | 占位（Phase 5 接入；Phase 2 音频模块、Phase 3 引擎已具备） |
 | History | `history` | – | 占位（Phase 4–5 接入） |
 | Search | `search` | – | 占位（Phase 4–5 接入） |
 | Settings | `settings` | – | 占位（后续接入） |
@@ -110,7 +115,7 @@ AudioRecord (16kHz mono PCM16, Phase 2 已实现)
 - 录音、推理、数据库操作全部在后台调度器执行，UI 只消费 `StateFlow`。
 - 识别语言设置（自动 / 中文优先 / 英文优先）必须映射到真实模型能力；Phase 1 验证后再确定。
 
-## 7. 版本矩阵（Phase 0 记录）
+## 7. 版本矩阵（截至 Phase 3）
 
 | 项 | 版本 |
 |---|---|
@@ -128,11 +133,12 @@ AudioRecord (16kHz mono PCM16, Phase 2 已实现)
 | minSdk | 26（Android 8.0） |
 | Build-Tools | 36.1.0 |
 | Java 工具链（编译目标 17） | Gradle 运行 JDK 21（Gradle 8.14.3 支持 JDK 17–24） |
-| TensorFlow Lite / LiteRT 运行时 | **选型已确认（2026-12-15）：SenseVoice-Small Q8 LiteRT，分桶 CTC + 滑窗（方案 A）**；桌面验证 LiteRT Python 2.4.1；Android 兼容性测试 LiteRT 2.1.6（仅 `androidTest`）；生产运行时待 Phase 3 接入 |
+| TensorFlow Lite / LiteRT 运行时 | **LiteRT Android 2.1.6（正式 `implementation`）**：SenseVoice-Small Q8 TFLite，`sv_63/125/250/500` 分桶；桌面参考 Python LiteRT 2.4.1。2.4.x Android AAR 的 Kotlin 2.4 元数据与项目编译器不兼容 |
+| ASR（Phase 3） | SenseVoice-Small Q8（257 MB，dynamic int8，SHA-256 见 `phase1/models/README.md`）；Kotlin fbank/LFR/CMVN + CTC + 滑窗合并；模型由 `.tools/models` 构建时打包（不入库） |
 | Room | 待 Phase 4 引入（计划使用 KSP 生成） |
 
 > 注意：Android Studio 2026.2.1 自带的 JBR 25 高于 Gradle 8.14.3 支持范围（17–24）。在 Android Studio 中打开项目时，请把 **Gradle JDK** 指向 JDK 17–24（推荐 21）；命令行构建验证使用 JDK 21。
 
 ## 8. 阶段门禁
 
-每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1 的模型验证（格式、I/O 张量、许可证、桌面端推理、中英文识别、流式能力、Android 兼容与性能）通过前，不进入 Phase 2/3 的完整实现。
+每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1 的模型验证（格式、I/O 张量、许可证、桌面端推理、中英文识别、流式能力、Android 兼容与性能）已通过并经项目负责人确认方案 A；Phase 2 音频模块与 Phase 3 ASR 引擎已完成。后续仍坚持本地 TFLite/LiteRT 路线，不引入云端/系统识别或 ONNX 替代。

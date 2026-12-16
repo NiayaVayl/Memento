@@ -48,7 +48,7 @@ PYTHONPATH=.tools/py python phase1/make_android_vectors.py
 
 ## Android 兼容性实测
 
-`Phase1TfliteCompatTest`（`app/src/androidTest/java/com/memento/app/asr/`）使用 **LiteRT Android 2.1.6**（`com.google.ai.edge.litert:litert`，仅 androidTest 依赖）在 Android 16 / API 36 x86_64 AVD 上加载真实模型，并用与桌面 LiteRT Python 2.4.1 完全相同的特征与 token 期望值做对照：
+`Phase1TfliteCompatTest`（`app/src/androidTest/java/com/memento/app/asr/`）使用 **LiteRT Android 2.1.6**（`com.google.ai.edge.litert:litert`；Phase 1 时仅 androidTest，Phase 3 起已提升为正式 `implementation` 依赖）在 Android 16 / API 36 x86_64 AVD 上加载真实模型，并用与桌面 LiteRT Python 2.4.1 完全相同的特征与 token 期望值做对照：
 
 - SenseVoice-Small Q8 `sv_63`：加载 4,579 ms，推理 **564 ms**，19 个 CTC token 与桌面完全一致；
 - Whisper-Tiny INT8 `encode` + 贪心 `decode`：加载 302 ms，encode 485 ms，decode 2,374 ms（24 个 token），与桌面完全一致；
@@ -70,7 +70,7 @@ adb -s emulator-5556 shell am instrument -w -r \
 
 > 文件必须直接放在 App 专属外部目录根（`/sdcard/Android/data/com.memento.app/files/`），不要在 shell 里新建子目录：API 36 上 shell 创建的子目录保留 shell 专属遍历权限，App 无法读取。`push_vectors.sh` 已按此处理，并已修复测试 APK 与模型文件读取。
 >
-> 为什么要用 LiteRT 2.1.6？2.4.x 的 Kotlin 元数据版本（2.4）高于项目 Kotlin 2.2.21 编译器可读范围；2.1.6 是该路线中与项目编译器兼容、且满足 SenseVoice “LiteRT >= 2.1.6” 要求的最新版本。该依赖仅存在于 androidTest，不影响正式 APK。
+> 为什么要用 LiteRT 2.1.6？2.4.x 的 Kotlin 元数据版本（2.4）高于项目 Kotlin 2.2.21 编译器可读范围；2.1.6 是该路线中与项目编译器兼容、且满足 SenseVoice “LiteRT >= 2.1.6” 要求的最新版本。Phase 1 时该依赖仅在 `androidTest`；Phase 3 起已成为正式 `implementation` 依赖。
 
 ## 关键实测摘要（详见 `docs/MODEL_REPORT.md`）
 
@@ -81,4 +81,4 @@ adb -s emulator-5556 shell am instrument -w -r \
 | **SenseVoice-Small Q8** | **257.4 MB** | **3.13%** | **5.77%** | 非原生，3.8s 桶分窗 | **0.036–0.078 / 0.206（3.7s 窗 1s tick）** | ✅ 互操作测试通过（token 一致；sv_63 推理 0.56s） |
 | Whisper-Small（DocWolle，初步） | 248.7 MB | 仅 smoke（如 FLEURS zh_01 经繁转简约 8.7%） | 仅 smoke（JFK 0 WER） | 非原生 | 约 3.3–3.7 s/片段 | 未测 |
 
-**结论速览**：SenseVoice-Small Q8 在中文/英文准确率与速度上明显优于 Whisper-Tiny/Base，且已通过 Android LiteRT Interpreter 的 token 级一致性验证；但它**不是原生流式模型**（分窗模拟 RTF 0.206、首段文本约 1.19s 出现），**单窗口内中英混合会只转写一种语言**，且**许可证需确认**。因此 Phase 1 的选型建议与风险决策见 `docs/MODEL_REPORT.md`。项目负责人已于 2026-12-15 确认方案 A（SenseVoice-Small Q8），Phase 2 音频采集已启动，后续 Phase 3 进行正式集成；不得擅自以 ONNX/云端/系统识别替代。
+**结论速览**：SenseVoice-Small Q8 在中文/英文准确率与速度上明显优于 Whisper-Tiny/Base，且已通过 Android LiteRT Interpreter 的 token 级一致性验证；但它**不是原生流式模型**（分窗模拟 RTF 0.206、首段文本约 1.19s 出现），**单窗口内中英混合会只转写一种语言**，且**许可证需确认**。因此 Phase 1 的选型建议与风险决策见 `docs/MODEL_REPORT.md`。项目负责人已于 2026-12-15 确认方案 A（SenseVoice-Small Q8），Phase 2 音频采集与 Phase 3 正式引擎集成均已完成（见 `phase3/README.md` 与 `docs/MODEL_INTEGRATION.md`）；不得擅自以 ONNX/云端/系统识别替代。

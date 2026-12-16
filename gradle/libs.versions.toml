@@ -12,7 +12,7 @@ androidxJunit = "1.3.0"
 espressoCore = "3.7.0"
 # 2.1.6 is the newest LiteRT Android release whose Kotlin metadata still agrees with the
 # project's Kotlin 2.2.21 compiler (2.4.x is compiled with Kotlin 2.4 metadata). It satisfies the
-# SenseVoice LiteRT >= 2.1.6 requirement. Used only by Phase 1 androidTest.
+# SenseVoice LiteRT >= 2.1.6 requirement. Now a production dependency for the ASR engine.
 litert = "2.1.6"
 
 [libraries]

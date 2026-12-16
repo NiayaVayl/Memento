@@ -2,6 +2,35 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-16 · Phase 3 本地 ASR 推理与流式识别
+
+### Added
+
+- `speech/preprocessing`：纯 Kotlin Kaldi fbank + 官方 LFR(7,6) + CMVN；`CmvnJsonParser`。
+- `speech/decoder`：`SenseVoiceTokens` 解析、CTC 贪心解码（去重/去 blank/过滤特殊 token）、60 ms token 时间戳、语言标签识别、▁→空格/CJK 空格清理。
+- `speech/inference`：`SenseVoiceModelRunner` 契约与 `TfliteSenseVoiceModelRunner`（LiteRT `Interpreter.runSignature`，按帧数选 `sv_63/125/250/500`，输入/输出 buffer 复用、行级 argmax）。
+- `speech/engine`：统一 `AsrEngine` 接口、状态/错误、`RecognitionResult(confirmedText, partialText, isFinal)`、性能统计、1 s tick × 3.7 s 尾部窗口调度、0.7 s 右上下文保护的稳定前缀合并、异常保留 confirmed 文本、生命周期与多段会话。
+- `speech/model`：`SenseVoiceAndroidRuntime` 从 APK `assets/asr/` 安装 257 MB 模型到内部存储（一次复制、版本标记），读取 tokens/cmvn 并组装引擎；缺模型报告 `MODEL_UNAVAILABLE`。
+- Gradle `syncAsrAssets` 任务将 `.tools/models/sensevoice-small/` 的模型/tokens/cmvn 复制到生成 assets；LiteRT 2.1.6 从 `androidTest` 提升为正式 `implementation` 依赖。
+- `phase3/` 验证资料：`make_fixtures.py`、特征/音频测试夹具、`phase3/README.md`。
+- 测试：新增 23 个 JVM 用例（`KaldiFbankTest` 5、`SenseVoiceDecoderTest` 6、`SenseVoiceTranscriptAssemblerTest` 6、`SenseVoiceStreamingEngineTest` 6），JVM 总数 **51/51**；新增 `SenseVoiceEngineAndroidTest` 真实模型设备端 E2E。
+
+### Findings
+
+- 特征一致性（cosyvoice_zh，55,680 samples → 346 fbank / 58 LFR 帧）：Kotlin fbank 对 Phase 1 Python 参考最大绝对误差 **1.94e-4**；LFR+CMVN **2.79e-5**。
+- 设备端真实模型测试（Android 16 / API 36 / x86_64，LiteRT 2.1.6，4 线程）：`OK (1 test)，11.349 s`。两段连续会话最终转写对 Phase 1 参考归一化 **CER 0%**：CosyVoice 3.48 s → 4 窗口、feature 142 ms、inference 1,392 ms、RTF 0.4408；FLEURS zh_01 10.38 s → 11 窗口、feature 348 ms、inference 3,548 ms、RTF 0.3753。
+- 带模型 debug APK 约 **298 MB**（模型 257 MB，未入库；构建前需 `python phase1/fetch_models.py`）。
+
+### Changed
+
+- README、ARCHITECTURE、MODEL_REPORT、MODEL_INTEGRATION、TEST_PLAN/TEST_REPORT、DEVELOPMENT_LOG 同步 Phase 3 实现与实测；`MODEL_INTEGRATION.md` 已从占位清单补全为实际集成说明。
+
+### Not yet done / risks
+
+- `AudioRecorder` → 引擎的实时会话接线与录音页 UI 仍是 Phase 5/6；当前仅在测试中以 20 ms 分块驱动引擎。
+- 未在 ARM64 物理设备上测性能/峰值内存/长时间会话；无 VAD、音频按会话完整保留在内存中。
+- SenseVoice 上游 FunASR MODEL_LICENSE 仍需发布前复核；完整仪器套件的导航用例仍有模拟器 ActivityScenario/ANR 稳定性问题，Phase 3 引擎测试单独运行通过。
+
 ## [Unreleased] - 2026-12-15 · Phase 2 音频采集
 
 ### Added

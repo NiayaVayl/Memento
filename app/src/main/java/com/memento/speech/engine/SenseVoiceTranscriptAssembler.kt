@@ -1,0 +1,110 @@
+package com.memento.speech.engine
+
+import com.memento.speech.decoder.DecodedToken
+import com.memento.speech.decoder.SenseVoiceDecoder
+
+/**
+ * A window decoded by SenseVoice with token times converted to absolute session time (seconds).
+ * The first token starts at/after [windowStartSec]; [windowEndSec] is the end of the window.
+ */
+data class TranscriptWindow(
+    val windowStartSec: Double,
+    val windowEndSec: Double,
+    val tokens: List<DecodedToken>,
+    val detectedLanguage: String? = null,
+)
+
+/**
+ * Builds a stable transcript from overlapping, non-incremental SenseVoice windows.
+ *
+ * SenseVoice CTC is not a native streaming decoder: every window returns a fresh transcript for
+ * its trailing audio. Commit rule:
+ *  - tokens of a previous window are committed only once the window is sliding and they are at
+ *    least `rightContextGuardSec` before that window's end;
+ *  - committed tokens are never rewritten; the per-window partial is the suffix of the latest
+ *    window after the last committed cutoff.
+ *
+ * Because windows overlap, the same audio is transcribed several times. The commit cutoff moves
+ * monotonically by one stride, so each time region is appended exactly once (except for rare
+ * boundary rounding at the cutoff, which the tests cover with timestamped fixtures).
+ */
+class SenseVoiceTranscriptAssembler(
+    private val decoder: SenseVoiceDecoder,
+    private val config: AsrEngineConfig,
+) {
+    private val committed = ArrayList<DecodedToken>()
+    private var committedUntilSec = INITIAL_CUTOFF
+    private var previousWindow: TranscriptWindow? = null
+
+    fun reset() {
+        committed.clear()
+        committedUntilSec = INITIAL_CUTOFF
+        previousWindow = null
+    }
+
+    fun currentConfirmedText(): String = decoder.render(committed)
+
+    /**
+     * Consumes the next window (windows must arrive in increasing end-time order) and returns the
+     * current confirmed/partial result.
+     */
+    fun accept(window: TranscriptWindow): RecognitionResult {
+        val previous = previousWindow
+        if (previous != null && window.windowEndSec > config.windowDurationSec) {
+            // Sliding phase: commit the stable part of the previous window.
+            commitRange(previous, previous.windowEndSec - config.rightContextGuardSec)
+        }
+        previousWindow = window
+        val partial = window.tokens.filter { it.startSec > committedUntilSec }
+        return RecognitionResult(
+            confirmedText = decoder.render(committed),
+            partialText = decoder.render(partial),
+            isFinal = false,
+            detectedLanguage = window.detectedLanguage,
+        )
+    }
+
+    /**
+     * Finishes the session. [finalWindow] is a newly decoded window ending at the session end,
+     * or null when the last regular window already ended at the session end. When it is new, any
+     * gap between the committed cutoff and the final window start is filled from the previous
+     * window before the final window's remaining tokens are appended. Afterwards the assembler is
+     * reset for the next session.
+     */
+    fun finish(finalWindow: TranscriptWindow?): RecognitionResult {
+        val previous = previousWindow
+        val language = finalWindow?.detectedLanguage ?: previous?.detectedLanguage
+        if (finalWindow != null && finalWindow !== previous) {
+            if (previous != null && finalWindow.windowStartSec > committedUntilSec) {
+                commitRange(previous, minOf(finalWindow.windowStartSec, previous.windowEndSec))
+            }
+            commitRange(finalWindow, finalWindow.windowEndSec)
+        } else if (previous != null) {
+            commitRange(previous, previous.windowEndSec)
+        }
+        val result = RecognitionResult(
+            confirmedText = decoder.render(committed),
+            partialText = "",
+            isFinal = true,
+            detectedLanguage = language,
+        )
+        reset()
+        return result
+    }
+
+    private fun commitRange(window: TranscriptWindow, cutoffSec: Double) {
+        val cutoff = minOf(cutoffSec, window.windowEndSec)
+        if (cutoff <= committedUntilSec) return
+        for (token in window.tokens) {
+            if (token.startSec > committedUntilSec && token.startSec <= cutoff) {
+                committed.add(token)
+            }
+        }
+        committedUntilSec = cutoff
+    }
+
+    private companion object {
+        /** Initial cutoff is below zero so a token at absolute time 0 is not lost. */
+        const val INITIAL_CUTOFF = -1.0
+    }
+}

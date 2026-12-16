@@ -5,8 +5,8 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 2 · 音频采集（AudioRecorder 模块完成；下一步 Phase 3 推理与流式识别）**  
-> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 已完成真实 TFLite/LiteRT 推理与 Android 互操作验证，项目负责人已确认方案 A：**SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）；Phase 2 已落地独立 `speech/audio` 模块（真实 `AudioRecord`、PCM16 分块、5 s 环形缓冲、音量检测、权限与生命周期）。**录音页 UI 与运行时权限请求接线、生产 ASR 集成、Room 数据库与完整便签功能尚未实现**；当前不存在任何模拟识别或伪造便签。
+> **当前状态：Phase 3 · 本地 ASR 推理与流式识别（SenseVoice 引擎已完成并通过真实模型端到端验证；下一步 Phase 4 数据库）**  
+> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 完成模型验证并确认方案 A：**SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）；Phase 2 落地 `speech/audio`（真实 `AudioRecord`、PCM16 分块、5 s 环形缓冲、音量、权限）；Phase 3 落地完整本地识别链路：Kotlin fbank/LFR/CMVN → LiteRT `sv_63` 推理 → CTC 解码 → 滑窗稳定前缀合并（partial/final）与异常恢复。两条真实中文片段的设备端最终转写与 Phase 1 桌面参考归一化 CER 为 0%。**录音页 UI、`AudioRecorder` 到引擎的会话接线、Room 数据库与完整便签功能尚未实现**；当前不存在任何模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
 
@@ -49,15 +49,26 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 
 后续按方案 A 执行，并在 Phase 3/7 持续跟踪以下已确认风险：非原生流式（窗口级 partial 合并/去重）、单窗中英混合只能转写一种语言、上游 FunASR MODEL_LICENSE 需完成许可复核、257 MB 体积与较高内存开销。识别运行时仍坚持 TFLite/LiteRT，不引入 ONNX、云端或系统语音识别替代。
 
-方案 A 已确认并进入 Phase 2；ASR 运行时、模型与 Feature 管线仍将在 Phase 3 接入正式 App（当前未接入）；不擅自更换为 ONNX / 云端 / 系统语音识别。
+方案 A 已确认；ASR 运行时（LiteRT 2.1.6）、SenseVoice 模型与 Feature 管线已在 Phase 3 接入正式 App，模型由构建任务从 `.tools/models` 打包（不入库）；不擅自更换为 ONNX / 云端 / 系统语音识别。
+
+## Phase 3 · 本地 ASR 推理与流式识别（引擎完成）
+
+- 新增 `speech/preprocessing`（纯 Kotlin Kaldi fbank + LFR(7,6) + CMVN）、`speech/decoder`（CTC 贪心解码 + tokens 还原/标点/CJK 空格处理）、`speech/inference`（LiteRT `Interpreter.runSignature`，`sv_63/125/250/500` 分桶）、`speech/engine`（统一 `AsrEngine`、1 s tick × 3.7 s 尾部窗口、稳定前缀合并、partial/final、错误恢复、性能统计）与 `speech/model`（APK assets 模型安装）。
+- **真实模型端到端验证**（Android 16 / API 36 x86_64 模拟器，LiteRT 2.1.6，4 线程）：`SenseVoiceEngineAndroidTest` `OK (1 test)，11.349 s`；两段连续会话：
+  - 3.48 s CosyVoice 中文：最终文本与 Phase 1 参考归一化 **CER 0%**；4 窗口，feature 142 ms，inference 1,392 ms，RTF 0.4408；
+  - 10.38 s FLEURS 普通话：最终文本归一化 **CER 0%**；11 窗口，feature 348 ms，inference 3,548 ms，RTF 0.3753。
+- 特征一致性：Kotlin fbank 对 Phase 1 Python/kaldi-native-fbank 参考的最大绝对误差 **1.94e-4**；LFR+CMVN 最大绝对误差 **2.79e-5**（`cosyvoice_zh.wav`，55,680 samples → 346 fbank / 58 LFR 帧）。
+- 覆盖 partial/final 更新（增量结果在 `StateFlow` 中逐步出现）、两段会话状态/统计重置、推理失败保留 confirmed 文本并可开始新会话、模型缺失/初始化失败、停止/释放与关闭状态。
+- 模型打包：`python phase1/fetch_models.py` 后，Gradle `syncAsrAssets` 将 `.tools/models/sensevoice-small/` 的 `sensevoice_small_q8.tflite`、`tokens.txt`、`cmvn.json` 复制为 `assets/asr/`；带模型 debug APK 约 **298 MB**（模型不入库）。未拉取模型时 APK 不含 ASR 资源，引擎返回 `MODEL_UNAVAILABLE`。
+- 仍未接线：`AudioRecorder` → 引擎的实时会话与录音页 UI（Phase 5/6）；尚未在 ARM64 物理设备上验证性能/内存；SenseVoice 上游许可证需发布前复核。复现与细节见 [phase3/README.md](phase3/README.md) 与 [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md)。
 
 ## Phase 2 · 音频采集（AudioRecorder 模块完成）
 
 - 新增独立 `com.memento.speech.audio` 模块：16 kHz 单声道 PCM16、20 ms 分块（320 samples）、5 s 环形缓冲（80,000 samples）、RMS/峰值/dBFS 音量检测、`StateFlow` 状态与 `SharedFlow` 音频块、显式权限检查与生命周期（Idle / Recording / Error / Released）。
 - `AudioRecorder` 通过 `AudioInputFactory`/`AudioInput` 与 Android 解耦，生产入口 `AudioRecorder.android(context)` 使用真实 `AudioRecord`（MIC）；采集循环运行在注入的 IO dispatcher，不阻塞 UI。Android 适配器只在 `RECORD_AUDIO` 已授予时启动。
 - 单元测试新增 **24 个**（AudioConfig 5、AudioRecorder 8、PcmAudio 6、PcmRingBuffer 5），覆盖 PCM 归一化、音量、环形缓冲、分块顺序、权限拒绝、初始化失败、读取失败、重复启动、停止/重启与释放；JVM 单元测试总数 28 个，全部通过。
-- 真实设备链路：`AudioRecorderAndroidTest` 在开启宿主音频的 Android 16 模拟器上通过真实 `AudioRecord` 采集到 5 个分块（1,600 samples），并验证停止与释放；输入近静音（RMS -120 ~ -78 dBFS，峰值 2.44e-4），物理设备的语音内容、麦克风占用、来电打断与音频焦点切换仍待 Phase 3/5/6 真机验证。
-- Manifest 新增 `RECORD_AUDIO`；运行时权限请求 UI、拒绝后的设置引导与录音页将在 Phase 5 接线，当前首页麦克风仍进入占位页，尚未开始识别。
+- 真实设备链路：`AudioRecorderAndroidTest` 在开启宿主音频的 Android 16 模拟器上通过真实 `AudioRecord` 采集到 5 个分块（1,600 samples），并验证停止与释放；输入近静音（RMS -120 ~ -78 dBFS，峰值 2.44e-4），物理设备的语音内容、麦克风占用、来电打断与音频焦点切换仍待 Phase 5/6 真机验证。
+- Manifest 新增 `RECORD_AUDIO`；运行时权限请求 UI、拒绝后的设置引导与录音页将在 Phase 5 接线，当前首页麦克风仍进入占位页，录音页尚未接入识别。
 
 ## 技术栈与版本矩阵
 
@@ -71,7 +82,8 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 | SDK | compileSdk / targetSdk 36 · minSdk 26（Android 8.0）· Build-Tools 36.1.0 |
 | 依赖 | Navigation Compose 2.9.7 · Lifecycle 2.9.4 · Activity Compose 1.12.2 · Core KTX 1.17.0 · Coroutines 1.10.2 |
 | 音频 | `AudioRecord`：Phase 2 `speech/audio` 模块（16 kHz 单声道 PCM16、20 ms 分块、5 s 环形缓冲、RMS/峰值 dBFS）；录音页与权限引导在 Phase 5 接线 |
-| 模型运行时 | 已确认生产模型路线：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）；桌面验证 LiteRT Python 2.4.1，Android 兼容性测试 LiteRT 2.1.6（仅 androidTest）；生产运行时待 Phase 3 接入（正式 APK 尚未包含） |
+| 模型运行时 | **LiteRT Android 2.1.6（`implementation`）**：SenseVoice-Small Q8 TFLite，`sv_63/125/250/500` 签名；桌面参考 Python LiteRT 2.4.1；模型由 `.tools/models/` 构建时复制进 APK `assets/asr/`（未入库） |
+| ASR 引擎（Phase 3） | 纯 Kotlin Kaldi fbank/LFR/CMVN + CTC 解码 + 滑窗稳定前缀合并；1 s tick / 3.7 s 窗口 / 0.7 s 右上下文保护；partial/final `StateFlow` + 性能统计；模型缺失可报告 `MODEL_UNAVAILABLE` |
 | ASR 选型（Phase 1） | SenseVoice-Small Q8 LiteRT（方案 A，257 MB，CTC 分桶）；对照：Whisper-Tiny/Base INT8（LiteRT 社区） |
 | 持久化 | Room + SQLite（Phase 4 接入） |
 | 构建 JDK | JDK 17–24（本机以 JDK 21 验证；编译目标 JVM 17） |
@@ -83,7 +95,7 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - JDK 17–24（命令行构建验证使用 JetBrains Runtime 21）。
 - Android SDK：Platform 36、Build-Tools 36.1.0、Platform-Tools（`adb`）。
 - 可选：Android 模拟器（系统镜像 `system-images;android-36;google_apis;x86_64`）或实体设备（Android 8.0+）。
-- 可选（仅 Phase 1 验证脚本）：Python 3.12 + `phase1/requirements.txt`；模型由 `python phase1/fetch_models.py` 下载到 `.tools/models/`（约 375 MB，不提交）。
+- Python 3.12 + `phase1/requirements.txt`（Phase 1 验证脚本与模型获取）；运行 `python phase1/fetch_models.py` 将 SenseVoice/Whisper 模型下载到 `.tools/models/`（约 375 MB，不提交）。**构建带本地识别能力的 APK 前必须执行此命令**；模型文件通过 Gradle `syncAsrAssets` 进入 APK，缺失时构建仍可完成但识别引擎会报告 `MODEL_UNAVAILABLE`。
 - 依赖仓库：项目 `settings.gradle.kts` 优先使用阿里云镜像，`google()` / `mavenCentral()` / `gradlePluginPortal()` 作为回退；Gradle Wrapper 从华为云镜像获取 8.14.3（见 `gradle/wrapper/gradle-wrapper.properties`），可按注释切换为官方地址。
 
 ## 构建
@@ -153,7 +165,7 @@ adb shell am instrument -w -r \
   com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-- 单元测试：`MementoDestinationTest`（4 个用例）+ Phase 2 音频模块（`AudioConfigTest` 5、`AudioRecorderTest` 8、`PcmAudioTest` 6、`PcmRingBufferTest` 5），共 **28 个**，全部通过。
+- 单元测试：`MementoDestinationTest`（4 个用例）+ Phase 2 音频模块（`AudioConfigTest` 5、`AudioRecorderTest` 8、`PcmAudioTest` 6、`PcmRingBufferTest` 5）+ Phase 3 ASR 模块（`KaldiFbankTest` 5、`SenseVoiceDecoderTest` 6、`SenseVoiceTranscriptAssemblerTest` 6、`SenseVoiceStreamingEngineTest` 6），共 **51 个**，全部通过。
 - 仪器测试：`MementoNavigationTest`（6 个用例，在真实 `MainActivity` 上验证首页与四个入口的往返导航）。另新增 `AudioRecorderAndroidTest`（真实 `AudioRecord` 采集冒烟，需麦克风与运行时权限，未授权时跳过）：
   ```bash
   adb shell pm grant com.memento.app android.permission.RECORD_AUDIO
@@ -163,7 +175,15 @@ adb shell am instrument -w -r \
     com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
   ```
 - Phase 1 兼容性测试：`Phase1TfliteCompatTest`（3 个用例，需先按 [phase1/README.md](phase1/README.md) 推送模型/向量并以 `-e class com.memento.app.asr.Phase1TfliteCompatTest` 运行；未推送时用例自动跳过）。实测结果：SenseVoice `sv_63` 加载 4,579 ms / 推理 564 ms / token 一致；Whisper-Tiny 加载 302 ms / encode 485 ms / decode 2,374 ms / token 一致。
-- Android 兼容性测试依赖 LiteRT 2.1.6 **仅存在于 `androidTest`**，正式 APK 不包含 ASR 运行时。
+- Phase 3 真实模型测试：`SenseVoiceEngineAndroidTest`（先拉取模型并构建带 `assets/asr/` 的 debug APK；未打包模型时自动跳过）。实测 `OK (1 test)，11.349 s`，两条真实中文片段最终转写归一化 CER 0%：
+  ```bash
+  adb -s emulator-5556 install -r app/build/outputs/apk/debug/app-debug.apk
+  adb -s emulator-5556 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  adb -s emulator-5556 shell am instrument -w -r \
+    -e class com.memento.speech.engine.SenseVoiceEngineAndroidTest \
+    com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
+  ```
+- LiteRT 2.1.6 自 Phase 3 起是 **正式 `implementation` 依赖**（模型推理运行时）；Phase 1 的兼容性测试继续复用同一依赖。
 - 完整测试设计与结果见 [docs/TEST_PLAN.md](docs/TEST_PLAN.md)、[docs/TEST_REPORT.md](docs/TEST_REPORT.md) 与 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)。
 
 ## 工程结构
@@ -181,14 +201,20 @@ Memento/
 │       │   │   ├── core/
 │       │   │   │   ├── common/             # TestTags
 │       │   │   │   └── designsystem/       # theme（Color/Type/Fonts/Motion/Dimens）、component
-│       │   │   ├── speech/audio/           # AudioRecorder、PCM、分区缓冲、音量、权限（Phase 2）
+│       │   │   ├── speech/
+│       │   │   │   ├── audio/              # AudioRecorder、PCM、环形缓冲、音量、权限（Phase 2）
+│       │   │   │   ├── preprocessing/      # Kaldi fbank、LFR、CMVN（Phase 3）
+│       │   │   │   ├── decoder/            # CTC 贪心解码、tokens、文本清理（Phase 3）
+│       │   │   │   ├── inference/          # LiteRT Interpreter 封装与分桶签名（Phase 3）
+│       │   │   │   ├── engine/             # AsrEngine、滑窗合并、partial/final、异常（Phase 3）
+│       │   │   │   └── model/              # APK assets 模型安装与运行时组装（Phase 3）
 │       │   │   └── presentation/
 │       │   │       ├── common/             # PlaceholderScreen
 │       │   │       └── home/               # HomeScreen
 │       │   ├── assets/licenses/            # Instrument Serif / Noto Serif SC OFL 文本
 │       │   └── res/                        # 字符串、主题、自绘图标、字体、备份规则
-│       ├── test/                           # JUnit 单元测试
-│       └── androidTest/                    # Compose 导航测试 + Phase 1 LiteRT + Phase 2 真实录音测试
+│       ├── test/                           # JUnit 单元测试（51 个）
+│       └── androidTest/                    # 导航 + Phase 1 LiteRT + Phase 2 真实录音 + Phase 3 真实模型引擎测试
 ├── docs/
 │   ├── PRD.md
 │   ├── ARCHITECTURE.md
@@ -210,6 +236,9 @@ Memento/
 │   ├── benchmark.py / benchmark_sensevoice.py / streaming_sim.py
 │   ├── fetch_models.py / make_android_vectors.py
 │   ├── audio/ · results/ · android_vectors/ · models/ · android/
+├── phase3/                                 # Phase 3 特征/引擎验证夹具与说明
+│   ├── README.md
+│   └── make_fixtures.py
 ├── scripts/
 │   ├── build.sh                            # Git Bash / MSYS2 构建入口
 │   ├── build_fonts.py                      # 字体子集化与许可证同步
@@ -218,7 +247,7 @@ Memento/
 └── build.gradle.kts · settings.gradle.kts · gradle.properties
 ```
 
-> 当前代码都在单 `:app` 模块内按目标分层包组织；`domain` / `data` / `speech` 等包将在 Phase 1–4 随真实功能创建，设计理由见 [ARCHITECTURE](docs/ARCHITECTURE.md)。
+> 当前代码都在单 `:app` 模块内按目标分层包组织；`speech` 已在 Phase 2–3 落地，`domain` / `data` 等包将在 Phase 4–5 随真实功能创建，设计理由见 [ARCHITECTURE](docs/ARCHITECTURE.md)。
 
 ## 文档索引
 
@@ -230,7 +259,8 @@ Memento/
 | [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | 颜色 / 字体搭配与子集化 / 排版 / 首页布局 / 动效系统 / 无障碍 |
 | [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) | **Phase 1 ASR 模型选型与验证报告（实测数据、风险与已确认的方案 A）** |
 | [phase1/README.md](phase1/README.md) | Phase 1 复现步骤、模型获取、Android 兼容性测试说明 |
-| [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（方案 A 已确认；正式集成于 Phase 3 完成） |
+| [phase3/README.md](phase3/README.md) | Phase 3 特征对齐、流式引擎设计、模型打包与真实模型验证 |
+| [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（Phase 3 已按方案 A 实现：预处理/张量/解码/滑窗/错误/性能） |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | 数据库设计（待 Phase 4） |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | 各阶段测试计划 |
 | [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–2 测试结果、环境记录与已知问题 |
@@ -244,13 +274,13 @@ Memento/
 | Phase 0 | 项目初始化：工程、构建、设计系统、首页、导航、Git（含 UI 质感升级） | ✅ 已完成 |
 | Phase 1 | ASR 模型验证：格式 / 张量 / 许可证 / 中文 / 英文 / 混说 / 流式 / 性能 | ✅ 已完成，方案 A 已确认 |
 | Phase 2 | 音频采集：权限、`AudioRecord`、PCM、分块、缓冲、音量、生命周期 | ✅ AudioRecorder 模块完成；真机麦克风语音/打断场景与 UI 接线待补 |
-| Phase 3 | TFLite / LiteRT 推理与流式识别：加载、预处理、partial/final、异常恢复、性能统计 | ⏳ 下一步 |
-| Phase 4 | 数据库与便签系统：Room、自动保存、编辑、删除、历史、搜索 | 待开始 |
+| Phase 3 | TFLite / LiteRT 推理与流式识别：加载、预处理、partial/final、异常恢复、性能统计 | ✅ 引擎完成，真实模型端到端验证通过 |
+| Phase 4 | 数据库与便签系统：Room、自动保存、编辑、删除、历史、搜索 | ⏳ 下一步 |
 | Phase 5 | 完整 UI 与交互动效 | 待开始 |
 | Phase 6 | 模块集成与端到端验收 | 待开始 |
 | Phase 7 | 性能优化、APK 与最终报告 | 待开始 |
 
-**Phase 1 选型已确认（方案 A，见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) §1.6）；Phase 2 `AudioRecorder` 模块已完成并验证真实 `AudioRecord` 数据采集，下一步按方案 A 进入 Phase 3 的 Android 特征、流式推理与合并器集成。**
+**Phase 1 选型已确认（方案 A，见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) §1.6）；Phase 2 `AudioRecorder` 与 Phase 3 SenseVoice 引擎已完成并通过真实模型端到端验证。下一步进入 Phase 4 数据库；录音页 UI、`AudioRecorder`→引擎接线与完整离线流程将在 Phase 5/6 验收。**
 
 ## 工程约束
 

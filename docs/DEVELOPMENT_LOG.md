@@ -216,3 +216,42 @@
   - 运行时权限请求与永久拒绝后的设置引导尚未实现 UI；`AudioPermission.hasPermission` 与 `AudioRecorder` 权限检查已就绪。
   - Phase 1 记录的完整仪器套件导航用例在模拟器上 ANR/`ActivityScenario` 停滞问题仍存在；本阶段新增真实录音测试单独运行通过，未再进行导航+兼容性+录音的大联跑。
   - 提交信息继续采用约定式提交；本阶段按 `feat(audio): 实现真实音频采集与麦克风权限管理` 记录（选型决策单独提交为 `docs(asr)`）。
+
+---
+
+## 2026-12-16 · Phase 3：SenseVoice 本地流式识别引擎
+
+### 1. 实现内容
+
+- **预处理**（`speech/preprocessing`）：用纯 Kotlin 实现 Kaldi fbank（16 kHz、25/10 ms、Hamming、80 mel bins、20–8000 Hz、dither 0、snip_edges、去 DC、预加重 0.97、512 点 radix-2 FFT、power spectrum、ln(max(e, FLT_EPSILON))），再加官方 LFR(7,6) 与 560 维 CMVN。`CmvnJsonParser` 是纯 Kotlin 的两数组 JSON 解析，便于 JVM 测试。
+- **解码**（`speech/decoder`）：`SenseVoiceTokens` 解析 `tokens.txt`；CTC 贪心（去连续重复、去 blank 0、过滤 `<|...|>`/`<s>`/`</s>`/`<unk>`）；从 4 个 prompt 行提取语言标签；每个语音行 60 ms 时间戳；渲染时 ▁→空格、压缩空白、CJK 空格合并（与 Phase 1 Python 一致，中英相邻不保留空格）。
+- **推理**（`speech/inference`）：`TfliteSenseVoiceModelRunner` 用 LiteRT 2.1.6 的 `Interpreter.runSignature` 调 `sv_63/125/250/500`；按帧数选桶；输入 pad 行清零；输出 buffer 复用；逐行 argmax 后只返回 `IntArray(LFR+4)`；异常关闭映射为 `ModelUnavailableException`。
+- **流式引擎**（`speech/engine`）：`AsrEngine` + `AsrEngineConfig`（3.7 s 窗口 / 1 s stride / 0.7 s guard）；每 1 s 对尾部窗口做真实特征+LiteRT+解码；`SenseVoiceTranscriptAssembler` 在滑动阶段从上一个窗口提交 ≤ end−0.7 s 的 token（带绝对时间戳），confirmed 不回改，partial 为最新窗口剩余部分，finish 补最终窗口/间隙；统计窗口数、音频时长、特征/推理耗时与 RTF；异常保留 confirmed 并可在新 session 恢复。
+- **Android 运行时**（`speech/model`）：`SenseVoiceAndroidRuntime` 从目标 APK `assets/asr/` 读模型/tokens/cmvn；模型复制到内部存储（版本标记、一次复制）；构建期由 Gradle `syncAsrAssets` 从 `.tools/models/sensevoice-small/` 复制到生成 assets；LiteRT 由 androidTest 改为正式 `implementation`。未打包模型时引擎返回 `MODEL_UNAVAILABLE`，不伪造结果。
+- UI/录音页/`AudioRecorder` 接线仍未实现（按计划留给 Phase 5/6）。
+
+### 2. 特征对齐调试记录
+
+- 首版误以为 kaldi_native_fbank 1.24.0 默认启用 Slaney mel（其 mel 选项打印 `use_slaney_mel_scale=true`、`norm=slaney`），但实践中 `is_librosa=false` 时走 `InitKaldiMelBanks`，Slaney 字段被忽略；改为经典 Kaldi mel 尺度 `1127·ln(1+f/700)`、无面积归一化、FFT bin 0..255 后结果大幅接近。
+- 随后 fbank 最大误差仍有约 7.3，定位到 `SAMPLE_RATE / FFT_SIZE` 在 Kotlin 中走了整数除法（31 而非 31.25）；改为 `SAMPLE_RATE.toDouble() / FFT_SIZE` 后对齐。
+- 最终 JVM 单测：fbank 最大绝对误差 1.94e-4（阈值 5e-4），LFR+CMVN 2.79e-5（阈值 1e-3），用例为真实 `cosyvoice_zh.wav` 与 Phase 1 Python 参考。
+- 识别渲染测试发现 Python `merge_cjk_spaces` 会去掉 CJK 字符后的空格（中英相邻不空格），已按该行为修正测试期望并保持一致。
+
+### 3. 验证与结果
+
+- 新增 JVM 测试 23 个（KaldiFbankTest 5、SenseVoiceDecoderTest 6、SenseVoiceTranscriptAssemblerTest 6、SenseVoiceStreamingEngineTest 6），JVM 总数 **51/51** 通过。
+- 引擎单测用 `FakeRunner` 覆盖：初始化幂等、未初始化/无会话拒绝、20 ms 分块调度、partial/final（`StateFlow`）、两段会话结果/性能重置、推理失败保留 confirmed 后可恢复、`MODEL_UNAVAILABLE`、关闭/释放幂等。
+- 设备端 `SenseVoiceEngineAndroidTest`（Android 16 API 36 x86_64，LiteRT 2.1.6，4 线程，debug APK 含 257 MB 模型）：`OK (1 test)，11.349 s`。
+  - `cosyvoice_zh`：最终文本 “希望你以后能够做的比我还好哟。”，归一化 CER 0%；4 窗口，feature 142 ms，inference 1,392 ms，RTF 0.4408；125 次非空非 final 更新（20 ms 分块驱动）。
+  - `fleurs_zh_01`（第二次 session）：最终文本“这并不是告别这是一个篇章的结束，也是新篇章的开始。”，归一化 CER 0%（与 Phase 1 参考相比少一个逗号）；11 窗口，feature 348 ms，inference 3,548 ms，RTF 0.3753；470 次非空非 final 更新。
+  - 记录到 `Phase3Engine` logcat；模型从目标 APK assets 复制到目标内部存储（测试用 `files/asr-test-model`，生产默认 `files/asr`）。测试曾尝试使用测试 APK 自己的 filesDir / externalFilesDir，均因 instrumentation 进程身份/目录不存在失败，改用 targetContext.filesDir 后通过；同时保留 `assetContext`/`storageDir` 注入以便测试。
+- 最终构建：`:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` → BUILD SUCCESSFUL；单测 51/51；Lint **0 errors / 8 warnings**（依赖可更新提示 7 条 + ObsoleteSdkInt；本阶段无 lint 错误）。
+- Debug APK（含模型）**298,071,899 bytes**，SHA-256 `b8d5bd76ddf5d78c9b3f06c3da321bbd666671327d6472b6f558fdb8ebc3076b`；测试 APK 28,896,955 bytes。模型资产在 APK 中以 stored 形式位于 `assets/asr/`；模型本身仍不入库。
+
+### 4. 未完成 / 风险
+
+- `AudioRecorder` → 引擎的实时会话（协程/ViewModel 消费 20 ms chunks、背压、生命周期与音频焦点/来电打断）和录音页 UI 未接入；E2E 用测试 WAV 按 20 ms 分块驱动引擎。
+- 未在 ARM64 真机测性能、峰值内存、耗电与长时间会话；窗口/特征/模型统计只覆盖引擎计算，不含模型复制/加载与音频 I/O；模型加载耗时未单独记录。
+- 无 VAD，静音 tick 也会推理；会话音频完整保留在内存（约 64 KB/s）；窗口合并固定 3.7 s 窗/1 s stride/0.7 s guard；中英混合/标点等已记录模型限制仍存在。
+- SenseVoice 上游 FunASR MODEL_LICENSE 发布前仍需复核。
+- 完整仪器套件的导航用例仍受 Phase 1/2 记录的模拟器 `ActivityScenario`/ANR 稳定性问题影响；Phase 3 仅单独运行引擎类（1/1 通过），未重跑导航大联跑。

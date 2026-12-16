@@ -279,3 +279,63 @@ adb shell am instrument -w -r com.memento.app.test/androidx.test.runner.AndroidJ
 ### 12.4 结论
 
 Phase 2 的独立 `AudioRecorder` 模块、PCM 处理、分块、缓冲、音量检测、权限与生命周期已实现并通过 28 个 JVM 用例及 Android 模拟器真实 `AudioRecord` 冒烟。按计划，物理设备语音内容、系统打断与权限 UI 验收留到后续阶段；不将模拟器静音采集宣称为完整真机录音验收。
+
+## 13. Phase 3 · 本地 ASR 推理与流式识别（2026-12-16）
+
+### 13.1 实现范围
+
+- 预处理：`speech/preprocessing/KaldiFbank.kt`（纯 Kotlin Kaldi fbank）+ `SenseVoiceFrontend.kt`（LFR(7,6) + CMVN）。
+- 解码：`speech/decoder/SenseVoiceDecoder.kt`（tokens 解析、CTC 贪心、特殊 token 过滤、语言标签、60 ms token 时间戳、文本清理）。
+- 推理：`speech/inference/TfliteSenseVoiceModelRunner.kt`（LiteRT `Interpreter.runSignature`，`sv_63/125/250/500`）。
+- 引擎：`speech/engine/`（`AsrEngine` 接口、`AsrEngineConfig` 3.7 s/1 s/0.7 s、`SenseVoiceTranscriptAssembler`、`SenseVoiceStreamingEngine`）。
+- 打包/加载：Gradle `syncAsrAssets` 从 `.tools/models/sensevoice-small/` 生成 `assets/asr/`；`SenseVoiceAndroidRuntime` 将模型复制到内部存储并构造环境；LiteRT 2.1.6 成为正式 `implementation` 依赖（不再是 androidTest-only）。
+- 未修改 UI/导航；`AudioRecorder` 尚未与引擎接线。
+
+### 13.2 桌面特征与单元测试
+
+- 夹具由 `phase3/make_fixtures.py` 从真实 `cosyvoice_zh.wav`（55,680 samples）生成：fbank 参考 `[346,80]`（float32，110,720 B）、LFR+CMVN 参考 `[58,560]`（float32，129,920 B），使用 Phase 1 Python 管线与 `kaldi_native_fbank 1.24.0` 实际配置（Kaldi mel 尺度；Slaney 字段在 `is_librosa=false` 时不生效）。
+- 对齐结果（JVM 单测，阈值分别 5e-4 / 1e-3）：
+
+| 特征 | 最大绝对误差 | 帧/维度 |
+|---|---:|---|
+| fbank | **1.94e-4** | 346 × 80 |
+| LFR+CMVN | **2.79e-5** | 58 × 560 |
+
+- JVM 单测：**51/51 通过**（跳过/失败 0）。Phase 3 新增 23 个：
+  - `KaldiFbankTest` 5：真实语音特征对齐、LFR+CMVN 对齐、0/过短音频、snip_edges 帧数、cmvn.json 解析；
+  - `SenseVoiceDecoderTest` 6：CTC 去重/去 blank/特殊 token、时间戳、CJK/英文渲染、prompt-only、无语言标签、非法输入；
+  - `SenseVoiceTranscriptAssemblerTest` 6：增长窗口不早提交、滑窗稳定前缀与 partial、final 无新窗口、final 补间隙、空会话与复用、时间 0 token；
+  - `SenseVoiceStreamingEngineTest` 6：初始化幂等、未初始化/无会话拒绝、20 ms 分块与 partial/final、两段会话重置、推理失败保留 confirmed 并恢复、`MODEL_UNAVAILABLE`、关闭/释放。
+- 合并策略单测明确验证：相邻窗口重叠区域不重复提交；最终文本在样例中为“你好世界hello world”（无重复 token）。
+
+### 13.3 真实模型设备端测试
+
+- 类：`com.memento.speech.engine.SenseVoiceEngineAndroidTest`，`OK (1 test)，11.349 s`（该耗时包含模型从 APK assets 复制到内部存储、Interpreter 加载与两段片段识别；模型复制/加载没有单独计时）。
+- 环境：AVD `memento_api36`（Android 16 / API 36 / x86_64，2 GB，4 核）；LiteRT 2.1.6（4 线程）；debug APK 含 `assets/asr/` 模型（298 MB）；测试音频来自 androidTest assets（`phase3/cosyvoice_zh.wav`、`phase3/fleurs_zh_01.wav`），以 20 ms（320 samples）分块驱动引擎。
+- 测试使用 `SenseVoiceAndroidRuntime.prepare(context=targetContext, assetContext=targetContext, storageDir=files/asr-test-model)`；生产默认使用 `files/asr`。模型缺失时测试以 `AssumptionViolated` 跳过，不伪造结果。
+- 结果（`Phase3Engine` logcat 摘要）：
+
+| 片段 | 最终文本 | 归一化 CER vs Phase 1 | 窗口数 | 音频 | 特征耗时 | 推理耗时 | RTF |
+|---|---|---:|---:|---:|---:|---:|---:|
+| cosyvoice_zh（3.48 s，session 1） | 希望你以后能够做的比我还好哟。 | **0.0000** | 4 | 3,480 ms | 142 ms | 1,392 ms | 0.4408 |
+| fleurs_zh_01（10.38 s，session 2） | 这并不是告别这是一个篇章的结束，也是新篇章的开始。 | **0.0000** | 11 | 10,380 ms | 348 ms | 3,548 ms | 0.3753 |
+
+- 非 final 结果：cosyvoice 125 次非空 partial 更新、未出现 confirmed（短片段在 finish 才提交）；fleurs 470 次非空更新并出现 confirmed（滑窗已开始提交稳定前缀）；测试断言 `sawPartial`、至少 2 次非空非 final 更新、final 无 partial、两段会话结果/统计重置、最终状态 `Released`（测试结束）。
+- 文本差异说明：FLEURS zh_01 最终文本与 Phase 1 完整片段输出的标点略有差异（少一个逗号），归一化 CER 仍为 0；这是跨窗合并的已记录局限。
+- 测试调试记录：最初尝试将模型复制到测试 APK 自己的 `filesDir` 或 `externalFilesDir` 均失败（该 instrumentation 进程按目标包身份运行，测试包数据目录不存在/路径包名不匹配）；改用目标 app 的 `filesDir` 后通过。
+
+### 13.4 构建、Lint 与 APK（最终一次）
+
+命令：`JAVA_HOME=<jdk-21> ./scripts/build.sh --no-daemon --no-watch-fs --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug`
+
+- 结果：`BUILD SUCCESSFUL`；单测 **51/51**。
+- Lint：**0 errors / 8 warnings**（7 条“有更新版本”依赖提示：Lifecycle 2.10.0 ×3、LiteRT 2.4.1、Kotlin 2.5.0 ×2、Coroutines 1.11.0；以及既有 `ObsoleteSdkInt`）；本阶段无 lint 错误。
+- Debug APK：**298,071,899 bytes**，SHA-256 `b8d5bd76ddf5d78c9b3f06c3da321bbd666671327d6472b6f558fdb8ebc3076b`（含 257,388,128 B 模型资产，未压缩存储于 `assets/asr/`；构建前需 `python phase1/fetch_models.py`）。
+- 测试 APK：28,896,955 bytes。
+
+### 13.5 未完成 / 风险
+
+- **`AudioRecorder` → 引擎的实时会话接线与录音页 UI 未完成**（Phase 5/6）：当前以测试 WAV 按 20 ms 分块驱动引擎，尚未验证真实麦克风输入到引擎的实时链路、背压、音频焦点/来电打断、权限拒绝后的 UI 与生命周期；不得将设备端测试称为完整麦克风→文字→保存链路验收。
+- ARM64 物理设备上的性能、峰值内存、功耗与长时间会话未测；统计不含模型复制/加载、含 20 ms 分块循环与 UI 的完整端到端 RTF 未测；无 VAD，静音也推理；会话音频按 64 KB/s 保存在内存。
+- SenseVoice 上游 FunASR MODEL_LICENSE 仍需发布前复核。
+- 完整仪器套件（导航 + Phase 1/2/3 测试）的导航用例仍有模拟器 `ActivityScenario`/ANR 稳定性问题；本阶段真实模型引擎测试单独运行通过，未进行联合大联跑。

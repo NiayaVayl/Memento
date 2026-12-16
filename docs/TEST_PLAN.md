@@ -80,6 +80,12 @@
 - 真实 Interpreter 加载与推理；连续语音多段处理；partial 实时更新；final 稳定性；不重复拼接。
 - 异常恢复、连续多段录音、性能统计（加载耗时、每帧推理耗时、RTF、峰值内存）。
 
+**Phase 3 执行记录（2026-12-16）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §13 与 [docs/MODEL_INTEGRATION.md](MODEL_INTEGRATION.md)。
+- 特征：Kotlin fbank/LFR/CMVN 对 Phase 1 Python 参考的最大绝对误差分别为 1.94e-4 / 2.79e-5（真实 3.48 s 片段，346 fbank / 58 LFR 帧）。
+- JVM：新增 23 个、总计 **51/51** 通过，覆盖解码、滑窗合并（不重复拼接）、引擎调度、partial/final、两段会话、异常保留 confirmed 与恢复、模型不可用、关闭/释放。
+- 设备端：`SenseVoiceEngineAndroidTest` 用真实 SenseVoice TFLite 模型（APK assets）在 Android 16 x86_64 模拟器上 `OK (1 test)`；两段真实中文片段最终转写归一化 CER 0%，并记录每窗口特征/推理耗时与 RTF。
+- 未完成：`AudioRecorder`→引擎接线、录音页 UI、ARM64 真机性能/峰值内存/长时间会话；完整仪器套件导航用例的模拟器稳定性问题仍存。
+
 ### Phase 4 · 数据库与便签
 
 - Room 建表/迁移；自动保存；编辑自动保存；删除；按日期分组；标题+正文搜索；空状态；并发写入。

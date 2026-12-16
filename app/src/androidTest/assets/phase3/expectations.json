@@ -1,0 +1,12 @@
+{
+  "cosyvoice_zh": {
+    "expected_text": "希望你以后能够做的比我还好哟。",
+    "reference": "希望你以后能够做的比我还好呦。",
+    "note": "Phase 1 Python LiteRT 2.4.1 full-clip transcript, language=auto, textnorm=withitn. The streaming engine stitches windows, so tests compare normalized text/character error rate rather than exact full-clip token ids."
+  },
+  "fleurs_zh_01": {
+    "expected_text": "这并不是告别，这是一个篇章的结束，也是新篇章的开始。",
+    "reference": "这 并 不 是 告 别 这 是 一 个 篇 章 的 结 束 也 是 新 篇 章 的 开 始",
+    "note": "Phase 1 Python LiteRT 2.4.1 full-clip transcript, language=auto, textnorm=withitn. The streaming engine stitches windows, so tests compare normalized text/character error rate rather than exact full-clip token ids."
+  }
+}

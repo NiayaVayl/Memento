@@ -2,7 +2,7 @@
 
 - **阶段**：Phase 1 · ASR 模型验证
 - **日期**：2026-12-15
-- **结论状态**：**真实推理与 Android 互操作验证已完成；项目负责人已于 2026-12-15 确认采用方案 A：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。Phase 2 音频采集已启动；生产 ASR 集成留待 Phase 3，风险按 §7 持续跟踪。**
+- **结论状态**：**真实推理与 Android 互操作验证已完成；项目负责人已于 2026-12-15 确认采用方案 A：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。Phase 2 音频模块与 Phase 3 ASR 引擎均已实现；Phase 3 真实模型端到端测试通过（模拟器，两条真实中文片段归一化 CER 0%）。风险按 §7 持续跟踪。**
 - **原则**：没有凭模型名称、仓库说明或宣传直接下结论；下列所有“实测”数字都来自本仓库 `phase1/` 脚本或 Android 仪器测试的真实运行。
 
 ## 1. 结论摘要
@@ -23,7 +23,7 @@
    | TensorFlowASR（仅调研） | 需自行训练/导出 | 无官方中文预训练权重 | 官方仅英文/越南语示例 | 未测 | 框架支持流式 TFLite | **不构成可直接验证的候选模型** |
 
 3. **中英混合的实测差距**：所有模型在**单个 30 s / 单语言窗口**内都不能可靠转写“中文句 + 英文句”的混合输入。Whisper-Tiny/Base 自动模式会把中文部分翻译/幻觉成英文（例如 Base 输出 “I hope you can do better than me.”），强制语言模式只能转写其中一种；SenseVoice 在 auto/zh 下只输出中文部分，在 en 下只输出英文部分。分窗模拟中，SenseVoice 的逐窗自动语言检测能在连续语音中由 zh 切到 en，但这只能处理**分段/顺序**的中英切换，**句内自然语码转换**仍是未解决风险。
-4. **流式能力**：没有一个轻量候选是原生流式。Whisper 固定 30 s 窗口；SenseVoice 是 3.8/7.5/15/30 s 分桶 CTC；LiteRT 官方 ASR 示例也明确说明其支持的模型均非流式，而是用重叠窗口。SenseVoice 在 1 s 步进、3.7 s 尾部窗口下本机流式 RTF 约 **0.206**，首个非空部分结果出现在模拟时间约 **1.19 s**（窗口 1 s + 推理 189 ms）；Whisper-Tiny 为 0.927（勉强跟上），Whisper-Base 为 1.808（追不上）。这些是**主机 CPU** 数据；手机端性能和真实流式合并仍须在 Phase 3 验证。
+4. **流式能力**：没有一个轻量候选是原生流式。Whisper 固定 30 s 窗口；SenseVoice 是 3.8/7.5/15/30 s 分桶 CTC；LiteRT 官方 ASR 示例也明确说明其支持的模型均非流式，而是用重叠窗口。SenseVoice 在 1 s 步进、3.7 s 尾部窗口下本机流式 RTF 约 **0.206**，首个非空部分结果出现在模拟时间约 **1.19 s**（窗口 1 s + 推理 189 ms）；Whisper-Tiny 为 0.927（勉强跟上），Whisper-Base 为 1.808（追不上）。这些是**主机 CPU** 数据；手机端性能与真实流式合并已在 Phase 3 以模拟器 + 真实模型进一步验证（见 §11），ARM64 真机性能/内存仍待验证。
 5. **Android 兼容性已实测**：在 Android 16 / API 36 x86_64 模拟器（AVD `memento_api36`）上，通过 **LiteRT Android 2.1.6**（`com.google.ai.edge.litert:litert`，仅 `androidTest` 依赖）：
    - SenseVoice-Small Q8：`sv_63` 加载 **4,579 ms**、推理 **564 ms**、19 token 与桌面一致；
    - Whisper-Tiny INT8：加载 **302 ms**、`encode` **485 ms**、贪心 `decode` **2,374 ms**、24 token 与桌面一致；
@@ -188,7 +188,7 @@ interface AsrEngine {
 
 ### 5.5 Android 互操作验证（`Phase1TfliteCompatTest`）
 
-- 环境：AVD `memento_api36`（Android 16 / API 36 / x86_64，720×1280），LiteRT Android **2.1.6**（`com.google.ai.edge.litert:litert`，仅 androidTest），4 线程 XNNPACK；`Interpreter.runSignature` / `Interpreter`。
+- 环境：AVD `memento_api36`（Android 16 / API 36 / x86_64，720×1280），LiteRT Android **2.1.6**（`com.google.ai.edge.litert:litert`；Phase 1 时仅 androidTest，Phase 3 起为正式 `implementation` 依赖），4 线程 XNNPACK；`Interpreter.runSignature` / `Interpreter`。
 - 输入：由 `phase1/make_android_vectors.py` 用桌面 LiteRT Python 2.4.1 生成的特征（SenseVoice `cosyvoice_zh` 的 58 帧 LFR 特征填充到 `sv_63`）与 Whisper-Tiny 的 JFK 80×3000 log-mel；期望 token 同样来自桌面 Python 2.4.1。
 - 结果（`adb -s emulator-5556 shell am instrument ...`）：
   - SenseVoice-Small Q8：`signature=sv_63`，模型加载 **4,578.6 ms**，单次推理 **564 ms**，得到 19 个 token，与桌面期望完全一致（前 8 个：`24884, 25001, 24993, 25016, 12111, 13305, 10153, 10076`）。
@@ -261,8 +261,15 @@ interface AsrEngine {
 ## 10. 下一步
 
 1. **已完成**：项目负责人确认采用方案 A（SenseVoice-Small Q8 LiteRT，分桶 CTC + 滑窗）。
-2. **已完成（模块）**：Phase 2 音频采集——`speech/audio` 提供 16 kHz 单声道 PCM16、`AudioRecord`、分块、5 s 环形缓冲、RMS/峰值/DBFS、权限检查与生命周期；JVM 单测 28/28 通过，Android 模拟器真实 `AudioRecord` 冒烟通过（近静音，见 `docs/TEST_REPORT.md` §12）。物理麦克风语音内容、音频焦点/来电打断与权限引导 UI 留待 Phase 3/5/6。
-3. **下一步 Phase 3**：实现 Android 端 kaldi fbank/LFR/CMVN（与桌面特征做数值对照）与 SenseVoice 滑窗合并器、ASR Engine、partial/final 更新、错误恢复与性能统计；发布前完成 SenseVoice 许可证复核与上游官方 SenseVoiceSmall 输出抽样对照。
-4. 所有后续模型结论继续以真实推理与真实音频为依据，不以仓库宣传替代验证；方案 B/C 仅在重新评估时启用。
+2. **已完成（模块）**：Phase 2 音频采集——`speech/audio` 提供 16 kHz 单声道 PCM16、`AudioRecord`、分块、5 s 环形缓冲、RMS/峰值/DBFS、权限检查与生命周期；JVM 单测通过，Android 模拟器真实 `AudioRecord` 冒烟通过（近静音，见 `docs/TEST_REPORT.md` §12）。物理麦克风语音内容、音频焦点/来电打断与权限引导 UI 留待 Phase 3/5/6。
+3. **已完成（Phase 3，2026-12-16）**：Android 端 kaldi fbank/LFR/CMVN 与 Python 参考对齐（最大绝对误差 1.94e-4 / 2.79e-5），SenseVoice LiteRT `sv_63` 推理、CTC 解码、滑窗稳定前缀合并（partial/final）、异常恢复、性能统计与模型 assets 打包均已实现；真实模型模拟器 E2E 两条中文片段归一化 CER 0%。详见 `docs/MODEL_INTEGRATION.md`、`phase3/README.md` 与 `docs/TEST_REPORT.md` §13。
+4. **待完成**：Phase 5/6 将引擎接到 `AudioRecorder`/录音页并做完整离线链路；发布前完成 SenseVoice 许可证复核、ARM64 真机性能/内存/长会话验证与更大规模真实语料评测。所有后续模型结论仍以真实推理与真实音频为依据；方案 B/C 仅在重新评估时启用。
 
-> 本报告所有“实测”数值均可由 `phase1/` 脚本与 Android 测试复现；模型文件哈希固定于 `phase1/models/README.md`。本轮未将 ASR 运行时或模型加入正式 APK，未修改任何云端/网络能力。
+> 本报告所有“实测”数值均可由 `phase1/`、`phase3/` 脚本与 Android 测试复现；模型文件哈希固定于 `phase1/models/README.md`。Phase 3 已把 LiteRT 2.1.6 与 SenseVoice 模型接入正式 debug APK（模型由构建任务从 `.tools/models` 打包，不入库）；模型许可证仍需发布前复核，未修改任何云端/网络能力。
+
+## 11. Phase 3 实现更新（2026-12-16）
+
+- 完整实现与核查记录见 [`docs/MODEL_INTEGRATION.md`](MODEL_INTEGRATION.md)、[`phase3/README.md`](../phase3/README.md) 与 [`docs/TEST_REPORT.md`](TEST_REPORT.md) §13。
+- 关键实测：Kotlin fbank vs Phase 1 Python 参考最大绝对误差 1.94e-4；LFR+CMVN 2.79e-5；`SenseVoiceEngineAndroidTest` 在 Android 16 x86_64 模拟器上 `OK (1 test)`（11.349 s），CosyVoice 3.48 s 片段 4 窗口、feature 142 ms、inference 1,392 ms、RTF 0.4408；FLEURS zh_01 10.38 s 片段 11 窗口、feature 348 ms、inference 3,548 ms、RTF 0.3753；两条片段最终文本对 Phase 1 参考的归一化 CER 均为 0%。
+- 本阶段使用真实 LiteRT `Interpreter.runSignature` 与真实模型文件，未使用模拟输出；模型缺失时返回 `MODEL_UNAVAILABLE`，推理异常保留 confirmed 文本。
+- 仍未完成：`AudioRecorder` → 引擎实时接线、录音页 UI、物理设备性能/内存/长时间会话、许可证复核与更大规模语料；完整仪器套件的导航测试仍有模拟器 `ActivityScenario`/ANR 稳定性问题（Phase 3 引擎测试单独运行通过）。

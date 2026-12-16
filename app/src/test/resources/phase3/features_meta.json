@@ -1,0 +1,11 @@
+{
+  "clip": "cosyvoice_zh.wav",
+  "sample_count": 55680,
+  "sample_rate": 16000,
+  "fbank_frames": 346,
+  "lfr_frames": 58,
+  "dim": 560,
+  "fbank_bytes": 110720,
+  "lfr_bytes": 129920,
+  "note": "Reference generated with kaldi_native_fbank 1.24.0 defaults used in Phase 1 (Slaney mel scale + Slaney norm) and SenseVoice overrides: Hamming, 80 bins, dither 0, 25/10 ms, 16 kHz, snip_edges."
+}
