@@ -445,3 +445,35 @@
 - 固定语料：数量达到 30 中文/20 英文/20 mixed/10 语速/10 噪声，但 mixed 是真实录音的句子级拼接（非自然句内混说），噪声为白噪声合成（非真实环境），语速为合成派生；大批真实独立语料与真实噪声仍缺。
 - 物理 ARM64 真机、真人直接对麦克风的中文/英文/中英混合演示、真实耗电/发热/蓝牙/耳机/来电/音频焦点、低内存设备 OOM 风险、首次输出 ~1s、SenseVoice 许可证、release debug key 签名仍未解决。
 - 主机麦克风回采不适合作为最终验收语音数据；未修改主机默认音频设备/驱动。
+
+---
+
+## 2026-12-17 · Phase 9 自然中英混说（SEAME）与真实环境噪声评估
+
+### 1. 内容
+
+- **自然句内混说资产**：`phase9/fetch_seame.py` 从 hf-mirror 下载 `AudioLLMs/seame_dev_man`（SEAME dev, 278MB parquet，缓存 `.tools/seame/`），用 pyarrow 扫描前 80 行，筛出 20 段 2–8s、参考答案同时含中英文的真实句内混说录音，转 16kHz PCM16、峰值 0.9；参考为 SEAME `answer`（评估时去除 (em)/(ppb)、[lah] 等标注与 # 标记）。仅进 test assets。
+- **真实环境噪声**：`phase9/fetch_noise.py` 从 `Willy030125/ambient_noise_audio`（CC）的 41MB `train.tgz` 取 6 段 5s 真实 crowd/ambient 录音（0.25 峰值）→ `assets/phase9/noise/`。
+- **`Phase9CodeSwitchAndroidTest`**：20 段 SEAME 真实录音在真实 Android 流式引擎上评估，分别计算中文 CER、英文 WER、整体 CER，记录检测语言、RTF 和逐片段文本。
+- **`Phase9RealNoiseAndroidTest`**：10 中文 + 10 英文 FLEURS 与 6 段真实 crowd noise 按 10dB/5dB SNR 混合（噪声循环铺满），40 段真实引擎评估。
+- 无生产代码变更；新增测试资产 `assets/phase9/`（约 4.4MB）；phase9 文档、README、MODEL_REPORT、TEST_PLAN/REPORT、CHANGELOG 更新。
+
+### 2. 调试与问题
+
+- **pip 默认源安装 pyarrow 卡住**：首轮 `pip install --target .tools/py pyarrow` 5 分钟无输出被转后台；终止后改用阿里云镜像安装成功（pyarrow 26.0.1，仅本地工具目录，不进 APK/生产依赖）。
+- **SEAME 源码编码显示**：终端 GBK 下打印中文为乱码，但 manifest 以 UTF-8 写入，androidTest 读取正常使用；不在日志里逐条打印中文参考。
+- **编译错误**：`Phase9CodeSwitchAndroidTest` 初版把 `started` 误写为 `start.exceptionOrNull()`；改为 `started` 后通过。`Phase9RealNoiseAndroidTest` 初版 `FloatArray` lambda 中 `noise * gain` 是 Double；改为 `gain.toFloat()` 后通过。
+- **SEAME 许可证**：AudioLLMs/seame_dev_man 卡片未写明确 license（SEAME 原始语料研究用途）；仅本地测试使用，未进 app/release；已在 SOURCES.md/README 标注需发布前核对条款。
+- **自然混说结果**：真实 SEAME 句子内混说整体 CER 33.59%、英文 WER 61.63%、中文 CER 41.76%。与 Phase 1/7 预测一致（单语言窗口），本次首次用真实自然混说语料量化；未改模型路线。
+- **噪声结果**：真实 crowd noise 10dB 中文 CER 11.45%/英文 WER 13.84%，5dB 13.79%/18.61%；均可用，较无噪下降但不劣于 Phase 8 白噪声组。
+
+### 3. 验证结果
+
+- `Phase9CodeSwitchAndroidTest`：**OK (1 test)，62.445 s**；整体 CER 33.59%、中文 CER 41.76%、英文 WER 61.63%、17/20 同时输出中英文、lang zh 15/en 2/yue 3、mean RTF 0.4859。
+- `Phase9RealNoiseAndroidTest`：**OK (1 test)，95.694 s**；zh10dB CER 11.45%、en10dB WER 13.84%、zh5dB CER 13.79%、en5dB WER 18.61%、mean RTF 0.2797。
+- 最终构建：`:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` 成功；JVM 86/86；Lint 0 errors / 8 warnings；Debug APK 298,362,836 bytes；test APK 23,246,405 bytes；Release 1.0.0 未重建（285,580,186 bytes）。
+
+### 4. 未完成 / 最终验收缺口
+
+- 物理 ARM64 真机、真人直接对麦克风的中文/英文演示、真实耗电/发热/耳机/蓝牙/来电/音频焦点、低内存设备 OOM 风险、首次输出约 1s、中文跨窗重复、Release APK debug-key 本地签名、SenseVoice 许可证复核仍未关闭。
+- 自然句内中英混说已确认不可用（模型能力限制），需在最终报告明确说明；未以更换模型/云端/系统识别规避。

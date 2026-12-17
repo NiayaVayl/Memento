@@ -5,8 +5,8 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 8 · 最终验收补测（固定语料扩展、主机麦克风与线程探测）完成；物理 ARM64 真机、自然中英混说、真实环境噪声与真实耗电验收仍未关闭**  
-> Phase 0–7 已交付可构建工程、离线本地识别、Room 便签、完整 UI、异常恢复、离线集成验证与 **Release 1.0.0**。Phase 8 验收补测把真实语料扩展到 **30 中文 + 20 英文 FLEURS 片段**，并加入 10 语速派生 + 10 白噪声派生 + 20 个构造中英连续段，共 **90 个片段**在真实 Android 引擎上评估：中文基础 CER **7.60%**、英文基础 WER **11.96%**、构造 mixed20 CER 8.25%/WER 14.62%，首次输出均在音频 1s。线程探测（1/2/4 线程）显示 PSS 均约 1.32–1.35GB，降低线程数不能解决模型内存风险。主机麦克风回采试验证明真实 AudioRecord 路径能收到主机播放的音频，但转录质量不可接受（声卡/回声/路由问题），不能替代真机真人语音验收。**仍未解决：物理 ARM64 真机直接语音、自然句内中英混说、真实环境噪声、真实耗电/发热/蓝牙/音频焦点、低内存设备风险、首次输出约 1s 未达 ≤500ms、Release APK 为 debug-key 本地签名、SenseVoice 许可证复核。** 所有识别均为真实本地模型，不存在模拟识别或伪造便签。
+> **当前状态：Phase 9 · 自然中英混说（SEAME）与真实环境噪声评估完成；物理 ARM64 真机、真人直接麦克风、真实耗电与最终验收仍未关闭**  
+> Phase 0–7 已交付可构建工程、离线本地识别、Room 便签、完整 UI、异常恢复、离线集成验证与 **Release 1.0.0**；Phase 8 把真实语料扩到 30 中文 + 20 英文 FLEURS 片段（中文 CER 7.60%、英文 WER 11.96%，90 片段含派生/构造段）。Phase 9 针对两个未关闭缺口补充**真实自然句内中英混说**与**真实环境噪声**评估：SEAME dev 20 段句内混说在真实 Android 引擎上整体 CER **33.59%**、中文 CER 41.76%、英文 WER 61.63%（17/20 同时输出中英文，但英文词大量音译/丢失/损坏）——证实 SenseVoice-Small 单窗单语言限制导致自然中英混说不可用；真实 crowd noise 混合测试 40 段显示 10 dB 时中文 CER 11.45%/英文 WER 13.84%，5 dB 时 13.79%/18.61%，RTF 0.2797。**仍未解决：物理 ARM64 真机直接语音、真人直接对麦克风演示、真实耗电/发热/蓝牙/音频焦点、低内存设备风险、首次输出约 1s 未达 ≤500ms、Release APK 为 debug-key 本地签名、SenseVoice 许可证复核。** 所有识别均为真实本地模型，不存在模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
 
@@ -126,6 +126,14 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - **主机麦克风试验**：模拟器以 `-allow-host-audio` 启动（不加 `-no-audio`），主机播放真实 WAV，Android 真实麦克风/权限/引擎/自动保存链路收到音频并产生实时文本；但回采转录严重失真（如 cosyvoice 得到“我号会落的衣果할요”“我come朋6.”，三片段合并得到“我机号合作做的比我还还好哟was a big.”）。这证明真实输入链路可以工作，但音频回采质量不能用于验收；仍需物理真机直接对麦克风说话。详见 [phase8/README.md](phase8/README.md)。
 - **复现**：`python phase8/fetch_fleurs_corpus.py --zh 30 --en 20` 流式获取 FLEURS；随后 `am instrument -e class com.memento.accuracy.Phase8CorpusAndroidTest`（约 4.4 分钟）。测试资产仅进入 test APK（最终测试 APK 18,640,271 bytes），不进入 release APK。
 - **最终验收仍未关闭**：无物理 ARM64 真机、无真人直接对麦克风的中文/英文/中英混合演示；自然句内混说未测；真实环境噪声/耗电/发热/耳机/蓝牙/来电/音频焦点未测；PSS 1.2–1.35GB 低内存风险；首次输出 ~1s 未达 P95 ≤500ms；Release APK 为 debug-key 本地签名；SenseVoice 许可证需发布前复核。
+
+## Phase 9 · 自然中英混说（SEAME）与真实环境噪声评估
+
+- **自然句内中英混说**：`phase9/fetch_seame.py` 从 SEAME dev（`AudioLLMs/seame_dev_man`）取 20 段句内混说真实录音（2–8s）；`Phase9CodeSwitchAndroidTest` 在真实 Android 引擎上评估：整体 CER **33.59%**、中文部分 CER **41.76%**、英文部分 WER **61.63%**，17/20 片段同时输出中英文，语言检测 zh 15 / en 2 / yue 3，平均 RTF 0.4859，测试 62.445s。结论：**自然句内中英混说不可用**——这与 Phase 1 记录的“单窗口只转写一种语言”风险一致（英文词被音译、丢弃或拼写损坏，如 "iTouch"→"i touchuch"、"project"→"projectject"、"bak-kut-teh"→"巴骨得啦"）。
+- **真实环境噪声**：`phase9/fetch_noise.py` 取 6 段真实 ambient crowd noise（CC 标注），与 10 中文 + 10 英文 FLEURS 按 10dB/5dB SNR 混合；`Phase9RealNoiseAndroidTest` 40 段实测：中文 10dB CER **11.45%**、英文 10dB WER **13.84%**、中文 5dB CER **13.79%**、英文 5dB WER **18.61%**，平均 RTF 0.2797，测试 95.694s。与无噪基础集（7.60%/11.96%）相比噪声下准确率下降。
+- 两组测试资产仅进入 test APK（`assets/phase9/`，约 4.4MB；测试 APK 最终 23,246,405 bytes），release 1.0.0 不变（285,580,186 bytes，SHA-256 `a8d1e7f1…`）。无生产代码改动。
+- 复现与来源：见 [phase9/README.md](phase9/README.md)；资产来源 SEAME dev（Lyu et al. 2010，研究用途）、ambient noise（CC）、FLEURS（CC-BY-4.0），均仅测试使用。
+- **仍未关闭**：物理 ARM64 真机、真人直接对麦克风演示、真实耗电/发热/耳机/蓝牙/来电/音频焦点、低内存设备风险（PSS ~1.2–1.35GB）、首次输出约 1s（未达 P95≤500ms）、Release APK debug-key 本地签名、SenseVoice 许可证复核。
 
 ## Phase 2 · 音频采集（AudioRecorder 模块完成）
 
@@ -389,6 +397,7 @@ Memento/
 ├── phase6/                                 # Phase 6 集成/离线验证说明与复现命令
 ├── phase7/                                 # Phase 7 精度/性能/Release 说明、实测结果与限制
 ├── phase8/                                 # Phase 8 验收补测：FLEURS 扩展语料、主机麦克风与线程探测
+├── phase9/                                 # Phase 9 自然中英混说（SEAME）与真实环境噪声评估
 ├── app/schemas/                            # Room 导出 schema（v1，用于后续迁移）
 ├── scripts/
 │   ├── build.sh                            # Git Bash / MSYS2 构建入口
@@ -414,10 +423,11 @@ Memento/
 | [phase6/README.md](phase6/README.md) | Phase 6 模块集成、异常恢复、离线端到端验证与复现命令 |
 | [phase7/README.md](phase7/README.md) | Phase 7 Release 1.0.0、精度评测、长会话/CPU/内存实测与未完成验收项 |
 | [phase8/README.md](phase8/README.md) | Phase 8 最终验收补测：30 中文/20 英文 FLEURS、90 片段评测、主机麦克风与线程探测 |
+| [phase9/README.md](phase9/README.md) | Phase 9 自然中英混说（SEAME 20 段）与真实环境噪声（40 段）评估结果与复现 |
 | [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（Phase 3 已按方案 A 实现：预处理/张量/解码/滑窗/错误/性能） |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | **Phase 4/5 数据库设计：notes 表、DAO/Repository 契约、自动保存/编辑/删除/历史/搜索、Phase 5 调度接线与验证记录** |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | 各阶段测试计划（含 Phase 5 执行记录） |
-| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–8 测试结果、环境记录与已知问题 |
+| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–9 测试结果、环境记录与已知问题 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 阶段决策、问题与解决过程 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 版本变更记录 |
 
@@ -434,8 +444,9 @@ Memento/
 | Phase 6 | 模块集成与端到端验收 | ✅ 真实录音/识别/保存链路与离线集成测试完成 |
 | Phase 7 | 性能优化、APK 与最终报告 | ⚠️ Release 1.0.0、模拟器精度/长会话/离线回归完成；物理真机真实麦克风/耗电验收待补测 |
 | Phase 8 | 最终验收补测（非原计划新增阶段） | ⚠️ 30 中文/20 英文 FLEURS + 90 片段补测完成；主机麦克风仅验证输入链路；真机直接语音、自然混说、真实噪声/耗电仍未关闭 |
+| Phase 9 | 自然中英混说与真实噪声评估（非原计划新增阶段） | ⚠️ SEAME 20 段句内混说（整体 CER 33.59%，不可用）与真实 crowd noise 40 段评估完成；真机/真人/耗电/许可证仍未关闭 |
 
-**Phase 1 选型已确认（方案 A）；Phase 2–7 已完成真实测试与 Release 1.0.0。Phase 8 补测将真实基础语料扩展到 30 中文/20 英文 FLEURS，并完成 90 片段真实引擎评测、线程内存探测和主机麦克风回采试验。项目仍未满足最终验收的全部条件：缺少物理 ARM64 真机、真人直接对麦克风的中文/英文/中英混合演示、自然句内混说、真实环境噪声、真实耗电/低内存设备验证，且 SenseVoice 许可证仍需发布前复核。这些缺口已在 `phase8/README.md`、README 顶部与 `docs/TEST_REPORT.md` §18 明确列出，不应宣称项目已完全通过最终验收。**
+**Phase 1 选型已确认（方案 A）；Phase 2–7 已完成真实测试与 Release 1.0.0。Phase 8 扩展语料至 30 中文/20 英文 FLEURS 并完成 90 片段评测；Phase 9 补测自然句内中英混说与真实环境噪声。结论：**自然句内中英混说在 SenseVoice-Small 上不可用（20 段 SEAME 整体 CER 33.59%、英文 WER 61.63%，17/20 部分输出中英文但错误严重）**；真实 crowd noise 下 10dB zh CER 11.45%/en WER 13.84%，5dB 13.79%/18.61%，可用但准确率下降。项目仍未满足最终验收的全部条件：缺少物理 ARM64 真机、真人直接对麦克风的中文/英文演示、真实耗电/低内存设备验证，且 SenseVoice 许可证仍需发布前复核、自然混说需在最终报告中明确为模型限制。详见 `phase9/README.md`、README 顶部与 `docs/TEST_REPORT.md` §19，不应宣称项目已完全通过最终验收。**
 
 ## 工程约束
 

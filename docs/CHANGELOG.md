@@ -2,6 +2,29 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-17 · Phase 9 自然中英混说与真实环境噪声评估
+
+### Added
+
+- `phase9/fetch_seame.py`：从 `AudioLLMs/seame_dev_man`（SEAME dev）筛选 20 段 2–8s 自然句内中英混说录音（同时含中英文参考答案），转为 16kHz PCM16 峰值 0.9，仅测试资产。
+- `phase9/fetch_noise.py`：从 `Willy030125/ambient_noise_audio`（CC 标注）取 6 段 5s 真实 crowd ambient 噪声，仅测试资产。
+- `Phase9CodeSwitchAndroidTest`：SEAME 20 段自然句内中英混说真实 Android 引擎评估。
+- `Phase9RealNoiseAndroidTest`：10 中文 + 10 英文 FLEURS 与真实 crowd noise 在 10dB/5dB 混合，共 40 段评估。
+- `phase9/README.md` 与 `assets/phase9/`（SOURCES.md、manifest）。
+
+### Verification
+
+- `Phase9CodeSwitchAndroidTest`：**OK (1 test)，62.445 s**。整体 CER **33.59%**、中文 CER **41.76%**、英文 WER **61.63%**、17/20 同时输出中英文、lang zh 15/en 2/yue 3、mean RTF 0.4859。**结论：自然句内中英混说不可用**（英文词大量音译/丢失/拼写损坏），与 Phase 1 单窗单语言风险一致。
+- `Phase9RealNoiseAndroidTest`：**OK (1 test)，95.694 s**。中文 10dB CER 11.45%、英文 10dB WER 13.84%、中文 5dB CER 13.79%、英文 5dB WER 18.61%，mean RTF 0.2797。真实 crowd noise 下仍可用，较无噪基础集下降但不劣于白噪声组。
+- 无生产代码变更；Release 1.0.0 未重建（285,580,186 bytes，SHA-256 `a8d1e7f1…`）。Debug APK 298,362,836 bytes；测试 APK 23,246,405 bytes（含 phase8/phase9 真实语料）。
+- 最终构建 `assembleDebug + assembleDebugAndroidTest + testDebugUnitTest + lintDebug` 通过；JVM 86/86；Lint 0 errors / 8 warnings。
+
+### Not yet done / risks
+
+- 物理 ARM64 真机、真人直接对麦克风的中文/英文演示未完成；主机回采试验质量不可接受。
+- 真实耗电/发热、蓝牙/耳机/来电/音频焦点、低内存设备 OOM 风险、首次输出约 1s（未达 P95≤500ms）、中文跨窗重复、Release APK debug-key 本地签名、SenseVoice 许可证复核仍未关闭。
+- 自然句内中英混说已由真实 SEAME 语料确认不可用，需在最终报告列为模型限制；未更换技术路线或引入云端/系统 ASR。
+
 ## [Unreleased] - 2026-12-17 · Phase 8 最终验收补测（固定语料扩展、主机麦克风与线程探测）
 
 ### Added

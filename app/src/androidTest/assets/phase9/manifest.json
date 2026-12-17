@@ -1,0 +1,182 @@
+[
+  {
+    "id": "cs_01",
+    "file": "cs_01.wav",
+    "language": "mixed",
+    "reference": "okay [哎] 文平 你好 okay okay 好 你 你介绍先 [啦]",
+    "duration_s": 5.567,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_02",
+    "file": "cs_02.wav",
+    "language": "mixed",
+    "reference": "美国  的  那个  apple  公司 哪里 你知道 [吗] 卖那个 iphone [lah] itouch 那个",
+    "duration_s": 5.021,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_03",
+    "file": "cs_03.wav",
+    "language": "mixed",
+    "reference": "okay 你说 prepaid 就没有了 [啊] postpaid  也是  没有  的  [嘛]  在  malaysia  可是  这边  postpaid  它  会  charge  你  对不对",
+    "duration_s": 5.725,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_04",
+    "file": "cs_04.wav",
+    "language": "mixed",
+    "reference": "就  比如说 #bak-kut-teh# [lah] 就是 肉骨茶 那",
+    "duration_s": 6.115,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_05",
+    "file": "cs_05.wav",
+    "language": "mixed",
+    "reference": "[hor] 没有 progress 怎么  没有 progress [呢] 怎样 说",
+    "duration_s": 5.162,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_06",
+    "file": "cs_06.wav",
+    "language": "mixed",
+    "reference": "is he more on 就是  more  on  那个  theoretical  [呢]  还是  more  on  practical  的  你的  project",
+    "duration_s": 5.586,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_07",
+    "file": "cs_07.wav",
+    "language": "mixed",
+    "reference": "就是 你的 micro motor 是 up to micron 的 meter [呢] 还是",
+    "duration_s": 5.022,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_08",
+    "file": "cs_08.wav",
+    "language": "mixed",
+    "reference": "almost [lo] then after that 你 要 留下来 继续 做你的 final year project [吗]  还是 你会 选择 回去",
+    "duration_s": 5.06,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_09",
+    "file": "cs_09.wav",
+    "language": "mixed",
+    "reference": "对  我们  去  找  一些  low  cost  的  地方  就是  去 既然 这样的时候 去 #makan# 我们 其实 你喜欢 吃 #makan# 吃东西 [吗 ]",
+    "duration_s": 7.09,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_10",
+    "file": "cs_10.wav",
+    "language": "mixed",
+    "reference": "not really [lah] sometime 我在家里 有 自己 pumping 做 sit-up 一下 这样 [啦]",
+    "duration_s": 4.03,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_11",
+    "file": "cs_11.wav",
+    "language": "mixed",
+    "reference": "email  给  invitation  你  去  [啦] (ppb)  不过 他们 也是 有 就是有 charge 你 [啦]  有时候 所以 就是 看你 要不要 去 [啦] you interested or not [ah]",
+    "duration_s": 7.639,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_12",
+    "file": "cs_12.wav",
+    "language": "mixed",
+    "reference": "或者 是* 穿 那些 beach pants [ah] 然后 tee shirt [ah] 然后 拖鞋 这样 来上班",
+    "duration_s": 6.059,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_13",
+    "file": "cs_13.wav",
+    "language": "mixed",
+    "reference": "be because  我们  回去  的  时候  我是  用  cantonese [ah]  所以  就是",
+    "duration_s": 3.881,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_14",
+    "file": "cs_14.wav",
+    "language": "mixed",
+    "reference": "然后  我 觉得 我  现在 广东话   有一点 就是 挺像  香港的  (ppo)  那种腔",
+    "duration_s": 5.05,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_15",
+    "file": "cs_15.wav",
+    "language": "mixed",
+    "reference": "对 对 i understand that but (ppl) if can we move on together [lor] achieve achievements [lor] right",
+    "duration_s": 6.676,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_16",
+    "file": "cs_16.wav",
+    "language": "mixed",
+    "reference": "(em)  okay [lah] [ai] 那 你 有 想到 就是 graduation 的时候 有 想要去  哪里去 travel [吗]",
+    "duration_s": 7.097,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_17",
+    "file": "cs_17.wav",
+    "language": "mixed",
+    "reference": "他们  两个  malaysian  参加  一个  台湾  的  那个  competition travel competition to win one billion taiwan dollar 那个",
+    "duration_s": 6.487,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_18",
+    "file": "cs_18.wav",
+    "language": "mixed",
+    "reference": "(em)  他们  好像  很积极 [哦] 现在  因为 听说  他们  deadline  快要  到了  三十一  号 [咯]",
+    "duration_s": 5.569,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_19",
+    "file": "cs_19.wav",
+    "language": "mixed",
+    "reference": "(ppb)  [hum] 很好 很好 这样 [哎] i want [lah] i want [lei] 其实",
+    "duration_s": 4.376,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  },
+  {
+    "id": "cs_20",
+    "file": "cs_20.wav",
+    "language": "mixed",
+    "reference": "(em)  你要 多久 时间 去 旅游",
+    "duration_s": 2.609,
+    "source": "SEAME dev (man) via AudioLLMs/seame_dev_man; Mandarin-English code-switching (Lyu et al., Interspeech 2010)",
+    "original_path": null
+  }
+]

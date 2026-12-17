@@ -2,7 +2,7 @@
 
 - **阶段**：Phase 1 · ASR 模型验证
 - **日期**：2026-12-15
-- **结论状态**：**真实推理与 Android 互操作验证已完成；项目负责人已于 2026-12-15 确认采用方案 A：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。Phase 2 音频模块与 Phase 3 ASR 引擎均已实现；Phase 3 真实模型端到端测试通过（模拟器，两条真实中文片段归一化 CER 0%）。Phase 6 完成离线端到端集成；Phase 7 在本环境测得 300s 音频 RTF 0.3611、应用 PSS 约 1.2–1.35GB、首次输出约 1s；Phase 8 扩展到 30 段真实中文（CER 7.60%）与 20 段真实英文（WER 11.96%）FLEURS 语料并完成 90 片段/线程/主机麦克风探测，物理真机/真实环境噪声/自然中英混说/真实麦克风质量仍未完成验收。风险按 §7、§12–13 持续跟踪。**
+- **结论状态**：**真实推理与 Android 互操作验证已完成；项目负责人已于 2026-12-15 确认采用方案 A：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。Phase 2 音频模块与 Phase 3 ASR 引擎均已实现；Phase 3 真实模型端到端测试通过（模拟器，两条真实中文片段归一化 CER 0%）。Phase 6 完成离线端到端集成；Phase 7 测得 300s 音频 RTF 0.3611、PSS 约 1.2–1.35GB、首次输出约 1s；Phase 8 扩展到 30 段真实中文（CER 7.60%）/20 段真实英文（WER 11.96%）；Phase 9 用 20 段 SEAME 自然句内中英混说真实录音测得整体 CER 33.59%、英文 WER 61.63%（确认单窗单语言模型无法可靠处理自然混说），并用 6 段真实 crowd noise 混合 40 段测得 10dB 中文 CER 11.45%/英文 WER 13.84%、5dB 13.79%/18.61%。物理真机/真人直接麦克风演示/真实耗电与许可证验收仍未完成。风险按 §7、§12–14 持续跟踪。**
 - **原则**：没有凭模型名称、仓库说明或宣传直接下结论；下列所有“实测”数字都来自本仓库 `phase1/` 脚本或 Android 仪器测试的真实运行。
 
 ## 1. 结论摘要
@@ -303,3 +303,22 @@ interface AsrEngine {
 - **线程探测**（`EngineThreadTuningAndroidTest`，单次诊断）：1/2/4 线程初始化后 PSS 分别 1,338,900 / 1,315,561 / 1,348,415 KB，Native 均约 1.02GB，RTF 0.2545 / 0.1885 / 0.2469；关闭后 PSS 回落至 ~191–194MB。结论：降低线程数不能解决内存风险，保持生产默认 4 线程；不同线程的 RTF 单次测量受调度波动影响，不作为选型依据。
 - **主机麦克风回采试验**（模拟器 `-allow-host-audio` + 无 `-no-audio`）：主机播放真实 WAV，Android 真实 AudioRecord/权限/引擎/自动保存链路能收到声音并输出实时文本；三次试听试验的最终转写分别为“我机号合作做的比我还还好哟was a big.”（三片段连续）、“我号会落的衣果할요.”（cosyvoice 默认音量）、“我come朋6.”（ffplay 最大音量）。回采质量差（声卡/路由/回声/电平不可控），只能证明真实输入链路工作，不能作为真实语音准确率或最终演示验收依据；仍需物理 ARM64 手机直接麦克风收音。
 - **未关闭的模型风险**：自然句内中英混说不支持/未测；模型内存约 1.2–1.35GB；首次输出 ~1s 未达 P95≤500ms；中文流式边界重复；SenseVoice 上游许可证需法务复核。上述结果不改变方案 A，也未以切换模型规避风险。
+
+## 14. Phase 9 自然句内中英混说与真实环境噪声（Android 模拟器，2026-12-17）
+
+### 14.1 自然句内中英混说（SEAME dev，真实录音）
+
+- 数据：`AudioLLMs/seame_dev_man`（SEAME dev split，Mandarin-English code-switching，Lyu et al., Interspeech 2010）；从 278MB parquet 中筛选出 20 段 2–8s、参考答案同时含中英文的自然句内混说录音（`phase9/fetch_seame.py`）；16 kHz mono PCM16，峰值归一化 0.9；仅 test assets。
+- 测试：`Phase9CodeSwitchAndroidTest`（OK 1 test，62.445s），真实 Android 流式引擎默认配置（auto）。
+- 结果：
+  - 整体 CER（全字母数字）**33.59%**；中文部分 CER **41.76%**；英文部分 WER **61.63%**。
+  - 17/20 片段同时输出了中文与英文；语言检测 zh 15 / en 2 / yue 3；平均 RTF 0.4859。
+  - 典型错误：英文词被音译为汉字（bak-kut-teh→“巴骨得啦”、prepaid→“prepare”、postpaid→“postpect”/“postpe”）、拼写损坏/重复（iTouch→“i touchuch”、project→“projectject”、micrometer→“micrometerter”）、英文句首/填充词被替换为字母“O”或中文；英文句（cs_15/cs_17）语言检测为 en 时中文 CER 较高但英文可读。
+- 结论：**自然句内中英混说在 SenseVoice-Small 上不可用**（英文词错误率 61.6%）。这与 Phase 1 的单窗单语言风险及 Phase 7 构造连续段的部分丢词一致；本阶段首次用真实自然混说语料量化。未更换技术路线（未引入云端/系统 ASR/ONNX）。
+
+### 14.2 真实环境噪声
+
+- 噪声：`Willy030125/ambient_noise_audio`（card license `cc`，来源见其 README）中 6 段真实 crowd ambient 录音（5s，0.25 峰值）；与 Phase 8 的 10 中文 + 10 英文 FLEURS 按 10dB/5dB SNR 混合（噪声循环铺满语音）。
+- 测试：`Phase9RealNoiseAndroidTest`（OK 1 test，95.694s）。
+- 结果：中文 10dB CER **11.45%**、英文 10dB WER **13.84%**、中文 5dB CER **13.79%**、英文 5dB WER **18.61%**；平均 RTF 0.2797。
+- 对比无噪基础集（zh CER 7.60%、en WER 11.96%）：真实 crowd noise 使 CER/WER 上升，但不低于 Phase 8 白噪声派生组（10dB zh 10.01%/en 18.23%）；5dB 下准确率进一步下降但输出仍可用。

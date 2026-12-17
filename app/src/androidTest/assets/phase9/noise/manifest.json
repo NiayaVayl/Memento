@@ -1,0 +1,38 @@
+[
+  {
+    "id": "ambient_01",
+    "file": "noise/ambient_01.wav",
+    "source": "ambient_crowd (1).wav",
+    "duration_s": 5.0
+  },
+  {
+    "id": "ambient_02",
+    "file": "noise/ambient_02.wav",
+    "source": "ambient_crowd (2).wav",
+    "duration_s": 5.0
+  },
+  {
+    "id": "ambient_03",
+    "file": "noise/ambient_03.wav",
+    "source": "ambient_crowd (3).wav",
+    "duration_s": 5.0
+  },
+  {
+    "id": "ambient_04",
+    "file": "noise/ambient_04.wav",
+    "source": "ambient_crowd (4).wav",
+    "duration_s": 5.0
+  },
+  {
+    "id": "ambient_05",
+    "file": "noise/ambient_05.wav",
+    "source": "ambient_crowd (5).wav",
+    "duration_s": 5.0
+  },
+  {
+    "id": "ambient_06",
+    "file": "noise/ambient_06.wav",
+    "source": "ambient_crowd (6).wav",
+    "duration_s": 5.0
+  }
+]

@@ -672,3 +672,42 @@ Phase 5 新增 4 个：
 - 数量上已完成计划建议的 30 中文 / 20 英文 / 20 混合 / 10 语速 / 10 噪声；但混合为真实句子拼接、噪声为白噪声、语速为合成派生，**自然混说与真实环境噪声仍未验收**。
 - 仍未关闭：物理 ARM64 真机、真人直接麦克风演示、真实耗电/发热/耳机/蓝牙/来电/音频焦点、低内存设备 OOM 风险（PSS ~1.2–1.35GB）、首次输出约 1s（未达 P95≤500ms）、中文跨窗重复、SenseVoice 许可证复核、Release APK 为 debug-key 本地签名。
 - Release 1.0.0（285,580,186 bytes，SHA-256 `a8d1e7f1…`）未变；JVM 86/86 与 Lint 0 errors / 8 warnings 的前序结果不变；Phase 8 新增的只是测试/资产与文档。
+
+## 19. Phase 9 · 自然中英混说与真实环境噪声评估（2026-12-17）
+
+### 19.1 自然句内中英混说（`Phase9CodeSwitchAndroidTest`）
+
+- 数据：`phase9/fetch_seame.py` 从 `AudioLLMs/seame_dev_man`（SEAME dev，Lyu et al. 2010）的 278MB parquet 中筛选 20 段 2–8s、参考转写同时含中英文的真实自然混说录音；16kHz PCM16、峰值 0.9；仅测试资产 `assets/phase9/`。
+- 环境与配置：AVD `memento_api36`（Android 16/API 36/x86_64），真实 SenseVoice，生产流式引擎默认参数（3.7s 窗/1s 步进/0.7s guard，auto）。
+- 结果：**OK (1 test)，62.445 s**。
+  - 中文部分 CER **41.76%**；英文部分 WER **61.63%**；整体 CER **33.59%**。
+  - 17/20 片段同时输出中英文字符；检测语言 zh 15 / en 2 / yue 3；平均 RTF 0.4859。
+  - 典型摘录：cs_02 含 apple/iphone 正确但 itouch 变成 “i touchuch”；cs_06 多数英文词保留但“你是”替换句首；cs_08 出现 “projectject”；cs_04 “bak-kut-teh” 被音译成“巴骨得啦”；cs_01/09/10/12/18/19 出现大量英文丢失或替换为汉字/字母 O。逐片段结果见 `.scratch/phase9-codeswitch-per-clip.txt` 与 logcat `Phase9CodeSwitch`。
+- 结论：**自然句内中英混说不可用**，与 Phase 1 已识别的“SenseVoice 单窗只选择一种语言/不支持自然语码转换”风险一致。此项为模型能力限制；本阶段未更换路线，也不应由产品声称支持自然中英混说。
+
+### 19.2 真实环境噪声（`Phase9RealNoiseAndroidTest`）
+
+- 噪声：`phase9/fetch_noise.py` 从 `Willy030125/ambient_noise_audio`（card license `cc`）取 6 段 5s 真实 crowd ambient 录音；与 Phase 8 的 10 中文 + 10 英文 FLEURS 按 SNR 混合（10dB、5dB，噪声循环铺满）。
+- 结果：**OK (1 test)，95.694 s**；平均 RTF 0.2797。
+
+| 条件 | 片段数 | 结果 |
+|---|---:|---:|
+| 中文 + 真实 noise 10 dB | 10 | CER **11.45%** |
+| 中文 + 真实 noise 5 dB | 10 | CER **13.79%** |
+| 英文 + 真实 noise 10 dB | 10 | WER **13.84%** |
+| 英文 + 真实 noise 5 dB | 10 | WER **18.61%** |
+
+- 与无噪基础集（zh CER 7.60%、en WER 11.96%）及 Phase 8 白噪声派生对比：真实 crowd noise 下性能下降但仍可用，且不劣于白噪声组（10dB zh 10.01%/en 18.23%）；5dB 进一步下降。
+- 逐片段日志保留于 `.scratch/phase9-noise-per-clip.txt`。
+
+### 19.3 资产与构建
+
+- 新增测试资产：`app/src/androidTest/assets/phase9/`（SEAME 20 段 + noise 6 段，约 4.4MB，仅 test APK）。脚本 `phase9/fetch_seame.py`、`phase9/fetch_noise.py`（需要 `.tools/py` 中 pyarrow；已从阿里云镜像安装 pyarrow 26.0.1 至本地工具目录，非生产依赖）。
+- 无生产代码改动；Release 1.0.0 未重建（285,580,186 bytes，SHA-256 `a8d1e7f1b32ce1c5efd1dfba1eae6e9787f0225952fd31fa5fd1dc06d070b8e8`）；Debug APK 298,362,836 bytes；test APK **23,246,405 bytes**。
+- 最终构建 `:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` 通过；JVM **86/86**，Lint **0 errors / 8 warnings**。
+
+### 19.4 仍未关闭的最终验收项
+
+- 物理 ARM64 真机（真实加载/RTF/PSS/长时录音/发热/真实耗电）未测；真人直接对麦克风的中文/英文演示未完成。
+- 真实耗电、蓝牙/有线耳机、来电/音频焦点、低内存设备 OOM 风险（PSS ~1.2–1.35GB）、首次输出约 1s（未达 P95≤500ms）、中文跨窗重复、Release APK debug-key 本地签名、SenseVoice 上游许可证复核仍未关闭。
+- 自然句内中英混说已由真实 SEAME 语料确认不可用；最终报告需明确列为模型能力限制，而非测试缺口。

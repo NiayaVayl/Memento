@@ -132,3 +132,9 @@
 - `EngineThreadTuningAndroidTest`：1/2/4 线程 PSS 1.32–1.35GB、Native ~1.02GB；线程数减少无有意义内存收益。
 - 主机麦克风回采试验：真实 AudioRecord 路径可收到主机播放音频，但转录严重失真（3 组结果见 TEST_REPORT §18），仅证明输入链路可用，不能替代真机真人语音验收。
 - 最终验收缺口不变：物理 ARM64 真机、真人直接麦克风中文/英文/中英混说、自然句内混说、真实环境噪声、真实耗电/发热/耳机/蓝牙/音频焦点、低内存设备与许可证复核；Release 1.0.0 仍为 debug-key 本地签名。
+
+**Phase 9 补测执行记录（2026-12-17）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §19 与 [phase9/README.md](../phase9/README.md)。
+- 自然句内中英混说：`Phase9CodeSwitchAndroidTest` **1/1，62.445 s**，SEAME dev 20 段真实录音；整体 CER 33.59%、中文 CER 41.76%、英文 WER 61.63%、17/20 同时输出中英文、lang zh 15/en 2/yue 3、mean RTF 0.4859 → 自然混说不可用。
+- 真实环境噪声：`Phase9RealNoiseAndroidTest` **1/1，95.694 s**，40 段（10 zh + 10 en × 10dB/5dB，6 段真实 crowd noise）；zh10dB CER 11.45%、en10dB WER 13.84%、zh5dB CER 13.79%、en5dB WER 18.61%、mean RTF 0.2797。
+- 资产仅测试：assets/phase9（4.4MB）；test APK 23,246,405 bytes；Debug 298,362,836 bytes；Release 1.0.0 未重建（285,580,186 bytes，SHA-256 `a8d1e7f1…`）。JVM 86/86、Lint 0 errors/8 warnings。
+- 未关闭：物理 ARM64 真机、真人直接麦克风、真实耗电/发热/耳机/蓝牙/音频焦点、低内存设备、首次输出约 1s、Release debug-key 签名、SenseVoice 许可证复核；自然句内混说已确认为模型能力限制。
