@@ -125,3 +125,10 @@
 - Release 1.0.0（versionCode 2，R8 minify/shrink，debug keystore 本地签名）：`app-release.apk` 285,580,186 bytes，SHA-256 `a8d1e7f1…`；真实 UI 录音 14s 保存通过、5 分 24 秒连续录音保存通过（PSS ~1.25GB，末尾 CPU 采样 47%，电池 100%→100% 不具代表性）。
 - 最终回归：JVM 86/86；Lint 0 errors/8 warnings；Room 9/9（0.621 s）；UI flow 3/3（15.98 s）；离线管线 7/7（21.479 s）；离线录音 UI 1/1（11.33 s）；导航 6/6（16.604 s）。
 - 未完成验收项：物理 ARM64 真机、真实麦克风中文/英文/中英混合、真实环境噪声、自然句内混说、固定 30/20/20/10/10 语料、真实耗电、低内存设备；P95 ≤500ms 首字延迟未达（首次输出约 1s）；SenseVoice 许可证未复核；Release APK 为本地 debug-key 签名。
+
+**Phase 8 验收补测执行记录（2026-12-17）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §18 与 [phase8/README.md](../phase8/README.md)。
+- 通过 `phase8/fetch_fleurs_corpus.py` 获取 30 中文 + 20 英文 FLEURS test 真实录音（2–11s，CC-BY-4.0，PCM16 0.9 峰值归一化）；仅测试资产。
+- `Phase8CorpusAndroidTest`：**1/1，263.192 s**，90 片段；zh base CER 7.60%、en base WER 11.96%、zh speed CER 12.99%、en speed WER 8.12%、zh noise CER 10.01%、en noise WER 18.23%、constructed mixed20 CER 8.25%/WER 14.62%；首次输出均 1000ms。
+- `EngineThreadTuningAndroidTest`：1/2/4 线程 PSS 1.32–1.35GB、Native ~1.02GB；线程数减少无有意义内存收益。
+- 主机麦克风回采试验：真实 AudioRecord 路径可收到主机播放音频，但转录严重失真（3 组结果见 TEST_REPORT §18），仅证明输入链路可用，不能替代真机真人语音验收。
+- 最终验收缺口不变：物理 ARM64 真机、真人直接麦克风中文/英文/中英混说、自然句内混说、真实环境噪声、真实耗电/发热/耳机/蓝牙/音频焦点、低内存设备与许可证复核；Release 1.0.0 仍为 debug-key 本地签名。

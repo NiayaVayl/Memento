@@ -1,0 +1,452 @@
+[
+  {
+    "id": "zh_01",
+    "file": "zh_01.wav",
+    "language": "zh",
+    "reference": "“这并不是告别。这是一个篇章的结束，也是新篇章的开始。”",
+    "duration_s": 10.38,
+    "speaker_id": "1906",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_02",
+    "file": "zh_02.wav",
+    "language": "zh",
+    "reference": "钙、钾等元素属于金属，银和金等元素当然也是金属。",
+    "duration_s": 8.28,
+    "speaker_id": "2006",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_03",
+    "file": "zh_03.wav",
+    "language": "zh",
+    "reference": "Scotturb 403 路公共汽车定期发车前往辛特拉 (Sintra)，在罗卡角停靠。",
+    "duration_s": 7.62,
+    "speaker_id": "1805",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_04",
+    "file": "zh_04.wav",
+    "language": "zh",
+    "reference": "这里几乎都是沙滩，游泳很安全，大部分地方都有新西兰圣诞树的树荫。",
+    "duration_s": 6.84,
+    "speaker_id": "1965",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_05",
+    "file": "zh_05.wav",
+    "language": "zh",
+    "reference": "当所有可用的资源在一个组织的职能部门之间得到有效利用时，创造力和独创性就会发生。",
+    "duration_s": 7.26,
+    "speaker_id": "1903",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_06",
+    "file": "zh_06.wav",
+    "language": "zh",
+    "reference": "他随后被转送到剑桥的阿登布鲁克医院。",
+    "duration_s": 5.04,
+    "speaker_id": "1953",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_07",
+    "file": "zh_07.wav",
+    "language": "zh",
+    "reference": "执政党西南非洲人民组织 (SWAPO) 也在议会选举中保持了多数席位。",
+    "duration_s": 6.36,
+    "speaker_id": "1830",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_08",
+    "file": "zh_08.wav",
+    "language": "zh",
+    "reference": "巴黎人是出了名的以自我中心、粗鲁和傲慢。",
+    "duration_s": 5.1,
+    "speaker_id": "1910",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_09",
+    "file": "zh_09.wav",
+    "language": "zh",
+    "reference": "起初，他被送往位于大雅茅斯的詹姆斯·佩吉特医院进行救治。",
+    "duration_s": 6.96,
+    "speaker_id": "1902",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_10",
+    "file": "zh_10.wav",
+    "language": "zh",
+    "reference": "摩尔多瓦的首都是基希讷乌。当地语言是罗马尼亚语，但俄语也被广泛使用。",
+    "duration_s": 7.56,
+    "speaker_id": "1905",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_11",
+    "file": "zh_11.wav",
+    "language": "zh",
+    "reference": "因此，很可能这个符号只是作为一个标签添加的。",
+    "duration_s": 9.18,
+    "speaker_id": "1772",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_12",
+    "file": "zh_12.wav",
+    "language": "zh",
+    "reference": "这被称为化学物质的 pH 值。你可以使用红甘蓝汁制作指示剂。",
+    "duration_s": 8.76,
+    "speaker_id": "1792",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_13",
+    "file": "zh_13.wav",
+    "language": "zh",
+    "reference": "pH 值以被测化学品中的氢（pH 中的 H）离子数量表示。",
+    "duration_s": 8.46,
+    "speaker_id": "1962",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_14",
+    "file": "zh_14.wav",
+    "language": "zh",
+    "reference": "具体说来，据说可以通过正确解读微表情来判断一个人是否在撒谎。",
+    "duration_s": 6.9,
+    "speaker_id": "1884",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_15",
+    "file": "zh_15.wav",
+    "language": "zh",
+    "reference": "这座城市与该国其他城市形成了鲜明对比，因为它更多的是阿拉伯风格，而不是非洲风格。",
+    "duration_s": 9.66,
+    "speaker_id": "1958",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_16",
+    "file": "zh_16.wav",
+    "language": "zh",
+    "reference": "在中东温暖的气候中，房子并不是多重要。",
+    "duration_s": 6.96,
+    "speaker_id": "1871",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_17",
+    "file": "zh_17.wav",
+    "language": "zh",
+    "reference": "宇宙中的一切都由物质构成，而所有的物质都由被称为原子的微小粒子组成。",
+    "duration_s": 9.72,
+    "speaker_id": "1698",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_18",
+    "file": "zh_18.wav",
+    "language": "zh",
+    "reference": "它让玩家可以通过在空中移动设备来控制电子游戏中的运动和操作。",
+    "duration_s": 6.78,
+    "speaker_id": "2002",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_19",
+    "file": "zh_19.wav",
+    "language": "zh",
+    "reference": "海地正义与民主研究所 (Haitian Institute for Justice and Democracy) 引用的独立研究表明，是尼泊尔的联合国维和部队在不知情的情况下将这种疾病带到了海地。",
+    "duration_s": 10.5,
+    "speaker_id": "1804",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_20",
+    "file": "zh_20.wav",
+    "language": "zh",
+    "reference": "他没有设定削减数额，只是表示将根据中国的经济产出来决定数额。",
+    "duration_s": 7.74,
+    "speaker_id": "1661",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_21",
+    "file": "zh_21.wav",
+    "language": "zh",
+    "reference": "他一直无法用药物来缓解疼痛，因为比赛禁止参赛者服用这些药物。",
+    "duration_s": 9.78,
+    "speaker_id": "1697",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_22",
+    "file": "zh_22.wav",
+    "language": "zh",
+    "reference": "大脑病理和行为之间的相关性可以为科学家们的研究提供支持。",
+    "duration_s": 7.92,
+    "speaker_id": "1821",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_23",
+    "file": "zh_23.wav",
+    "language": "zh",
+    "reference": "狂风、冰雹、过量降水、山火，还有雷雨、龙卷风、水龙卷、气旋，都是极端天气的表现和影响。",
+    "duration_s": 10.44,
+    "speaker_id": "1971",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_24",
+    "file": "zh_24.wav",
+    "language": "zh",
+    "reference": "战争结束两年后，曾经的盟友如今成了敌人，冷战随即开始。",
+    "duration_s": 6.48,
+    "speaker_id": "1808",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_25",
+    "file": "zh_25.wav",
+    "language": "zh",
+    "reference": "二十世纪的研究表明，基因变异有两种库：显性和隐性。",
+    "duration_s": 7.14,
+    "speaker_id": "1914",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_26",
+    "file": "zh_26.wav",
+    "language": "zh",
+    "reference": "互联网结合了大众传播和人际传播的要素。",
+    "duration_s": 10.26,
+    "speaker_id": "1802",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_27",
+    "file": "zh_27.wav",
+    "language": "zh",
+    "reference": "沧龙是那个时代的顶级掠食者，除了同类它什么都不怕。",
+    "duration_s": 5.58,
+    "speaker_id": "1760",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_28",
+    "file": "zh_28.wav",
+    "language": "zh",
+    "reference": "杜瓦尔已婚，有两个已经成年的孩子，他并没有给故事的讲述者米勒留下太大印象。",
+    "duration_s": 10.56,
+    "speaker_id": "1816",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_29",
+    "file": "zh_29.wav",
+    "language": "zh",
+    "reference": "若想从最佳角度欣赏香港的美景，可以离开该岛，前往对面的九龙海滨。",
+    "duration_s": 9.9,
+    "speaker_id": "2003",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "zh_30",
+    "file": "zh_30.wav",
+    "language": "zh",
+    "reference": "“这并不是告别。这是一个篇章的结束，也是新篇章的开始。”",
+    "duration_s": 7.92,
+    "speaker_id": "1906",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_01",
+    "file": "en_01.wav",
+    "language": "en",
+    "reference": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+    "duration_s": 10.56,
+    "speaker_id": "1904",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_02",
+    "file": "en_02.wav",
+    "language": "en",
+    "reference": "All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence.",
+    "duration_s": 8.76,
+    "speaker_id": "1675",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_03",
+    "file": "en_03.wav",
+    "language": "en",
+    "reference": "The cabbage juice changes color depending on how acidic or basic (alkaline) the chemical is.",
+    "duration_s": 5.76,
+    "speaker_id": "1728",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_04",
+    "file": "en_04.wav",
+    "language": "en",
+    "reference": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+    "duration_s": 4.32,
+    "speaker_id": "1972",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_05",
+    "file": "en_05.wav",
+    "language": "en",
+    "reference": "The Northern Marianas emergency management office said that there were no damages reported in the nation.",
+    "duration_s": 10.8,
+    "speaker_id": "1876",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_06",
+    "file": "en_06.wav",
+    "language": "en",
+    "reference": "Twentieth century research has shown that there are two pools of genetic variation: hidden and expressed.",
+    "duration_s": 6.96,
+    "speaker_id": "1914",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_07",
+    "file": "en_07.wav",
+    "language": "en",
+    "reference": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses, easier to reach than those built in modern times.",
+    "duration_s": 9.9,
+    "speaker_id": "1806",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_08",
+    "file": "en_08.wav",
+    "language": "en",
+    "reference": "Through the night between 150 and 200 copies were made, now known as \"Dunlap broadsides\".",
+    "duration_s": 4.8,
+    "speaker_id": "1776",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_09",
+    "file": "en_09.wav",
+    "language": "en",
+    "reference": "Lion prides act much like packs of wolves or dogs, animals surprisingly similar to lions (but not other big cats) in behavior, and also very deadly to their prey.",
+    "duration_s": 10.92,
+    "speaker_id": "1855",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_10",
+    "file": "en_10.wav",
+    "language": "en",
+    "reference": "The Internet combines elements of both mass and interpersonal communication.",
+    "duration_s": 5.72,
+    "speaker_id": "1802",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_11",
+    "file": "en_11.wav",
+    "language": "en",
+    "reference": "The term safari in popular use refers to overland travel to view the stunning African wildlife, particularly on savanna.",
+    "duration_s": 8.64,
+    "speaker_id": "1992",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_12",
+    "file": "en_12.wav",
+    "language": "en",
+    "reference": "But there are a lot of things about birds that still look like a dinosaur.",
+    "duration_s": 5.36,
+    "speaker_id": "2005",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_13",
+    "file": "en_13.wav",
+    "language": "en",
+    "reference": "Women: It is recommended that any women travellers say that they are married, regardless of actual marital status.",
+    "duration_s": 10.14,
+    "speaker_id": "1982",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_14",
+    "file": "en_14.wav",
+    "language": "en",
+    "reference": "In some areas boiling water for a minute is enough, in others several minutes are needed.",
+    "duration_s": 5.64,
+    "speaker_id": "1674",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_15",
+    "file": "en_15.wav",
+    "language": "en",
+    "reference": "Anyone who's going to drive at high latitudes or over mountain passes should consider the possibility of snow, ice, or freezing temperatures.",
+    "duration_s": 8.58,
+    "speaker_id": "1952",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_16",
+    "file": "en_16.wav",
+    "language": "en",
+    "reference": "It was ruled by the \"Vichy\" French. These were French people who had made peace with the Germans in 1940 and worked with the invaders instead of fighting them.",
+    "duration_s": 9.6,
+    "speaker_id": "1749",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_17",
+    "file": "en_17.wav",
+    "language": "en",
+    "reference": "On 15 August 1940, the Allies invaded southern France, the invasion was called \"Operation Dragoon\".",
+    "duration_s": 10.12,
+    "speaker_id": "1705",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_18",
+    "file": "en_18.wav",
+    "language": "en",
+    "reference": "Alloys are basically a mixture of two or more metals. Don't forget that there are many elements on the periodic table.",
+    "duration_s": 8.38,
+    "speaker_id": "1662",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_19",
+    "file": "en_19.wav",
+    "language": "en",
+    "reference": "Danielle Lantagne, a UN expert on the disease, stated the outbreak was likely caused by the peacekeepers.",
+    "duration_s": 6.3,
+    "speaker_id": "1858",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  },
+  {
+    "id": "en_20",
+    "file": "en_20.wav",
+    "language": "en",
+    "reference": "Virtual teams are held to the same standards of excellence as conventional teams, but there are subtle differences.",
+    "duration_s": 5.64,
+    "speaker_id": "1909",
+    "source": "Google FLEURS test split (CC-BY-4.0; Conneau et al., 2022, arXiv:2205.12446)"
+  }
+]

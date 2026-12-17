@@ -412,3 +412,36 @@
 - 应用 PSS ~1.2–1.35GB 的低内存设备风险；首次输出约 1s（未达 P95 ≤500ms）；中文跨窗重复；自然混说未解决。
 - 真实耗电未测（模拟器电池不变）；耳机/蓝牙/来电/音频焦点/发热/长时间真机稳定性未测。
 - Release APK 仅为本地 debug-key 签名；SenseVoice 许可证未完成法务复核；原始音频保存未启用。
+
+---
+
+## 2026-12-17 · Phase 8 最终验收补测
+
+### 1. 实现/试验内容
+
+- **FLEURS 扩展语料**：写出 `phase8/fetch_fleurs_corpus.py`，用 hf-mirror 流式访问 Google FLEURS test tar（不下载完整 0.5GB 每语言压缩包），取 2–11s 的 30 中文 + 20 英文片段。FLEURS 原始 WAV 是 32-bit float（fmt=3）且电平很低；脚本用 scipy 读取后峰值归一化到 0.9、转 16-bit PCM（Phase 1 约定），保存到 `app/src/androidTest/assets/phase8` 并生成 manifest。资产共约 13MB，仅进 test APK。
+- **`Phase8CorpusAndroidTest`**：90 片段、真实 Android 流式引擎；基础 30 zh/20 en、10 个语速（3 zh + 2 en 源、0.85×/1.15×）、10 个白噪声（同 5 源、10/5dB）、20 个构造中英连续段（前 20 对，0.35s 静音）。断言基础/派生回归阈值并记录逐片段 CER/WER、首次输出音频时间、RTF。
+- **`EngineThreadTuningAndroidTest`**（诊断）：`-e threads` 传入 1/2/4，独立进程、30s 音频，记录 prepare/init/PSS/Native/RTF；用于决定是否调整生产线程数。
+- **主机麦克风回采**：模拟器改为带音频启动（移除 `-no-audio`，加 `-allow-host-audio`）；主机用 SoundPlayer/ffplay 播放 Phase 1 WAV；通过真实 Memento UI、AudioRecord、引擎、Room 自动保存路径采集，作为真实声学输入可行性试验（不改生产代码）。
+
+### 2. 问题与修正
+
+- **FLEURS 格式不符**：直接解包拿到 fmt=3（32-bit float）、电平峰值约 0.065 的 WAV，`Phase8CorpusAndroidTest` 首次因要求 PCM16 失败。按 Phase 1 约定做峰值 0.9 归一化 + PCM16 转换后重复运行成功；避免低电平影响模型输入。
+- **脚本输出路径错误**：第一版 fetch 脚本把资产写到 `app/androidTest/assets/phase8`（漏 `src`），已修复为 `app/src/androidTest/assets/phase8` 并清理错误目录。
+- **线程探测 API**：首版使用 `instrumentation.arguments` 编译失败，改 `InstrumentationRegistry.getArguments()`；三线程值均通过。
+- **主机麦克风质量**：真实 AudioRecord 路径能采集到主机播放的声音并产生实时文字，但声卡/回声/音量/路由导致转录严重错误（cosyvoice 默认音量 → “我号会落的衣果할요.”；ffplay 最大音量 → “我come朋6.”；三片段连续 → “我机号合作做的比我还还好哟was a big.”）。没有把该结果包装成语音验收通过；详细结果和截图记录在 phase8/README.md 与 TEST_REPORT §18。
+- **内存风险**：线程探测显示 1/2/4 线程初始化后 PSS 均约 1.32–1.35GB、Native 约 1.02GB；关闭引擎后可回落到 ~191–194MB。减少线程数不能解决主要内存占用，不调整生产默认 4 线程。
+- **测试时长**：90 片段在模拟器上用 263.192s；FLEURS 测试资产使 test APK 到 18,640,271 bytes，release APK 未受影响。
+
+### 3. 验证结果
+
+- `Phase8CorpusAndroidTest` **OK (1 test)，263.192s**：zh_base(n=30) CER **7.60%**，en_base(n=20) WER **11.96%**；zh_speed(6) CER 12.99%，en_speed(4) WER 8.12%；zh_noise(6) CER 10.01%，en_noise(4) WER 18.23%；mixed20(20) CER 8.25% / WER 14.62%；首次输出均 1000ms；init 1,648ms；init PSS 1,354,440KB。
+- 线程探测：PSS/Native 无有意义下降；RTF 单次 1/2/4 线程分别 0.2545/0.1885/0.2469，波动明显。
+- 主机回采：证明真实输入路径工作，质量不可接受；仍需物理设备真人直说。
+- 旧结果保持：JVM 86/86、Lint 0 errors/8 warnings；Release 1.0.0 未重建，SHA-256 `a8d1e7f1…`；既有回归测试结果见 Phase 7。
+
+### 4. 未完成 / 最终验收缺口
+
+- 固定语料：数量达到 30 中文/20 英文/20 mixed/10 语速/10 噪声，但 mixed 是真实录音的句子级拼接（非自然句内混说），噪声为白噪声合成（非真实环境），语速为合成派生；大批真实独立语料与真实噪声仍缺。
+- 物理 ARM64 真机、真人直接对麦克风的中文/英文/中英混合演示、真实耗电/发热/蓝牙/耳机/来电/音频焦点、低内存设备 OOM 风险、首次输出 ~1s、SenseVoice 许可证、release debug key 签名仍未解决。
+- 主机麦克风回采不适合作为最终验收语音数据；未修改主机默认音频设备/驱动。

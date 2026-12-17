@@ -5,8 +5,8 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 7 · Release 1.0.0 本地验收构建完成；模拟器精度/长会话/离线/Release 烟测完成；物理 ARM64 真机、真实麦克风语音与耗电验收待补测（最终验收未关闭）**  
-> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 完成模型验证并确认方案 A：**SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）；Phase 2 落地 `speech/audio`；Phase 3 落地本地流式识别链路；Phase 4 落地 Room 便签业务；Phase 5 完成完整 UI 与 ViewModel 接线；Phase 6 完成模块集成、异常中断收尾与**飞行模式离线端到端验证**；Phase 7 生成 **Release 1.0.0（versionCode 2）**（R8 minify/shrink、本地验收签名），完成长会话缓冲优化与性能/精度实测：真实引擎 300s 音频 RTF **0.3611**、5 分 24 秒真实 UI 录音稳定保存，中文基础 CER **7.21%**（6 段真实录音）/英文基础 WER **5.21%**（4 段真实录音），语速/白噪声派生组与构造混合段结果见 [phase7/README.md](phase7/README.md)。**已实测但未关闭的验收项：应用 PSS 约 1.2–1.35 GB（低内存设备风险）、无物理 ARM64 真机、真实麦克风中文/英文/中英混合语音未在真实设备上演示、模拟器电池不可用于耗电结论、固定 30/20/20/10/10 语料不足、首次输出约 1s 未达 ≤500ms 目标。** 所有识别均为真实本地模型，不存在模拟识别或伪造便签。
+> **当前状态：Phase 8 · 最终验收补测（固定语料扩展、主机麦克风与线程探测）完成；物理 ARM64 真机、自然中英混说、真实环境噪声与真实耗电验收仍未关闭**  
+> Phase 0–7 已交付可构建工程、离线本地识别、Room 便签、完整 UI、异常恢复、离线集成验证与 **Release 1.0.0**。Phase 8 验收补测把真实语料扩展到 **30 中文 + 20 英文 FLEURS 片段**，并加入 10 语速派生 + 10 白噪声派生 + 20 个构造中英连续段，共 **90 个片段**在真实 Android 引擎上评估：中文基础 CER **7.60%**、英文基础 WER **11.96%**、构造 mixed20 CER 8.25%/WER 14.62%，首次输出均在音频 1s。线程探测（1/2/4 线程）显示 PSS 均约 1.32–1.35GB，降低线程数不能解决模型内存风险。主机麦克风回采试验证明真实 AudioRecord 路径能收到主机播放的音频，但转录质量不可接受（声卡/回声/路由问题），不能替代真机真人语音验收。**仍未解决：物理 ARM64 真机直接语音、自然句内中英混说、真实环境噪声、真实耗电/发热/蓝牙/音频焦点、低内存设备风险、首次输出约 1s 未达 ≤500ms、Release APK 为 debug-key 本地签名、SenseVoice 许可证复核。** 所有识别均为真实本地模型，不存在模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
 
@@ -115,6 +115,17 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - **长会话引擎测试**（`PerformanceLongSessionAndroidTest`）：300s 真实录音重复音频、真实模型；准备 368 ms（缓存命中）、初始化 3,816 ms、处理 wall 115,645 ms、进程 CPU 124,475 ms、RTF **0.3611**、300 窗口；初始化后 PSS 1,350,917 KB，会话结束 1,119,673 KB（Native 约 1.02 GB）。
 - **准确率**（`Phase7AccuracyAndroidTest`，真实 Android 流式引擎）：中文基础 6 段 **CER 7.21%**（Phase 1 桌面全片段 3.13%）；英文基础 4 段 **WER 5.21%**；语速派生 0.85×/1.15×：中文 4 段 CER 3.57%、英文 6 段 WER 7.04%；白噪声 10dB/5dB：中文 4 段 CER 8.13%、英文 6 段 WER 12.72%；构造中英连续段（中文句+静音+英文句）联合 CER 8.25%/WER 13.64%，两种语言均出现但丢失英文开头 “And so my”，自然句内混说未测试。
 - **未达成/风险**：应用 PSS 约 1.2–1.35 GB，低内存手机有被系统回收风险；首次输出非空文本位于音频 1s 处（Phase 1 真实模拟约 1.19s），**未达 P95 ≤500ms 目标**；中文流式结果有跨窗重复（如“金金属”“方方式”），来自现有滑窗拼装；耗电无法在模拟器测量；未在物理 ARM64 上验证真实麦克风语音。详见 [phase7/README.md](phase7/README.md)。
+
+## Phase 8 · 最终验收补测（固定语料扩展、主机麦克风与线程探测）
+
+![主机麦克风真实采集测试](docs/screenshots/phase8-host-mic-live.png)
+
+- **30 中文 + 20 英文真实 FLEURS 语料**（2–11s，CC-BY-4.0，测试专用）：`Phase8CorpusAndroidTest` 共评估 **90 个片段**（30 zh/20 en 基础 + 6 zh/4 en 语速派生 + 6 zh/4 en 白噪声派生 + 20 个构造中英连续段），使用真实 Android 流式引擎。实测：中文基础 CER **7.60%**、英文基础 WER **11.96%**、中文语速 CER 12.99%、英文语速 WER 8.12%、中文白噪声 CER 10.01%、英文白噪声 WER 18.23%、构造 mixed20 CER 8.25%/WER 14.62%；首次非空输出全部在音频 1,000ms，RTF 0.247–0.360，测试耗时 263.192s。
+- **构造 mixed 与噪声的边界**：20 个 mixed 是“整句中文 + 静音 + 整句英文”的真实录音拼接，**不是自然句内语码转换**；噪声为合成高斯白噪声，不是录音环境噪声；语速为线性重采样。数量上覆盖了计划建议的 30/20/20/10/10，但混合/噪声的“自然真实性”仍未满足最终演示要求。
+- **线程探测**（`EngineThreadTuningAndroidTest`，1/2/4 线程）：PSS 约 1.32–1.35GB、Native 约 1.02GB，减少线程数没有有意义的内存节省；关闭引擎后 PSS 可回落到约 191–194MB。生产默认仍使用 4 线程；内存风险保留。
+- **主机麦克风试验**：模拟器以 `-allow-host-audio` 启动（不加 `-no-audio`），主机播放真实 WAV，Android 真实麦克风/权限/引擎/自动保存链路收到音频并产生实时文本；但回采转录严重失真（如 cosyvoice 得到“我号会落的衣果할요”“我come朋6.”，三片段合并得到“我机号合作做的比我还还好哟was a big.”）。这证明真实输入链路可以工作，但音频回采质量不能用于验收；仍需物理真机直接对麦克风说话。详见 [phase8/README.md](phase8/README.md)。
+- **复现**：`python phase8/fetch_fleurs_corpus.py --zh 30 --en 20` 流式获取 FLEURS；随后 `am instrument -e class com.memento.accuracy.Phase8CorpusAndroidTest`（约 4.4 分钟）。测试资产仅进入 test APK（最终测试 APK 18,640,271 bytes），不进入 release APK。
+- **最终验收仍未关闭**：无物理 ARM64 真机、无真人直接对麦克风的中文/英文/中英混合演示；自然句内混说未测；真实环境噪声/耗电/发热/耳机/蓝牙/来电/音频焦点未测；PSS 1.2–1.35GB 低内存风险；首次输出 ~1s 未达 P95 ≤500ms；Release APK 为 debug-key 本地签名；SenseVoice 许可证需发布前复核。
 
 ## Phase 2 · 音频采集（AudioRecorder 模块完成）
 
@@ -291,6 +302,18 @@ adb shell am instrument -w -r \
   # 结果在 logcat：Phase7Perf / Phase7Accuracy
   ```
   实测：长会话 **1/1（120.226 s）**、精度 **1/1（131.502 s）**；精度汇总：zh_base CER **7.21%**、en_base WER **5.21%**、zh_speed CER **3.57%**、en_speed WER **7.04%**、zh_noise CER **8.13%**、en_noise WER **12.72%**。
+- Phase 8 验收补测（真实 FLEURS 扩展语料）：
+  ```bash
+  python phase8/fetch_fleurs_corpus.py --zh 30 --en 20
+  adb -s emulator-5556 shell am instrument -w -r \
+    -e class com.memento.accuracy.Phase8CorpusAndroidTest \
+    com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
+  # 线程探测（诊断；每次先 force-stop，传入 -e threads 1/2/4）
+  adb -s emulator-5556 shell am instrument -w -r \
+    -e class com.memento.performance.EngineThreadTuningAndroidTest -e threads 2 \
+    com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
+  ```
+  实测：`Phase8CorpusAndroidTest` **1/1（263.192 s）**，90 个片段（30 中文 + 20 英文基础、各 10 语速/白噪声派生、20 构造连续混合）；中文基础 CER **7.60%**、英文基础 WER **11.96%**、中文语速 CER **12.99%**、英文语速 WER **8.12%**、中文白噪声 CER **10.01%**、英文白噪声 WER **18.23%**、构造 mixed20 CER 8.25%/WER 14.62%；首次输出全部在音频 1000ms。测试 APK 18,640,271 bytes（仅测试资产；release APK 不变）。线程探测 PSS 1.32–1.35GB，降低线程数无有意义内存收益。主机麦克风回采能收到音频但转录质量不可接受；详见 [phase8/README.md](phase8/README.md)。
 - LiteRT 2.1.6 自 Phase 3 起是 **正式 `implementation` 依赖**（模型推理运行时）；Phase 1 的兼容性测试继续复用同一依赖。Room 2.7.2 是 Phase 4 起的正式 `implementation` 依赖（KSP 生成）。
 - 完整测试设计与结果见 [docs/TEST_PLAN.md](docs/TEST_PLAN.md)、[docs/TEST_REPORT.md](docs/TEST_REPORT.md) 与 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)。
 
@@ -338,7 +361,7 @@ Memento/
 │       │   ├── assets/licenses/            # Instrument Serif / Noto Serif SC OFL 文本
 │       │   └── res/                        # 字符串、主题、自绘图标、字体、备份规则
 │       ├── test/                           # JUnit 单元测试（86 个）
-│       └── androidTest/                    # 导航 + Phase 1 LiteRT + Phase 2 录音 + Phase 3 引擎 + Phase 4 Room + Phase 5 UI flow + Phase 6 集成/离线 + Phase 7 精度/长会话测试（assets/phase6、assets/phase7 含 FLEURS 与 Phase 1 真实录音夹具）
+│       └── androidTest/                    # 导航 + Phase 1 LiteRT + Phase 2 录音 + Phase 3 引擎 + Phase 4 Room + Phase 5 UI flow + Phase 6 集成/离线 + Phase 7 精度/长会话 + Phase 8 扩展语料/线程探测（assets/phase6、phase7、phase8）
 ├── docs/
 │   ├── PRD.md
 │   ├── ARCHITECTURE.md
@@ -365,6 +388,7 @@ Memento/
 │   └── make_fixtures.py
 ├── phase6/                                 # Phase 6 集成/离线验证说明与复现命令
 ├── phase7/                                 # Phase 7 精度/性能/Release 说明、实测结果与限制
+├── phase8/                                 # Phase 8 验收补测：FLEURS 扩展语料、主机麦克风与线程探测
 ├── app/schemas/                            # Room 导出 schema（v1，用于后续迁移）
 ├── scripts/
 │   ├── build.sh                            # Git Bash / MSYS2 构建入口
@@ -389,10 +413,11 @@ Memento/
 | [phase3/README.md](phase3/README.md) | Phase 3 特征对齐、流式引擎设计、模型打包与真实模型验证 |
 | [phase6/README.md](phase6/README.md) | Phase 6 模块集成、异常恢复、离线端到端验证与复现命令 |
 | [phase7/README.md](phase7/README.md) | Phase 7 Release 1.0.0、精度评测、长会话/CPU/内存实测与未完成验收项 |
+| [phase8/README.md](phase8/README.md) | Phase 8 最终验收补测：30 中文/20 英文 FLEURS、90 片段评测、主机麦克风与线程探测 |
 | [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（Phase 3 已按方案 A 实现：预处理/张量/解码/滑窗/错误/性能） |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | **Phase 4/5 数据库设计：notes 表、DAO/Repository 契约、自动保存/编辑/删除/历史/搜索、Phase 5 调度接线与验证记录** |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | 各阶段测试计划（含 Phase 5 执行记录） |
-| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–7 测试结果、环境记录与已知问题 |
+| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–8 测试结果、环境记录与已知问题 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 阶段决策、问题与解决过程 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 版本变更记录 |
 
@@ -407,9 +432,10 @@ Memento/
 | Phase 4 | 数据库与便签系统：Room、自动保存、编辑、删除、历史、搜索 | ✅ 业务模块完成；真实 Room 测试通过 |
 | Phase 5 | 完整 UI 与交互动效 | ✅ 全部页面与 ViewModel 接线完成；真实录音/保存/恢复已验证 |
 | Phase 6 | 模块集成与端到端验收 | ✅ 真实录音/识别/保存链路与离线集成测试完成 |
-| Phase 7 | 性能优化、APK 与最终报告 | ⚠️ Release 1.0.0、模拟器精度/长会话/离线回归完成；物理真机真实麦克风/耗电与固定大语料验收待补测 |
+| Phase 7 | 性能优化、APK 与最终报告 | ⚠️ Release 1.0.0、模拟器精度/长会话/离线回归完成；物理真机真实麦克风/耗电验收待补测 |
+| Phase 8 | 最终验收补测（非原计划新增阶段） | ⚠️ 30 中文/20 英文 FLEURS + 90 片段补测完成；主机麦克风仅验证输入链路；真机直接语音、自然混说、真实噪声/耗电仍未关闭 |
 
-**Phase 1 选型已确认（方案 A）；Phase 2–6 已完成并经真实测试。Phase 7 已生成本地可安装的 Release 1.0.0（R8、debug key 本地签名），完成真实模型精度回归、5 分钟音频长会话、5 分 24 秒真实 UI 录音、CPU/PSS 采集和 Release 烟测。项目尚未满足最终验收的全部条件：缺少物理 ARM64 真机、真实麦克风语音（中文/英文/中英混合）演示、真实环境噪声/自然中英混说测试集、真实耗电与低内存设备验证，且 SenseVoice 许可证仍需发布前复核；这些缺口已在 `phase7/README.md`、README 顶部与 `docs/TEST_REPORT.md` §17 明确列出，不应宣称项目已完全通过最终验收。**
+**Phase 1 选型已确认（方案 A）；Phase 2–7 已完成真实测试与 Release 1.0.0。Phase 8 补测将真实基础语料扩展到 30 中文/20 英文 FLEURS，并完成 90 片段真实引擎评测、线程内存探测和主机麦克风回采试验。项目仍未满足最终验收的全部条件：缺少物理 ARM64 真机、真人直接对麦克风的中文/英文/中英混合演示、自然句内混说、真实环境噪声、真实耗电/低内存设备验证，且 SenseVoice 许可证仍需发布前复核。这些缺口已在 `phase8/README.md`、README 顶部与 `docs/TEST_REPORT.md` §18 明确列出，不应宣称项目已完全通过最终验收。**
 
 ## 工程约束
 

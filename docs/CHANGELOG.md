@@ -2,6 +2,34 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-17 · Phase 8 最终验收补测（固定语料扩展、主机麦克风与线程探测）
+
+### Added
+
+- `phase8/fetch_fleurs_corpus.py`：通过 hf-mirror 流式读取 FLEURS test tar，取 30 段中文 + 20 段英文真实录音（2–11s），转换为 16 kHz PCM16 并峰值归一化 0.9；只进入 test APK。
+- `Phase8CorpusAndroidTest`：真实 Android 引擎评估 30 中文/20 英文基础 + 6 中文/4 英文语速派生 + 6 中文/4 英文白噪声派生 + 20 个构造中英连续段，共 90 片段。
+- `EngineThreadTuningAndroidTest`：1/2/4 LiteRT 线程的 PSS/Native/RTF 诊断。
+- 新增主机麦克风回采试验截图 `docs/screenshots/phase8-host-mic-live.png`。
+
+### Verification
+
+- `Phase8CorpusAndroidTest`：**OK (1 test)，263.192 s**，90 片段；init 1,648ms，init PSS 1,354,440KB。
+  - 中文基础 30 段 CER **7.60%**；英文基础 20 段 WER **11.96%**。
+  - 中文语速 6 段 CER 12.99%；英文语速 4 段 WER 8.12%。
+  - 中文白噪声 6 段 CER 10.01%；英文白噪声 4 段 WER 18.23%。
+  - 构造 mixed20 CER 8.25% / WER 14.62%；首次非空输出均 1000ms；平均 RTF 0.247–0.360。
+- 线程探测：1/2/4 线程初始化后 PSS 约 1.34/1.32/1.35GB、Native 约 1.02GB，RTF 0.2545/0.1885/0.2469；关闭引擎后 PSS 回落 ~191–194MB。降线程数无有意义的收益，生产仍用 4 线程。
+- 主机麦克风回采（模拟器 `-allow-host-audio`，主机播放真实 WAV）：Android 真实 AudioRecord/引擎/自动保存链路可收到音频并实时显示文本，但转录严重失真（例如 cosyvoice → “我号会落的衣果할요.” / “我come朋6.”；三片段连续播放 → “我机号合作做的比我还还好哟was a big.”）；仅证明输入链路工作，**不能**作为真实语音质量/最终演示验收。
+- 测试 APK：**18,640,271 bytes**（含 13MB 真实语料，仅测试）；Debug/Release APK 未变（Release 1.0.0 285,580,186 bytes，SHA-256 `a8d1e7f1b32ce1c5efd1dfba1eae6e9787f0225952fd31fa5fd1dc06d070b8e8`）。
+- 没有生产代码变更；JVM 86/86 与 Lint 0 errors / 8 warnings 保持，既有回归结果见 Phase 7。
+
+### Not yet done / risks
+
+- 无物理 ARM64 真机；无真人直接对麦克风的中文/英文/中英混合演示。主机回采质量不可接受。
+- 20 个 mixed 是句子级真实录音拼接，不是自然句内中英混说；10 个噪声为合成白噪声，不是真实环境噪声；10 个语速为线性重采样。计划建议的 30/20/20/10/10 **数量**已覆盖，但混合/噪声的自然真实性仍未满足。
+- 真实耗电/发热/耳机/蓝牙/来电/音频焦点、低内存设备 OOM 风险、首次输出 ~1s（未达 P95≤500ms）、中文跨窗重复、SenseVoice 许可证、Release APK debug-key 本地签名仍未关闭。
+- 英文 WER 从 Phase 7 的 5.21%（4 段）升到 11.96%（20 段）：小样本结果偏乐观，最终质量结论应以更大语料为准。
+
 ## [Unreleased] - 2026-12-17 · Phase 7 性能优化、验收测试与 Release 1.0.0
 
 ### Added
