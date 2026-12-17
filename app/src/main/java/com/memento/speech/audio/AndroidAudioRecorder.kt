@@ -9,8 +9,10 @@ import android.content.Context
 fun AudioRecorder.Companion.android(
     context: Context,
     config: AudioConfig = AudioConfig.Default,
+    onChunk: ((AudioChunk) -> Unit)? = null,
 ): AudioRecorder = AudioRecorder(
     factory = AndroidAudioInputFactory,
     config = config,
     permissionCheck = { AudioPermission.hasPermission(context.applicationContext) },
+    onChunk = onChunk,
 )

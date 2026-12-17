@@ -13,6 +13,11 @@ import org.junit.runner.RunWith
 
 /**
  * End-to-end navigation smoke tests running against the real MainActivity on a device/emulator.
+ * Each destination is backed by its real screen; titles are asserted through the shared top bar.
+ *
+ * Recording is tested from its permission screen when RECORD_AUDIO is not granted; if permission
+ * is already granted the screen immediately prepares local recognition, which still shows the
+ * same title and can be exited back to Home.
  */
 @RunWith(AndroidJUnit4::class)
 class MementoNavigationTest {
@@ -33,7 +38,7 @@ class MementoNavigationTest {
     fun microphoneButtonOpensRecordingAndBackReturnsHome() {
         openAndReturn(
             actionTag = TestTags.MIC_BUTTON,
-            expectedTitle = R.string.placeholder_recording_title,
+            expectedTitle = R.string.recording_title,
         )
     }
 
@@ -41,7 +46,7 @@ class MementoNavigationTest {
     fun searchButtonOpensSearchAndBackReturnsHome() {
         openAndReturn(
             actionTag = TestTags.SEARCH_BUTTON,
-            expectedTitle = R.string.placeholder_search_title,
+            expectedTitle = R.string.search_title,
         )
     }
 
@@ -49,7 +54,7 @@ class MementoNavigationTest {
     fun historyButtonOpensHistoryAndBackReturnsHome() {
         openAndReturn(
             actionTag = TestTags.HISTORY_BUTTON,
-            expectedTitle = R.string.placeholder_history_title,
+            expectedTitle = R.string.history_title,
         )
     }
 
@@ -57,17 +62,17 @@ class MementoNavigationTest {
     fun settingsButtonOpensSettingsAndBackReturnsHome() {
         openAndReturn(
             actionTag = TestTags.SETTINGS_BUTTON,
-            expectedTitle = R.string.placeholder_settings_title,
+            expectedTitle = R.string.settings_title,
         )
     }
 
     @Test
     fun everyPrimaryDestinationCanBeOpenedSequentially() {
         val destinations = listOf(
-            TestTags.MIC_BUTTON to R.string.placeholder_recording_title,
-            TestTags.SEARCH_BUTTON to R.string.placeholder_search_title,
-            TestTags.HISTORY_BUTTON to R.string.placeholder_history_title,
-            TestTags.SETTINGS_BUTTON to R.string.placeholder_settings_title,
+            TestTags.MIC_BUTTON to R.string.recording_title,
+            TestTags.SEARCH_BUTTON to R.string.search_title,
+            TestTags.HISTORY_BUTTON to R.string.history_title,
+            TestTags.SETTINGS_BUTTON to R.string.settings_title,
         )
 
         destinations.forEach { (actionTag, titleRes) ->
@@ -79,7 +84,9 @@ class MementoNavigationTest {
         val expected = composeRule.activity.getString(expectedTitle)
 
         composeRule.onNodeWithTag(actionTag).performClick()
-        composeRule.onNodeWithTag(TestTags.PLACEHOLDER_TITLE).assertIsDisplayed().assertTextEquals(expected)
+        composeRule.onNodeWithTag(TestTags.TOP_BAR_TITLE)
+            .assertIsDisplayed()
+            .assertTextEquals(expected)
 
         composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
         composeRule.onNodeWithTag(TestTags.HOME_SCREEN).assertIsDisplayed()

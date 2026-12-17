@@ -1,5 +1,6 @@
 package com.memento.app.navigation
 
+import android.app.Application
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -7,16 +8,34 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.memento.app.R
 import com.memento.core.designsystem.theme.MementoMotion
-import com.memento.presentation.common.PlaceholderScreen
+import com.memento.data.AppDataContainer
+import com.memento.domain.usecase.DeleteNoteUseCase
+import com.memento.domain.usecase.EditNoteUseCase
+import com.memento.presentation.history.HistoryScreen
+import com.memento.presentation.history.HistoryViewModel
 import com.memento.presentation.home.HomeScreen
+import com.memento.presentation.home.HomeViewModel
+import com.memento.presentation.note.NoteDetailScreen
+import com.memento.presentation.note.NoteDetailViewModel
+import com.memento.presentation.recording.RecordingScreen
+import com.memento.presentation.recording.RecordingViewModel
+import com.memento.presentation.search.SearchScreen
+import com.memento.presentation.search.SearchViewModel
+import com.memento.presentation.settings.SettingsScreen
+import com.memento.presentation.settings.SettingsViewModel
 
 private const val ENTER_SLIDE_FRACTION = 14
 private const val POP_ENTER_SLIDE_FRACTION = 18
@@ -26,13 +45,14 @@ private const val ENTER_SCALE = 0.985f
  * Application navigation graph.
  *
  * Page transitions pair a short horizontal slide with a fade and a barely perceptible scale
- * change, using the emphasized decelerate curve from [MementoMotion]. Only Home is fully
- * implemented in Phase 0; the remaining destinations are explicit placeholders until their real
- * modules land in later phases.
+ * change, using the emphasized decelerate curve from [MementoMotion]. Every destination is now
+ * backed by its real ViewModel/module: Room notes, local SenseVoice recording, history, search,
+ * detail/edit, settings and model status.
  */
 @Composable
 fun MementoNavHost(
     navController: NavHostController,
+    dataContainer: AppDataContainer,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -105,42 +125,107 @@ fun MementoNavHost(
         },
     ) {
         composable(MementoDestination.Home.route) {
+            val viewModel: HomeViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer { HomeViewModel(dataContainer.noteRepository) }
+                },
+            )
+            val recentNotes by viewModel.recentNotes.collectAsStateWithLifecycle()
             HomeScreen(
                 onStartRecording = { navController.navigate(MementoDestination.Recording.route) },
                 onOpenHistory = { navController.navigate(MementoDestination.History.route) },
                 onOpenSearch = { navController.navigate(MementoDestination.Search.route) },
                 onOpenSettings = { navController.navigate(MementoDestination.Settings.route) },
+                recentNotes = recentNotes,
+                onOpenNote = { noteId ->
+                    navController.navigate(MementoDestination.NoteDetail.createRoute(noteId))
+                },
             )
         }
 
         composable(MementoDestination.Recording.route) {
-            PlaceholderScreen(
-                titleRes = R.string.placeholder_recording_title,
-                descriptionRes = R.string.placeholder_recording_desc,
+            val application = LocalContext.current.applicationContext as Application
+            val viewModel: RecordingViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        RecordingViewModel(
+                            application = application,
+                            repository = dataContainer.noteRepository,
+                            preferences = dataContainer.recognitionPreferences,
+                        )
+                    }
+                },
+            )
+            RecordingScreen(
+                viewModel = viewModel,
                 onBack = { navController.popBackStack() },
+                onSaved = { noteId ->
+                    navController.navigate(MementoDestination.NoteDetail.createRoute(noteId)) {
+                        popUpTo(MementoDestination.Recording.route) { inclusive = true }
+                    }
+                },
             )
         }
 
         composable(MementoDestination.History.route) {
-            PlaceholderScreen(
-                titleRes = R.string.placeholder_history_title,
-                descriptionRes = R.string.placeholder_history_desc,
+            val viewModel: HistoryViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer { HistoryViewModel(dataContainer.noteRepository) }
+                },
+            )
+            val groups by viewModel.groups.collectAsStateWithLifecycle()
+            HistoryScreen(
+                groups = groups,
+                onNoteClick = { noteId ->
+                    navController.navigate(MementoDestination.NoteDetail.createRoute(noteId))
+                },
                 onBack = { navController.popBackStack() },
             )
         }
 
         composable(MementoDestination.Search.route) {
-            PlaceholderScreen(
-                titleRes = R.string.placeholder_search_title,
-                descriptionRes = R.string.placeholder_search_desc,
+            val viewModel: SearchViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer { SearchViewModel(dataContainer.noteRepository) }
+                },
+            )
+            val query by viewModel.query.collectAsStateWithLifecycle()
+            val results by viewModel.results.collectAsStateWithLifecycle()
+            SearchScreen(
+                query = query,
+                results = results,
+                onQueryChange = viewModel::onQueryChange,
+                onClearQuery = viewModel::clearQuery,
+                onNoteClick = { noteId ->
+                    navController.navigate(MementoDestination.NoteDetail.createRoute(noteId))
+                },
                 onBack = { navController.popBackStack() },
             )
         }
 
         composable(MementoDestination.Settings.route) {
-            PlaceholderScreen(
-                titleRes = R.string.placeholder_settings_title,
-                descriptionRes = R.string.placeholder_settings_desc,
+            val application = LocalContext.current.applicationContext as Application
+            val viewModel: SettingsViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        SettingsViewModel(
+                            application = application,
+                            repository = dataContainer.noteRepository,
+                            preferences = dataContainer.recognitionPreferences,
+                        )
+                    }
+                },
+            )
+            val language by viewModel.language.collectAsStateWithLifecycle()
+            val deleteState by viewModel.deleteState.collectAsStateWithLifecycle()
+            SettingsScreen(
+                language = language,
+                modelBundled = viewModel.modelBundled,
+                versionName = viewModel.versionName,
+                deleteState = deleteState,
+                onLanguageChange = viewModel::setLanguage,
+                onDeleteAll = viewModel::deleteAllNotes,
+                onConsumeDeleteState = viewModel::consumeDeleteState,
                 onBack = { navController.popBackStack() },
             )
         }
@@ -156,11 +241,22 @@ fun MementoNavHost(
             val noteId = backStackEntry.arguments
                 ?.getLong(MementoDestination.NoteDetail.ARG_NOTE_ID)
                 ?: -1L
-            PlaceholderScreen(
-                titleRes = R.string.placeholder_note_title,
-                descriptionRes = R.string.placeholder_note_desc,
+            val viewModel: NoteDetailViewModel = viewModel(
+                key = "note-detail-$noteId",
+                factory = viewModelFactory {
+                    initializer {
+                        NoteDetailViewModel(
+                            noteId = noteId,
+                            repository = dataContainer.noteRepository,
+                            editNoteUseCase = EditNoteUseCase(dataContainer.noteRepository),
+                            deleteNoteUseCase = DeleteNoteUseCase(dataContainer.noteRepository),
+                        )
+                    }
+                },
+            )
+            NoteDetailScreen(
+                viewModel = viewModel,
                 onBack = { navController.popBackStack() },
-                noteId = noteId,
             )
         }
     }

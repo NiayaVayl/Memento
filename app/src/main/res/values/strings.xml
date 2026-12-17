@@ -22,20 +22,109 @@
     <string name="action_search">搜索</string>
     <string name="action_settings">设置</string>
     <string name="action_history">历史记录</string>
-    <string name="action_back">返回</string>
     <string name="action_start_recording">开始录音</string>
 
-    <!-- Placeholder pages (replaced by real features in later phases) -->
-    <string name="placeholder_recording_title">实时录音</string>
-    <string name="placeholder_recording_desc">真实音频采集与本地流式识别将在 Phase 2–3 接入。</string>
-    <string name="placeholder_history_title">历史记录</string>
-    <string name="placeholder_history_desc">本地便签数据库将在 Phase 4 接入。</string>
-    <string name="placeholder_search_title">搜索</string>
-    <string name="placeholder_search_desc">搜索功能将在本地便签数据库完成后接入。</string>
-    <string name="placeholder_settings_title">设置</string>
-    <string name="placeholder_settings_desc">设置项将在对应功能真实可用后接入。</string>
-    <string name="placeholder_note_title">便签详情</string>
-    <string name="placeholder_note_desc">便签详情与编辑将在数据库完成后接入。</string>
-    <string name="placeholder_stage_label">即将接入</string>
-    <string name="placeholder_note_id_format">便签 ID：%1$d</string>
+    <!-- Common -->
+    <string name="common_cancel">取消</string>
+    <string name="common_clear">清空</string>
+    <string name="common_delete">删除</string>
+    <string name="common_open_system_settings">打开系统设置</string>
+    <string name="common_error_generic">操作失败，请稍后重试。</string>
+    <string name="common_back">返回</string>
+
+    <!-- Recent note rows -->
+    <string name="note_untitled">语音便签</string>
+
+    <!-- Recording -->
+    <string name="recording_title">实时录音</string>
+    <string name="recording_status_preparing">正在准备离线识别…</string>
+    <string name="recording_status_listening">正在聆听</string>
+    <string name="recording_status_finishing">正在整理文字…</string>
+    <string name="recording_status_saved">已保存</string>
+    <string name="recording_status_idle">准备开始</string>
+    <string name="recording_placeholder">轻触下方按钮开始说话。</string>
+    <string name="recording_hint_stop">结束并保存</string>
+    <string name="recording_waveform_description">实时音量波形</string>
+    <string name="recording_permission_title">需要麦克风权限</string>
+    <string name="recording_permission_desc">Memento 只在本机识别语音，录音不会上传。请允许使用麦克风，让灵感可以直接说下来。</string>
+    <string name="recording_permission_allow">允许使用麦克风</string>
+    <string name="recording_permission_denied_hint">如果没有弹出授权窗口，请到系统设置中开启 Memento 的麦克风权限。</string>
+    <string name="recording_failure_model_title">离线识别模型不可用</string>
+    <string name="recording_failure_model_message">当前安装包未包含离线语音模型，无法在本机识别。请重新安装包含模型的版本。</string>
+    <string name="recording_failure_permission_title">没有麦克风权限</string>
+    <string name="recording_failure_permission_message">请允许 Memento 使用麦克风后再开始录音。</string>
+    <string name="recording_failure_save_title">保存失败</string>
+    <string name="recording_failure_save_message">已保留识别出的文字。请重试保存，或稍后返回。</string>
+    <string name="recording_failure_processing_title">录音未能完成</string>
+    <string name="recording_failure_processing_message">发生了本地处理错误，已保留已确认的文字。</string>
+    <string name="recording_failure_detail">详情：%1$s</string>
+    <string name="recording_retry_save">重试保存</string>
+
+    <!-- History -->
+    <string name="history_title">历史记录</string>
+    <string name="history_today">今天</string>
+    <string name="history_yesterday">昨天</string>
+    <string name="history_earlier">更早</string>
+    <string name="history_empty_title">还没有便签</string>
+    <string name="history_empty_desc">说下的灵感会自动保存在这里。</string>
+
+    <!-- Search -->
+    <string name="search_title">搜索</string>
+    <string name="search_hint">搜索标题与正文</string>
+    <string name="search_prompt_title">搜索你的便签</string>
+    <string name="search_prompt_desc">输入关键词，查找标题或正文中的内容。</string>
+    <string name="search_empty_title">没有找到匹配的便签</string>
+    <string name="search_empty_desc">试试其他关键词，或清空搜索重新开始。</string>
+    <string name="search_result_count">找到 %1$d 条便签</string>
+
+    <!-- Note detail / edit -->
+    <string name="note_detail_title">便签详情</string>
+    <string name="note_title_hint">标题</string>
+    <string name="note_content_hint">正文</string>
+    <string name="note_not_found">这条便签不存在或已被删除。</string>
+    <string name="note_saving">保存中…</string>
+    <string name="note_saved">已自动保存</string>
+    <string name="note_save_error">自动保存失败：%1$s</string>
+    <string name="note_delete_title">删除这条便签？</string>
+    <string name="note_delete_message">删除后无法恢复。</string>
+    <string name="note_delete_confirm">删除</string>
+    <string name="note_copy_done">已复制便签内容</string>
+    <string name="note_duration_format">录音 %1$s</string>
+    <string name="note_copy_description">复制便签</string>
+    <string name="note_delete_description">删除便签</string>
+
+    <!-- Settings -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_recognition">识别</string>
+    <string name="settings_language_title">识别语言</string>
+    <string name="settings_language_desc">用于下一次录音的本地识别</string>
+    <string name="settings_language_dialog_title">选择识别语言</string>
+    <string name="settings_language_auto">自动检测</string>
+    <string name="settings_language_zh">中文普通话</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_section_recording">录音</string>
+    <string name="settings_recording_format_title">录音格式</string>
+    <string name="settings_recording_format_value">16 kHz · 单声道 · PCM16</string>
+    <string name="settings_section_privacy">隐私与数据</string>
+    <string name="settings_delete_all_title">删除全部便签</string>
+    <string name="settings_delete_all_desc">清除本机保存的所有文字记录，无法恢复。</string>
+    <string name="settings_delete_all_confirm_title">删除全部便签？</string>
+    <string name="settings_delete_all_confirm_message">本机上所有便签将被永久删除，无法恢复。</string>
+    <string name="settings_delete_all_done">已删除 %1$d 条便签</string>
+    <string name="settings_delete_all_failed">删除失败，请稍后重试。</string>
+    <string name="settings_deleting">正在删除…</string>
+    <string name="settings_section_model">离线模型</string>
+    <string name="settings_model_name_title">模型</string>
+    <string name="settings_model_name_value">SenseVoice-Small Q8</string>
+    <string name="settings_model_status_title">模型状态</string>
+    <string name="settings_model_available">已内置，可离线识别（约 257 MB）</string>
+    <string name="settings_model_missing">未内置，无法离线识别</string>
+    <string name="settings_model_runtime_title">推理运行时</string>
+    <string name="settings_model_runtime_value">LiteRT 2.1.6 · 本地 CPU 推理</string>
+    <string name="settings_model_license_note">SenseVoice 模型遵循上游 FunASR MODEL_LICENSE，发布前需完成许可复核。</string>
+    <string name="settings_section_about">关于</string>
+    <string name="settings_version_title">版本</string>
+    <string name="settings_version_value">%1$s · Phase 5</string>
+    <string name="settings_privacy_title">隐私声明</string>
+    <string name="settings_privacy_body">Memento 在设备本地完成录音、识别与存储；不申请网络权限，不上传语音或便签。</string>
 </resources>

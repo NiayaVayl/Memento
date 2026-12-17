@@ -402,3 +402,66 @@ Phase 4 新增 31 个：
 - 搜索为字面子串（`instr(lower(...))`），没有 FTS、中文分词或匹配高亮索引；英文大小写只保证 ASCII；历史分组只按 createdAt 的本地日期。
 - 可选原始音频保存未启用，audioPath 清理逻辑仅用测试文件验证；未对真实录音文件做删除链路验收。
 - 完整仪器套件（导航 + 音频 + 引擎 + Room）未联合重跑；既有导航 `ActivityScenario`/ANR 模拟器稳定性问题仍存，Room 测试单独运行通过。
+
+## 15. Phase 5 · 完整 UI 与 ViewModel 接线（2026-12-17）
+
+### 15.1 实现范围
+
+- 录音页/`RecordingViewModel`：权限理由 → 系统授权 → 本地引擎初始化；真实 `AudioRecord`（`onChunk` 回调 → 无界队列 → 顺序 SenseVoice）；confirmed/partial、真实 RMS 音量条、计时；1.5 s 周期自动保存；结束/返回排空并保存；模型/权限/处理/保存错误与重试保存。
+- 首页最近记录（Room Flow 横向卡片）、详情/编辑（450 ms 防抖、离开 flush、复制、删除确认）、历史（今天/昨天/更早）、实时搜索（120 ms 防抖、高亮、清除）、设置（语言持久化、删除全部便签、模型/版本/隐私）。
+- `MementoApp` 创建 `AppDataContainer`，`MementoNavHost` 创建各 ViewModel；`MementoPrimaryButton`、`MementoTopBar`、`NoteCard`、`EmptyState`、`Formatters`；新增 3 个线性图标；占位页与占位字符串移除。
+
+### 15.2 JVM 单元测试
+
+`./scripts/build.sh --no-daemon --no-watch-fs --console=plain :app:testDebugUnitTest` → **86/86 通过**（skipped/failures/errors 均为 0）。
+
+Phase 5 新增 4 个：
+- `AudioRecorderTest.onChunkCallback_receivesEveryChunkEvenWithoutFlowCollector`：不订阅 SharedFlow 时回调仍收到全部块（0,1,2）且环形缓冲保留数据。
+- `NoteTitleGeneratorTest.punctuationOnlyContent_usesDefaultTitle`：纯标点回退“语音便签”。
+- `DeleteAllNotesUseCaseTest`（2）：删除全部并返回数量；repository 失败返回 failure。
+
+### 15.3 Android 仪器测试（AVD `memento_api36`，Android 16 / API 36 / x86_64）
+
+最终 Debug APK（含模型）与测试 APK 均重新构建、安装后运行：
+
+| 测试类 | 结果 | 覆盖 |
+|---|---|---|
+| `NoteDatabaseAndroidTest` | **OK (9 tests)，1.238 s** | 真实 Room CRUD/Flow/搜索/自动保存/历史/受管音频/并发/文件库重开持久化（同 Phase 4） |
+| `MementoUiFlowTest` | **OK (3 tests)，20.930 s** | （1）用生产 `AppDatabase` 写入今天/昨天/更早的真实行 → 首页最近卡片 → 历史分组/行 → 返回 → 搜索 “api” → 结果 → 详情标题/正文断言；（2）进入详情修改标题/正文 → 返回 flush → 首页出现新标题 → 重开详情验证 → 删除确认 → 返回首页空状态且 DB 0 行；（3）设置语言选择 zh → SharedPreferences 持久化 → 删除全部便签确认 → DB 0 行 → 返回首页空状态 |
+| `MementoNavigationTest` | **OK (6 tests)，22.787 s** | 首页、Mic→Recording、Search、History、Settings、顺序访问四个真实页面并返回 Home；期望真实页面顶栏标题；运行前撤销 RECORD_AUDIO |
+| `AudioRecorderAndroidTest` | 既往通过（Phase 2） | 真实音频采集冒烟 |
+| `SenseVoiceEngineAndroidTest` | 既往通过（Phase 3） | 两段真实中文 CER 0% |
+
+说明：
+- `MementoUiFlowTest` 用 `createEmptyComposeRule` + `ActivityScenario.launch(MainActivity)`；`@Before` 清空目标 App 的 `memento.db` 与设置，然后用生产 `AppDatabase`/`NoteRepositoryImpl` 插入种子；测试中真实点击/输入 Compose；编辑后点击返回必须先 flush 保存，下一个页面才看到新标题；删除/删除全部后分别用独立 Room 连接验证 `count()==0`。
+- 导航测试/UI flow 在同一模拟器上顺序运行通过；运行导航前撤销 `RECORD_AUDIO`（权限已授予时 Recording 页面会自动开始模型初始化，模拟器冷启动可能改变时序）。
+- 已知模拟器问题：SystemUI 偶发 ANR 弹窗、冷启动 splash 慢；此前导航组合测试的 ActivityScenario/ANR 问题仍在记录中；不阻塞本阶段分别运行的三个测试类。
+- UI flow 首次运行 1 个失败：`editAutoSavesAndDeleteRemovesTheNote` 在删除成功后由 Room 事务线程调用 `onBack()` → `IllegalStateException: Method setCurrentState must be called on the main thread`；在 `NoteDetailScreen` 的返回/删除协程中用 `withContext(Dispatchers.Main.immediate)` 修正后通过（见 DEVELOPMENT_LOG Phase 5）。
+
+### 15.4 手动真实录音与崩溃草稿验证
+
+环境：同一 AVD（无窗口、无宿主音频输入，`-no-audio`；系统显示时间 2026-12-17）。
+1. 清空 App 数据后授予 `RECORD_AUDIO`，进入 Recording：屏幕显示“正在准备离线识别…”（模型从 APK assets 复制到 `files/asr` 并初始化）；随后进入“正在聆听”，计时与真实 RMS 波形刷新。
+2. 录音约 29.66 s 时通过 `run-as com.memento.app sqlite3 databases/memento.db` 查询：`notes` 已有 **1 行**（周期自动保存的草稿），表明 1.5 s 周期保存真实工作；不需要停止录音。
+3. 在录音仍进行时执行 `am force-stop com.memento.app` 并重新启动：首页“最近记录”显示该草稿（标题/正文为真实模型在近静音下的输出“被”）；证实草稿不因进程被杀而丢失。
+4. 另一次真实录音结束（点击停止）：应用进入“便签详情”，标题/正文/录音时长已保存，返回首页可见最近记录。
+5. 截图复核（720×1280，360×640dp）：首页、录音权限页、录音中、搜索、设置、详情无布局溢出；设置模型状态/运行时已改为标题下方显示长值。
+- 限制：模拟器没有真实语音输入，识别内容为近静音下的真实模型输出，无法替代真实中文语句的端到端质量验收（Phase 6 需在带语音输入的设备/宿主上验收）。
+
+### 15.5 最终构建、Lint 与 APK
+
+命令：`JAVA_HOME=<jdk-21> ./scripts/build.sh --no-daemon --no-watch-fs --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug`
+
+- 结果：`BUILD SUCCESSFUL`；JVM **86/86**；Lint **0 errors / 8 warnings**（7 条依赖可更新提示：Lifecycle 2.10.0 ×3、LiteRT 2.4.1、Kotlin 2.5.0 ×2、Coroutines 1.11.0；既有 `ObsoleteSdkInt`）。
+- Debug APK：**298,568,269 bytes**（含模型资产 257,388,128 B；模型不入库），SHA-256 `68aa1e929b2c17b2f1e929b36683f9db46d8f1c263beb884d33ffa3130fce6c8`。
+- 测试 APK：**1,527,544 bytes**。
+- Phase 5 清理：移除 11 条未使用字符串、`PlaceholderScreen`、`PLACEHOLDER_TITLE`；`UseKtx`、`LocalContextGetResourceValueCall`、`ModifierParameter` 已修复；字体子集重建为 348 字符（三档约 191KB）。
+
+### 15.6 未完成 / 风险
+
+- 原始音频保存（可选）仍未启用；`audioPath` 的物理删除仅由测试文件验证。
+- 物理 ARM64 性能/内存/长时录音、真实麦克风内容、来电/音频焦点切换、极端字号/旋转适配待 Phase 6/7。
+- SenseVoice 上游许可证（FunASR MODEL_LICENSE）仍需发布前复核。
+- 周期自动保存产生未完成草稿：强杀后草稿保留（设计目标），用户需自行编辑/删除；空白 confirmed 不建草稿。
+- 完整联合仪器套件（导航+音频+引擎+Room）尚未一次运行；各类分别运行通过。
+- 模拟器无音频输入时真实模型输出“被/。”等单字/标点，不能作为识别质量验收；Phase 6 需要带真实语音输入的端到端验证。

@@ -1,6 +1,6 @@
 # Memento · ASR 模型集成说明
 
-> 状态：**Phase 3 已完成（2026-12-16）**。方案 A——SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）——已接入正式 `:app` 模块：LiteRT Android 2.1.6 是 `implementation` 运行时，模型通过构建期生成的 `assets/asr/` 打包，Kotlin 端实现完整的 fbank/LFR/CMVN → 推理 → CTC 解码 → 稳定前缀合并链路。**录音页 UI、`AudioRecorder` → 引擎的会话接线仍属 Phase 5/6；物理 ARM64 设备上的性能/内存与许可证复核仍待完成。**
+> 状态：**Phase 3 完成引擎；Phase 5 已完成录音页与 `AudioRecorder` → 引擎 → 自动保存的接线**。方案 A——SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）——已接入正式 `:app` 模块：LiteRT Android 2.1.6 是 `implementation` 运行时，模型通过构建期生成的 `assets/asr/` 打包，Kotlin 端实现完整的 fbank/LFR/CMVN → 推理 → CTC 解码 → 稳定前缀合并链路。录音页现在通过无丢弃 `onChunk` 回调队列驱动引擎、显示 confirmed/partial 与真实音量，并在停止时自动保存。物理 ARM64 设备上的性能/内存/长时会话与许可证复核仍待完成。
 
 ## 1. 模型来源、版本、哈希、许可证与放置位置
 
@@ -116,6 +116,7 @@
 
 ## 10. 剩余工作与限制
 
-- Phase 5/6：`AudioRecorder` 的 chunks 通过 ViewModel/协程喂给引擎；录音页展示 `confirmedText/partialText`、音量、错误与设置引导；自动保存/数据库。
+- Phase 5 已完成：`AudioRecorder.onChunk` → 无界队列 → `RecordingViewModel` 顺序喂给引擎；录音页展示 `confirmedText/partialText`、真实音量、错误与权限/设置引导；1.5 s 周期自动保存与停止最终保存已接入 Room（模拟器 force-stop 草稿恢复已验证）。
+- Phase 6/7 剩余：带真实语音输入的端到端验收、物理 ARM64 长时间会话/峰值内存/功耗、蓝牙/有线耳机与来电/音频焦点场景、音频保存可选功能。
 - 发布前：SenseVoice 上游许可证复核；ARM64 真机性能、峰值内存、功耗与长时间会话；VAD/滚动缓冲/窗口并行等优化；更全面的真实语料与自然中英语码转换评测。
 - 模型本身仍非原生流式，且单窗只选择一种语言；当前实现遵循 Phase 1 确认的滑窗路线和已记录风险。

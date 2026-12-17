@@ -102,3 +102,10 @@
 - Android 真实 Room/SQLite：`NoteDatabaseAndroidTest` **9/9 通过（0.903 s）**，覆盖 CRUD、Flow 反应、排序/limit、搜索、编辑、自动保存落库、历史分组、受管音频清理、24 并发 insert、文件数据库关闭/重开持久化。
 - 构建/Lint：`BUILD SUCCESSFUL`；Lint 0 errors / 8 warnings（既有依赖版本提示 + ObsoleteSdkInt）；debug APK 298,034,212 bytes（含模型），测试 APK 1,503,785 bytes。
 - 未完成：UI/ViewModel 接线、周期保存调度、编辑防抖、Room 迁移（v1 尚无迁移）、FTS、可选原始音频保存；完整仪器套件导航用例的模拟器稳定性问题仍在。
+
+**Phase 5 执行记录（2026-12-17）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §15。
+- JVM：**86/86**（新增 AudioRecorder `onChunk` 1、标题标点 1、DeleteAllNotes 2）。
+- Android：`NoteDatabaseAndroidTest` **9/9（1.238 s）**、`MementoUiFlowTest` **3/3（20.930 s）**、`MementoNavigationTest` **6/6（22.787 s）**（导航测试前撤销 RECORD_AUDIO）。
+- 手动真实链路：授权 → 本地识别 → 实时文本/真实音量波形 → 停止保存 → 详情；录音中 DB 周期草稿与 force-stop 后恢复通过；最终版界面在 360×640dp 模拟器截图复核。
+- 构建/Lint：最终 `assembleDebug + assembleDebugAndroidTest + testDebugUnitTest + lintDebug` 成功；Lint 0 errors / 8 warnings；Debug APK 298,568,269 bytes（含模型，SHA-256 `68aa1e92…`）；测试 APK 1,527,544 bytes。
+- 未完成：可选原始音频、物理 ARM64 长时性能/内存、SenseVoice 许可复核、完整联合仪器套件；模拟器无音频输入时真实模型可能输出单字/标点。

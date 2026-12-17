@@ -2,6 +2,7 @@ package com.memento.data
 
 import android.content.Context
 import com.memento.data.database.AppDatabase
+import com.memento.data.preferences.RecognitionPreferences
 import com.memento.data.repository.NoteRepositoryImpl
 import com.memento.domain.repository.NoteRepository
 import java.io.File
@@ -21,6 +22,10 @@ class AppDataContainer(context: Context) {
             dao = database.noteDao(),
             audioDirectory = File(appContext.filesDir, AUDIO_DIRECTORY),
         )
+    }
+
+    val recognitionPreferences: RecognitionPreferences by lazy {
+        RecognitionPreferences(appContext)
     }
 
     companion object {

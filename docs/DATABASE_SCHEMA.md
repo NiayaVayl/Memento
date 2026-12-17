@@ -1,6 +1,6 @@
 # Memento · 数据库设计（Phase 4）
 
-> 状态：**Phase 4 已完成（2026-12-17）**。Phase 4 落地了真实 Room/SQLite 持久化、NoteRepository、自动保存/编辑/删除/历史/搜索业务模块及测试。**录音页 UI、ViewModel 与数据库的接线仍属 Phase 5；当前 UI 仍为占位，但数据层已可独立使用并由真实数据库测试验证。**
+> 状态：**Phase 4 完成数据模块；Phase 5 已完成 UI/ViewModel 接线**。Phase 4 落地真实 Room/SQLite 持久化、NoteRepository、自动保存/编辑/删除/历史/搜索业务模块及测试；Phase 5 已接入录音周期自动保存（每 1.5 s）、停止最终保存、编辑器 450 ms 防抖自动保存与离开前 flush、首页/历史/搜索实时 Flow、设置页删除全部便签。数据库 schema 仍为 v1，未改变。
 
 | 项 | 值 |
 |---|---|
@@ -47,7 +47,7 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 ## 2. 映射与领域模型
 
 - `NoteEntity` ↔ `Note`：`data/repository/NoteMappers.kt`；`duration` ↔ `durationMs`。`Note` 定义于 `domain/model/Note.kt`，包含 `id/title/content/audioPath/createdAt/updatedAt/durationMs/language`，并对 id/时长/时间戳做非负校验。
-- `AppDatabase`（`data/database/AppDatabase.kt`）是 `RoomDatabase`，暴露 `noteDao()`；`AppDataContainer`（`data/AppDataContainer.kt`）提供懒加载的 database 与 `NoteRepositoryImpl`，供 Phase 5 的 ViewModel 使用（当前 UI 尚未接线）。App 私有音频目录约定为 `filesDir/audio`。
+- `AppDatabase`（`data/database/AppDatabase.kt`）是 `RoomDatabase`，暴露 `noteDao()`；`AppDataContainer`（`data/AppDataContainer.kt`）提供懒加载的 database、`NoteRepositoryImpl` 与 `RecognitionPreferences`；Phase 5 由 `MementoApp` 创建并通过 `MementoNavHost` 注入各 ViewModel。App 私有音频目录约定为 `filesDir/audio`。
 
 ## 3. DAO 与查询语义
 
@@ -92,10 +92,10 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 - `finish(content, durationMs, language, audioPath, titleOverride): Result<Long>`：写入最终文本与时长；若当前会话说已有草稿，仍更新同一行，空白最终文本不会覆盖已保存正文；即使内容为空也会创建一条默认标题便签（`语音便签`），保证"停止录音自动保存"成立。
 - `startNewSession()`：下一次录音前调用，分配新便签。
 - 失败（insert/update 抛错）以 `Result.failure` 返回并保留当前草稿 id 以便重试；不静默丢草稿。
-- 标题：默认 `NoteTitleGenerator.fromContent(content)`——从首句提取（句末标点 `。！？!?`、英文句点后空白或换行；压缩空白，最多 24 个 Unicode code point，去除尾部逗号/分号/冒号），空内容回退 `语音便签`；`finish(titleOverride=...)` 可显式指定标题。
-- **周期调度留给 Phase 5 录音 ViewModel**：按确认文本变化/时间间隔调用 `saveProgress`；本阶段实现并验证自动保存的幂等性与真实落库。
+- 标题：默认 `NoteTitleGenerator.fromContent(content)`——从首句提取（句末标点 `。！？!?`、英文句点后空白或换行；压缩空白，最多 24 个 Unicode code point，去除两端逗号/分号/冒号及句末标点），只有标点或空内容回退 `语音便签`；`finish(titleOverride=...)` 可显式指定标题。
+- **周期调度（Phase 5 已实现）**：`RecordingViewModel` 在录音中每 1.5 s 取已确认文字调用 `saveProgress`（空白跳过）；停止/返回/系统返回时先排空音频与推理队列，再 `finishSession` 并调用 `finish` 更新同一草稿。草稿身份由 `NoteAutoSaver` 的 `Mutex` 串行化；已在模拟器用真实音频/引擎验证录音中草稿落库，以及 `am force-stop` 后重开 App 能恢复该草稿。
 
-`EditNoteUseCase.updateNote(noteId, content, title=null): Result<Note>`：在已有便签上保存编辑；保留 `createdAt/audioPath/duration/language`，更新 `updatedAt`；标题为空/null 时按内容重新生成自动标题。Phase 5 编辑器可做防抖后调用它，实现"编辑自动保存"。
+`EditNoteUseCase.updateNote(noteId, content, title=null): Result<Note>`：在已有便签上保存编辑；保留 `createdAt/audioPath/duration/language`，更新 `updatedAt`；标题为空/null 时按内容重新生成自动标题。Phase 5 的 `NoteDetailViewModel` 在标题/正文变化后 450 ms 防抖调用它，离开屏幕前 `flushPendingSave` 确保最后输入落库；自动保存失败显示错误并保留编辑内容。
 
 `DeleteNoteUseCase`：返回删除是否成功/失败；真实删除由 repository 执行，音频清理同 §4。
 
@@ -104,7 +104,7 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 - `ObserveHistoryUseCase(repository, clock)`：将 `observeNotes()` 按 `createdAt` 在指定 `Clock` 时区的本地日期分组为 `TODAY / YESTERDAY / EARLIER`，空分组省略；组内按 createdAt（再按 id）倒序。这对应 PRD 的“今天 / 昨天 / 更早”历史分组。
 - `ObserveRecentNotesUseCase(repository, limit=5)`：首页“最近记录”Flow。
 - `SearchNotesUseCase(repository)`：`query.trim()` 后调用 repository 搜索；实时 Flow 可随数据库变化重新发射。
-- 所有 Flow 都可以在 Phase 5 通过 `stateIn(viewModelScope, …)` 暴露给 Compose。
+- Phase 5 已通过 `stateIn(viewModelScope, WhileSubscribed(5_000), …)` 将上述 Flow 暴露给 Compose：Home 最近记录、History 分组、Search 实时结果。
 
 ## 7. 并发与事务边界
 
@@ -118,13 +118,13 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 
 - 数据库仅存本机 `filesDir/databases/memento.db`；Manifest 无 `INTERNET`，备份/设备迁移关闭。
 - 不记录内容到生产日志；测试日志只打印计数/耗时/长度而非正文（Phase 3 引擎测试例外地输出了测试片段文本，用于人工核查，非产品日志）。
-- 删除单条便签会删除 DB 行并清理受管音频；后续设置页的“删除全部数据”将复用 DAO 的删除与音频目录清理（Phase 5 接线）。
+- 删除单条便签会删除 DB 行并清理受管音频；设置页“删除全部便签”已在 Phase 5 接入：确认后通过 `DeleteAllNotesUseCase` 逐条调用 `deleteNote`，返回删除数量并显示本地 Toast。
 - 原始音频保存目前未启用（`audioPath` 预留）；启用时必须存于 App 私有目录并通过 `audioDirectory` 约束删除范围。
 
 ## 9. 验证记录（2026-12-17）
 
-- JVM 单元测试：新增 31 个领域用例测试（TitleGenerator 5、AutoSaver 8、EditNote 4、UseCases 5、History 6、Search 3），JVM 总数 **82/82 通过**。
-- Android instrumentation（真实 Room/SQLite，AVD `memento_api36`，Android 16/API 36/x86_64）：`NoteDatabaseAndroidTest` **9/9 通过，0.903 s**：
+- Phase 5 最终版：JVM **86/86** 通过；`NoteDatabaseAndroidTest` **9/9 通过，1.238 s**；真实 UI flow `MementoUiFlowTest` **3/3 通过**（含历史/搜索/编辑自动保存/删除/语言偏好/删除全部）；导航 **6/6 通过**。录音中周期保存与 force-stop 草稿恢复通过模拟器手工验证（录音 29.66 s 时 DB 已有同一草稿，强制停止并重启后首页仍显示）。
+- Phase 4 原始记录：JVM 新增 31 个领域用例测试（TitleGenerator 5、AutoSaver 8、EditNote 4、UseCases 5、History 6、Search 3），总数 **82/82 通过**；`NoteDatabaseAndroidTest` **9/9 通过，0.903 s**：
   1. 全字段 CRUD 往返与 observeNote；
   2. 全部/最近排序、limit 与 Room Flow 失效重新发射；
   3. 标题+正文搜索、ASCII 大小写不敏感、`%`/`_` 字面匹配、空查询；
@@ -138,7 +138,8 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 
 ## 10. 未完成与后续
 
-- Phase 5：录音 ViewModel 调用 `NoteAutoSaver.saveProgress`/`finish`；编辑器防抖调用 `EditNoteUseCase`；首页/历史/搜索/详情页面接线 `observeRecent`/`observeNotes`/`observeSearch`/`ObserveHistoryUseCase`；删除确认 UI；设置页删除全部数据。
-- 目前版本 1 尚无迁移路径；每次 schema 变更需在后续阶段提供迁移并增加 Room migration 测试。
-- 搜索暂未使用 FTS 或中文分词；英文大小写仅保证 ASCII；如后续需要相关性排序/高亮索引再扩展。
-- 原始音频保存为可选功能尚未启用；`audioPath` 只在测试中验证清理逻辑。
+- Phase 5 的 UI/ViewModel 接线已完成；Phase 6 转为真机/模拟器端到端验收与问题修复。
+- 目前版本 1 尚无迁移路径；每次 schema 变更需在后续阶段提供迁移并增加 Room migration 测试（当前已导出 schema JSON，供后续迁移比对）。
+- 搜索暂未使用 FTS 或中文分词；英文大小写仅保证 ASCII；搜索结果由 UI 做本地关键词高亮。
+- 原始音频保存为可选功能尚未启用；`audioPath` 只在测试中验证清理逻辑；设置页已实现删除全部便签。
+- 录音中的周期草稿若 App 崩溃会留下一条未完成便签（内容为最后一次已确认前缀），这是“避免全部丢失”的明确取舍；不会自动生成多条重复便签。

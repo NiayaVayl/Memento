@@ -11,6 +11,13 @@ class NoteTitleGeneratorTest {
     }
 
     @Test
+    fun punctuationOnlyContent_usesDefaultTitle() {
+        assertEquals(NoteTitleGenerator.DEFAULT_TITLE, NoteTitleGenerator.fromContent("。"))
+        assertEquals(NoteTitleGenerator.DEFAULT_TITLE, NoteTitleGenerator.fromContent("！？..."))
+        assertEquals("你好", NoteTitleGenerator.fromContent("「你好」".removeSurrounding("「", "」") + "。"))
+    }
+
+    @Test
     fun extractsFirstSentence() {
         assertEquals("这是第一句话", NoteTitleGenerator.fromContent("这是第一句话。这是第二句话！"))
         assertEquals("你好世界", NoteTitleGenerator.fromContent("你好世界？还有更多"))

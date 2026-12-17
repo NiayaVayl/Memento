@@ -3,6 +3,7 @@ package com.memento.speech.audio
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -12,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -100,6 +102,34 @@ class AudioRecorderTest {
             recorder.release()
         }
         assertEquals(AudioRecorderState.Released, recorder.state.value)
+    }
+
+    @Test
+    fun onChunkCallback_receivesEveryChunkEvenWithoutFlowCollector() = runBlocking {
+        val input = FakeAudioInput(
+            listOf(
+                ShortArray(320) { 1_000 },
+                ShortArray(320) { 2_000 },
+                ShortArray(320) { 3_000 },
+            ),
+        )
+        val received = CopyOnWriteArrayList<Long>()
+        val recorder = AudioRecorder(
+            factory = fakeFactory(input),
+            dispatcher = Dispatchers.Default,
+            onChunk = { chunk -> received.add(chunk.sequence) },
+        )
+        try {
+            assertTrue(recorder.start().isSuccess)
+            withTimeout(2_000) {
+                while (received.size < 3) delay(10)
+            }
+            assertEquals(listOf(0L, 1L, 2L), received.toList())
+            assertEquals(3, recorder.recentSamples().size / 320)
+            assertTrue(recorder.stop())
+        } finally {
+            recorder.release()
+        }
     }
 
     @Test

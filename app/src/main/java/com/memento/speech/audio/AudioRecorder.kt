@@ -40,6 +40,13 @@ class AudioRecorder(
     private val permissionCheck: () -> Boolean = { true },
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val idlePollDelayMs: Long = 2L,
+    /**
+     * Optional synchronous listener for every captured chunk. It is invoked on the capture
+     * coroutine before the SharedFlow emit path and is never dropped when a Flow consumer falls
+     * behind. The recording ViewModel uses it to enqueue chunks for sequential ASR processing so
+     * no audio is lost while a window is being inferred.
+     */
+    private val onChunk: ((AudioChunk) -> Unit)? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val lifecycleMutex = Mutex()
@@ -202,6 +209,7 @@ class AudioRecorder(
                     rmsDb = PcmAudio.dbFromAmplitude(rms),
                 )
                 _chunks.tryEmit(chunk)
+                onChunk?.let { callback -> runCatching { callback(chunk) } }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

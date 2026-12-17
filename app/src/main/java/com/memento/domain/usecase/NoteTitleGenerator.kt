@@ -13,7 +13,7 @@ object NoteTitleGenerator {
 
     private val whitespace = Regex("\\s+")
     private val sentenceBoundary = Regex("[。！？!?\\n]|\\.(?=\\s|$)")
-    private val trailingPunctuation = charArrayOf('，', ',', '、', '；', ';', '：', ':')
+    private val edgePunctuation = charArrayOf('。', '！', '？', '!', '?', '.', '，', ',', '、', '；', ';', '：', ':')
 
     fun fromContent(content: String): String {
         val trimmed = content.trim()
@@ -28,7 +28,8 @@ object NoteTitleGenerator {
         val candidateSource = firstSentence.ifEmpty { normalized }
         val candidate = takeCodePoints(candidateSource, MAX_TITLE_LENGTH)
             .trim()
-            .trimEnd(*trailingPunctuation)
+            .trim(*edgePunctuation)
+            .trim()
         return candidate.ifEmpty { DEFAULT_TITLE }
     }
 

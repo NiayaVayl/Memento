@@ -2,6 +2,45 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-17 · Phase 5 完整 UI 与 ViewModel 接线
+
+### Added
+
+- 录音：`RecordingScreen`、`RecordingViewModel`、`RecognitionPreferences`（本地语言偏好）；真实 `AudioRecord` → 无丢弃 `onChunk` 队列 → SenseVoice → confirmed/partial 实时文本；真实 RMS 音量条、计时；权限理由/系统授权/设置引导；模型/处理/保存错误态与保存重试；每 1.5 s 周期保存已确认文字，停止/返回时排空音频并最终保存。
+- 首页：`HomeViewModel` + 最近记录横向卡片（Room Flow，最多 5 条）；点击进入详情；真实搜索/历史/设置入口。
+- 便签详情/编辑：`NoteDetailViewModel` + `NoteDetailScreen`；标题/正文编辑 450 ms 防抖自动保存、离开前 flush、保存状态/错误展示；复制；带确认的真实删除。
+- 历史：`HistoryViewModel` + `HistoryScreen`（今天/昨天/更早，真实 Room 分组）。
+- 搜索：`SearchViewModel` + `SearchScreen`（120 ms 防抖、标题/正文匹配、关键词高亮、清除、空/无结果状态）。
+- 设置：`SettingsViewModel` + `SettingsScreen`（语言选择并持久化、删除全部便签确认与执行、模型状态/运行时/版本/隐私声明）。
+- 公共 UI：`MementoTopBar`、`NoteCard`、`EmptyState`、`Formatters`、`MementoPrimaryButton`；新增 `ic_close/ic_copy/ic_delete` 线性图标与全部界面字符串。
+- `DeleteAllNotesUseCase`；`AudioRecorder.onChunk` 同步回调（供录音队列不丢音频）；`RecognitionPreferences` 加入 `AppDataContainer`。
+
+### Changed
+
+- `MementoApp` 每组合创建 `AppDataContainer`；`MementoNavHost` 为 Home/Recording/History/Search/Settings/NoteDetail 创建真实 ViewModel 并接线；移除 `PlaceholderScreen` 与占位字符串。
+- 更新界面字体子集（新增文案后约 191 KB/字重，字符集 348）；补充 Phase 5 真实页面设计、文档与截图。
+- 标题生成（`NoteTitleGenerator`）同时清理两端句末标点，只有标点时回退“语音便签”；编辑时的标题/正文保存与录音草稿复用同一 Room 便签。
+
+### Fixed
+
+- **导航线程问题**：详情编辑/删除后从 Room 回调线程调用 `onBack()` 在 UI flow 测试中触发 `Method setCurrentState must be called on the main thread`；改为 `withContext(Dispatchers.Main.immediate)` 后进行导航/Toast。
+- **设置布局**：模型状态/推理运行时等较长右值会挤压标题换行；新增 `valueOnNextLine` 使长值显示在标题下方，截图复核。
+- **Lint 错误**：设置页 `LocalContext.current.getString()` 触发 `LocalContextGetResourceValueCall`，改用 `LocalResources.current`；清理 11 条未使用字符串、`UseKtx`、`ModifierParameter` 警告，Lint 回到 0 errors / 8 warnings（仅依赖版本提示与既有 `ObsoleteSdkInt`）。
+
+### Verification
+
+- JVM 单元测试：**86/86** 通过（新增 AudioRecorder 回调 1、标题标点 1、DeleteAllNotes 2）。
+- Android 真实测试：`NoteDatabaseAndroidTest` **9/9（1.238 s）**；`MementoUiFlowTest` **3/3（20.930 s）**；`MementoNavigationTest` **6/6（22.787 s）**。
+- 手动真实录音（Android 16/API 36 模拟器，无宿主音频输入）：授权 → 自动准备/聆听 → 真实识别文本与音量波形 → 结束自动保存 → 详情；录音中 `sqlite3` 查到同一草稿，`am force-stop` 后重开首页仍显示草稿。
+- 最终构建：`BUILD SUCCESSFUL`；`assembleDebug / assembleDebugAndroidTest / testDebugUnitTest / lintDebug`。Debug APK **298,568,269 bytes**（含模型；SHA-256 `68aa1e929b2c17b2f1e929b36683f9db46d8f1c263beb884d33ffa3130fce6c8`）；测试 APK **1,527,544 bytes**。
+
+### Not yet done / risks
+
+- 可选原始音频保存未启用；`audioPath` 清理仅经测试文件验证。
+- 物理 ARM64 设备的长时间识别性能、内存/功耗、麦克风占用/来电打断/音频焦点尚未验证；SenseVoice 上游许可证需发布前复核。
+- 模拟器无音频输入时真实模型可能输出单个词/标点（如“被”“。”）；周期草稿在强制退出后会留下未完成便签（设计取舍）。
+- 完整仪器套件仍未合并为一次运行（导航/音视频/引擎组合的模拟器稳定性问题仍在）；Phase 5 最终版已分别通过 Room、UI flow、导航测试。
+
 ## [Unreleased] - 2026-12-17 · Phase 4 数据库与便签系统
 
 ### Added

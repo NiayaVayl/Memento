@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -55,9 +57,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.memento.app.R
 import com.memento.core.common.TestTags
 import com.memento.core.designsystem.component.MementoIconButton
@@ -66,14 +70,17 @@ import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.core.designsystem.theme.MementoTheme
+import com.memento.domain.model.Note
+import com.memento.presentation.common.formatShortDateTime
+import com.memento.presentation.common.notePreview
 import java.time.LocalDate
 
 /**
- * Home is the single entry point for capturing a thought.
+ * Home is the single entry point for capturing a thought and seeing the latest saved notes.
  *
- * Phase 0 delivers the real home layout, design-system foundation and navigation entry points.
- * The microphone button currently opens the Recording placeholder; Phase 2/3 will replace that
- * destination with the real audio capture and on-device ASR flow. No fake recognition is shown.
+ * The microphone opens the real recording destination (AudioRecord + on-device SenseVoice).
+ * Recent notes come from Room via [HomeViewModel]; tapping a card opens its detail screen. No
+ * fake recognition or seeded note data is shown.
  *
  * Motion in this screen is deliberately calm: one staggered reveal on first entry, a slow
  * exhaling halo behind the capture button, and spring feedback on press. Returning to Home is
@@ -86,6 +93,8 @@ fun HomeScreen(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    recentNotes: List<Note> = emptyList(),
+    onOpenNote: (Long) -> Unit = {},
 ) {
     val dateLabel = rememberTodayLabel()
 
@@ -137,7 +146,7 @@ fun HomeScreen(
         }
 
         Reveal(delayMillis = 320) {
-            RecentSection()
+            RecentSection(recentNotes = recentNotes, onOpenNote = onOpenNote)
         }
         Spacer(Modifier.height(MementoDimens.Space16))
         Reveal(delayMillis = 390) {
@@ -388,58 +397,131 @@ private fun MicButton(
 }
 
 @Composable
-private fun RecentSection() {
+private fun RecentSection(
+    recentNotes: List<Note>,
+    onOpenNote: (Long) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(MementoDimens.Space12)) {
         Text(
             text = stringResource(R.string.home_recent_title),
             style = MementoTextStyles.SectionTitle,
             color = MementoColors.PrimaryText,
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 12.dp,
-                    shape = RoundedCornerShape(MementoDimens.CardCorner),
-                    clip = false,
-                    ambientColor = MementoColors.AccentShade.copy(alpha = 0.10f),
-                    spotColor = MementoColors.AccentShade.copy(alpha = 0.14f),
-                )
-                .clip(RoundedCornerShape(MementoDimens.CardCorner))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(MementoColors.Surface, MementoColors.SurfaceWarm),
-                    ),
-                )
-                .border(
-                    width = 1.dp,
-                    color = MementoColors.Divider,
-                    shape = RoundedCornerShape(MementoDimens.CardCorner),
-                )
-                .padding(horizontal = MementoDimens.Space20, vertical = MementoDimens.Space16),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
+        if (recentNotes.isEmpty()) {
+            Row(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(MementoColors.Beige.copy(alpha = 0.75f)),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 12.dp,
+                        shape = RoundedCornerShape(MementoDimens.CardCorner),
+                        clip = false,
+                        ambientColor = MementoColors.AccentShade.copy(alpha = 0.10f),
+                        spotColor = MementoColors.AccentShade.copy(alpha = 0.14f),
+                    )
+                    .clip(RoundedCornerShape(MementoDimens.CardCorner))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(MementoColors.Surface, MementoColors.SurfaceWarm),
+                        ),
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = MementoColors.Divider,
+                        shape = RoundedCornerShape(MementoDimens.CardCorner),
+                    )
+                    .padding(horizontal = MementoDimens.Space20, vertical = MementoDimens.Space16),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_spark),
-                    contentDescription = null,
-                    tint = MementoColors.AccentDeep,
-                    modifier = Modifier.size(15.dp),
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MementoColors.Beige.copy(alpha = 0.75f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_spark),
+                        contentDescription = null,
+                        tint = MementoColors.AccentDeep,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Spacer(Modifier.width(MementoDimens.Space12))
+                Text(
+                    text = stringResource(R.string.home_empty_recent),
+                    style = MementoTextStyles.PoeticBody,
+                    color = MementoColors.SecondaryTextDeep,
                 )
             }
-            Spacer(Modifier.width(MementoDimens.Space12))
+        } else {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(MementoDimens.Space12),
+            ) {
+                items(items = recentNotes, key = { note -> note.id }) { note ->
+                    HomeRecentCard(
+                        note = note,
+                        onClick = { onOpenNote(note.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeRecentCard(
+    note: Note,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(MementoDimens.CardCorner)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val background by animateColorAsState(
+        targetValue = if (pressed) MementoColors.SurfaceWarm else MementoColors.Surface,
+        animationSpec = tween(durationMillis = 150),
+        label = "home_recent_background",
+    )
+    Column(
+        modifier = Modifier
+            .width(232.dp)
+            .clip(shape)
+            .background(background)
+            .border(width = 1.dp, color = MementoColors.Divider, shape = shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .testTag(TestTags.noteItem(note.id))
+            .padding(horizontal = MementoDimens.Space16, vertical = MementoDimens.Space12),
+    ) {
+        Text(
+            text = note.title.ifBlank { stringResource(R.string.note_untitled) },
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                fontSize = 15.sp,
+            ),
+            color = MementoColors.PrimaryText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (note.content.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.home_empty_recent),
-                style = MementoTextStyles.PoeticBody,
+                text = notePreview(note.content, maxCharacters = 28),
+                style = MaterialTheme.typography.bodySmall,
                 color = MementoColors.SecondaryTextDeep,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = formatShortDateTime(note.updatedAt),
+            style = MaterialTheme.typography.labelSmall,
+            color = MementoColors.SecondaryText,
+        )
     }
 }
 

@@ -66,7 +66,7 @@
 | Search 搜索 | `search` | Phase 5（依赖 Phase 4） |
 | Settings 设置 | `settings` | Phase 5 |
 
-> Phase 0 仅 Home 为真实实现；其余页面是明确的“即将接入”占位，不包含任何假数据或假识别。
+> Phase 0 仅 Home 为真实实现；其余页面是明确的“即将接入”占位，不包含任何假数据或假识别。**Phase 5 已把上述六个页面全部实现并接线（占位页已移除）；当前版本的真实能力与限制见 README 与 TEST_REPORT §15。**
 
 ## 7. 验收标准（最终）
 
