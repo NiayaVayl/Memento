@@ -1,6 +1,6 @@
 # Memento · 架构设计
 
-> 状态：Phase 6（模块集成与离线端到端验证已完成；Phase 7 性能/验收待开始）  
+> 状态：Phase 7（Release 1.0.0、长会话优化、精度与性能实测已完成；物理 ARM64 真机/真实麦克风/耗电验收未完成）  
 > 适用代码：`app/src/main/java/com/memento/`
 
 ## 1. 架构原则
@@ -136,9 +136,11 @@ Settings：RecognitionPreferences（auto/zh/en）+ DeleteAllNotesUseCase
 - 录音采集、推理、数据库操作都在后台调度器；`RecordingViewModel` 用 `AudioRecorder.onChunk` 回调同步入队，避免推理期间 SharedFlow 消费者跟不上导致音频丢失。
 - 自动保存：录音中按周期把已确认文字写入草稿（每 1.5s；空白不创建），停止时再写最终文本/时长并复用同一 note id；force-stop 后草稿可从 Room 恢复（已在模拟器验证）。
 - 搜索/历史/首页均只读 Room Flow；设置语言偏好仅本地保存，并在下一次录音创建引擎时映射为 SenseVoice 的语言 id（auto 0 / zh 3 / en 4）。
+- **长会话内存**：`SenseVoiceStreamingEngine` 以绝对采样位置维护窗口（`audioStartSample/audioLength/nextWindowEndSample/lastProcessedEndSample`），每个窗口后丢弃早于 `end - windowSamples` 的样本，保证缓冲峰值受 3.7s 窗 + 1s 步进约束；时间戳仍为会话绝对值。诊断属性 `retainedAudioSamples` 由 `PerformanceLongSessionAndroidTest` 断言（5 分钟音频峰值 74,880 samples）。模型/推理运行时本身占用约 1GB Native/约 1.2–1.35GB PSS，仍是低内存设备风险。 
+- **Release 构建**：`release` 开启 R8 minify/resource shrink、保留 Room 生成数据库与 LiteRT 运行时包；`versionName=1.0.0`、`versionCode=2`；当前以 debug keystore 签名，仅本地验收，生产分发前替换私有签名。`phase7/README.md` 记录本环境精度/性能结果与最终验收缺口。
 - Phase 6 的可测试接缝：`RecordingViewModel` 构造函数可注入 `engineFactory` 与 `recorderFactory`，生产默认仍为真实 `SenseVoiceAndroidRuntime`/`AudioRecorder.android`。`RecordingPipelineAndroidTest` 只把 `AudioInput` 替换为 WAV 夹具（AudioRecord 适配器以下一层），其余 ViewModel、AudioRecorder 分块/回调、真实 SenseVoice、自动保存与 Room 全部为生产实现；`MementoRecordingUiAndroidTest` 则完整走过真实 UI + 真实 AudioRecord + 真实模型。真实模型、无网络运行与异常恢复在 Phase 6 测试中验证。
 
-## 7. 版本矩阵（截至 Phase 6）
+## 7. 版本矩阵（截至 Phase 7）
 
 | 项 | 版本 |
 |---|---|
@@ -160,9 +162,10 @@ Settings：RecognitionPreferences（auto/zh/en）+ DeleteAllNotesUseCase
 | ASR（Phase 3） | SenseVoice-Small Q8（257 MB，dynamic int8，SHA-256 见 `phase1/models/README.md`）；Kotlin fbank/LFR/CMVN + CTC + 滑窗合并；模型由 `.tools/models` 构建时打包（不入库） |
 | KSP | **2.2.21-2.0.5**（与 Kotlin 2.2.21 匹配；Room 注解处理） |
 | Room | **2.7.2**（`room-runtime`、`room-ktx`、`room-compiler`）；数据库 `memento.db` v1；schema 导出 `app/schemas/com.memento.data.database.AppDatabase/1.json` |
+| Release | **1.0.0**（versionCode 2）；R8 minify + resource shrink；debug keystore 本地验收签名；`app-release.apk` 285,580,186 bytes；模型 stored；无 INTERNET |
 
 > 注意：Android Studio 2026.2.1 自带的 JBR 25 高于 Gradle 8.14.3 支持范围（17–24）。在 Android Studio 中打开项目时，请把 **Gradle JDK** 指向 JDK 17–24（推荐 21）；命令行构建验证使用 JDK 21。
 
 ## 8. 阶段门禁
 
-每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1 的模型验证已通过并经项目负责人确认方案 A；Phase 2 音频模块、Phase 3 ASR 引擎、Phase 4 Room/便签业务模块、Phase 5 完整 UI/ViewModel 接线与 Phase 6 模块集成/离线端到端验证均已完成。后续仍坚持本地 TFLite/LiteRT 与 Room/SQLite 路线，不引入云端/系统识别或 ONNX 替代；物理设备语音质量、性能、长时录音与 Release APK 验收在 Phase 7 完成。
+每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1–6 均已完成。Phase 7 在本环境完成：引擎长会话缓冲优化、真实 UI 5 分 24 秒录音、5 分钟音频长会话性能测量、可用真实录音/派生变体的精度评测、Release 1.0.0 构建与烟测。最终验收仍未关闭：缺少物理 ARM64 真机、真实麦克风语音演示、真实环境噪声/自然中英混说大语料、真实耗电与低内存设备验证，SenseVoice 许可证也需发布前复核。后续如继续，应仍坚持本地 TFLite/LiteRT 与 Room/SQLite 路线，不引入云端/系统识别或 ONNX 替代。

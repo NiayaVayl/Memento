@@ -524,3 +524,94 @@ Phase 5 新增 4 个：
 - 物理 ARM64 设备的真实麦克风中文/英文/中英混合演示、长时间（≥5 分钟）录音、CPU/内存/耗电、耳麦/蓝牙/来电/音频焦点尚未验收；这些属于 Phase 7。
 - 仅中英文各一段，不是大规模准确率结论；Phase 7 按计划固定 30 中文/20 英文/20 混合/10 语速/10 噪声集评测。
 - 原始音频保存、SenseVoice 上游许可证复核、完整仪器套件单次联跑仍未完成；Phase 6 各类分别运行通过。
+
+## 17. Phase 7 · 性能优化、精度/长会话测试与 Release 1.0.0（2026-12-17）
+
+### 17.1 本阶段改动
+
+- `SenseVoiceStreamingEngine` 音频缓冲压缩：按绝对采样位置维护窗口并在滑窗后丢弃旧音频，保持时间戳/最终窗口；`retainedAudioSamples` 诊断属性。
+- Release 构建：`versionName=1.0.0`、`versionCode=2`；`isMinifyEnabled=true`、`isShrinkResources=true`；Retain Room 生成数据库（`com.memento.data.database.**`）与 LiteRT（`com.google.ai.edge.litert.**`）；当前使用 debug keystore 签名（本地验收用）。模型资产在 APK 中 stored。
+- 新增 `PerformanceLongSessionAndroidTest`、`Phase7AccuracyAndroidTest`、`app/src/androidTest/assets/phase7/`（Phase 1 全部真实录音与 manifest）。
+- 无新增 JVM 用例；JVM 仍 86/86。既有引擎/解码/预处理单测 23 项在缓冲修改后通过。
+
+### 17.2 精度评测（真实 Android 引擎，`Phase7AccuracyAndroidTest`）
+
+环境：AVD `memento_api36`（Android 16/API 36/x86_64），真实 bundled SenseVoice 模型，生产流式引擎默认配置（3.7s 窗/1s 步进/0.7s guard，auto，withitn）。原始语料为 Phase 1 的真实录音；语速/噪声为对其中 5 段真实录音的确定性派生。
+
+| 组 | 数量 | 宏平均 |
+|---|---:|---|
+| 中文基础（5 FLEURS + CosyVoice） | 6 | CER **7.21%** |
+| 英文基础（3 FLEURS + JFK） | 4 | WER **5.21%** |
+| 中文语速派生（0.85×/1.15×） | 4 | CER **3.57%** |
+| 英文语速派生（0.85×/1.15×） | 6 | WER **7.04%** |
+| 中文白噪声派生（10dB/5dB） | 4 | CER **8.13%** |
+| 英文白噪声派生（10dB/5dB） | 6 | WER **12.72%** |
+| 构造中英连续段（中文句+静音+英文句） | 1 | CER 8.25% / WER 13.64% |
+
+基础中文逐片段 CER：fleurs_zh_01 0.00%、fleurs_zh_02 4.76%、fleurs_zh_03 10.81%、fleurs_zh_04 10.84%、fleurs_zh_05 9.68%、cosyvoice 7.14%（“呦”→“哟”）。基础英文逐片段 WER：fleurs_en_01 5.26%、fleurs_en_02 9.52%、fleurs_en_03 6.06%、jfk 0.00%。
+
+关键观察：
+- 所有片段首次非空输出位于音频时间 1s；Phase 1 实时模拟首字约 1.19s。**P95 ≤500ms 目标未达成**（非原生流式 + 1s 步进/0.7s guard 的设计权衡；未改变已确认的模型路线）。
+- 中文流式结果存在跨窗重复（如“金金属”“才才”“方形式和/方方式”“暗物指质”）；Android 流式 CER 7.21% 高于 Phase 1 桌面全片段 3.13%，主要为窗口边界拼装误差。
+- 构造混合段输出为“希望你以后能够做的比我还好哟fellow Americans ...”，两段语言均被部分识别，但英文句首 “And so my” 在中文→英文边界丢失；自然句内语码转换完全没有测试覆盖。
+- 本测试集 **不是** 计划建议的固定 30/20/20/10/10 语料；本环境无法获取更多独立录音，语速/噪声为合成派生。不能据此宣称达到大规模质量验收。
+- 测试时间：**OK (1 test)，131.502 s**；结果详见 logcat `Phase7Accuracy`。
+
+### 17.3 长会话性能（`PerformanceLongSessionAndroidTest`）
+
+环境：同一 AVD，2GB RAM，x86_64；测试进程/真实模型。重复 CosyVoice 片段 300s 音频，按 20ms 块喂入生产引擎（测试尽快喂入，非实时 wall-clock 录音）。
+
+| 指标 | 结果 |
+|---|---|
+| 模型准备（缓存命中） | 368 ms |
+| 引擎初始化 | 3,816 ms |
+| 300s 音频 wall time | 115,645 ms |
+| 进程 CPU 时间（会话期间） | 124,475 ms |
+| RTF（feature+inference / 音频） | **0.3611** |
+| 处理音频 / 窗口 | 300,000 ms / 300 |
+| 缓冲保留样本峰值 | **74,880 samples**（上界 窗 59,200 + 步进 16,000 + 20ms 块 320） |
+| 初始化后 PSS / 会话后 PSS | 1,350,917 KB / 1,119,673 KB |
+| Native（初始化后 / 会话后） | 1,022,906,816 B / 1,022,804,496 B |
+| 最终文本长度 | 1,237 个字母数字字符 |
+| 引擎关闭 | 190 ms / Released |
+
+- 缓冲压缩按预期工作：5 分钟音频结束后仅保留约 4.7s 音频，而非 4,800,000 samples；Native 内存主要来自模型/推理运行时。
+- 测试时间：**OK (1 test)，120.226 s**；结果详见 logcat `Phase7Perf`。
+
+### 17.4 Release 1.0.0 与真实 UI 长录音
+
+- 构建：`:app:assembleRelease` 成功（R8 minify + shrinkResources）。
+- 产物：`app/build/outputs/apk/release/app-release.apk`，**285,580,186 bytes**，SHA-256 `a8d1e7f1b32ce1c5efd1dfba1eae6e9787f0225952fd31fa5fd1dc06d070b8e8`；versionCode 2 / versionName 1.0.0；`apksigner` 验证 v2 签名，证书为 Android Debug（本地验收签名，不是生产签名）；`aapt2`/测试确认无 `INTERNET`。
+- 手动 Release 烟测（AVD，`memento_api36`，release 非 debuggable）：
+  1. 安装并启动 → 首页、已有 Room 便签正常（R8 未破坏 Room/Compose）。
+  2. 授予麦克风 → 点击麦克风 → 真实模型初始化并进入“正在聆听” → 14s 后停止 → NoteDetail 显示已自动保存。
+  3. 连续真实 UI 录音 **05:24**（324s）→ 停止 → 详情显示“录音 05:24”“已自动保存”，无崩溃/OOM。
+- 5:24 录音期间采样：PSS 中途 1,258,590 KB、结束 1,250,960 KB；Native Heap 约 1,001,500 KB；末尾 `dumpsys cpuinfo` 进程 47%（32% user+15% kernel）；电池 100%→100%、25℃（模拟器电池不变，不具代表性）。
+- 可测的风险：**PSS 约 1.2–1.35GB**，4GB 及以下设备有 OOM/被系统回收风险；**真实耗电无法在模拟器测量**；模拟器无宿主音频，无法验收真实麦克风内容。
+
+### 17.5 最终回归（引擎缓冲优化后）
+
+| 测试 | 结果 |
+|---|---|
+| JVM 单元测试 | **86/86** |
+| Android Lint | **0 errors / 8 warnings** |
+| `NoteDatabaseAndroidTest` | **9/9，0.621 s** |
+| `MementoUiFlowTest` | **3/3，15.98 s** |
+| `RecordingPipelineAndroidTest`（飞行模式离线） | **7/7，21.479 s** |
+| `MementoRecordingUiAndroidTest`（飞行模式离线） | **1/1，11.33 s** |
+| `MementoNavigationTest`（撤销 RECORD_AUDIO） | **6/6，16.604 s** |
+| `PerformanceLongSessionAndroidTest` | **1/1，120.226 s** |
+| `Phase7AccuracyAndroidTest` | **1/1，131.502 s** |
+
+- Debug APK：**298,362,836 bytes**；测试 APK：**5,818,306 bytes**（含 Phase 7 真实录音资产）。
+- 运行注意：长会话性能/精度测试耗时约 2 分钟各；测试资产 `phase7/` 仅进入 test APK，不进入 release APK。
+
+### 17.6 最终验收缺口（不可宣称完全通过）
+
+1. **物理 ARM64 真机**：未测试真实设备模型加载、RTF、PSS/内存压力、5 分钟以上真机录音、发热/耗电。
+2. **真实麦克风语音**：模拟器无宿主音频；真实中文/英文/中英混合语音的完整 UI 演示尚未验收。现有真实音频夹具验证的是真实引擎与生产代码路径，不等同于真实麦克风演示。
+3. **固定语料**：6 中文/4 英文/1 构造混合真实录音 + 10 语速/10 白噪声派生，未达到计划建议的 30/20/20/10/10；没有真实环境噪声与自然中英混说录音。
+4. **实时性**：首次输出约 1s，未达 P95 ≤500ms；这是当前方案风险，已记录而非隐藏。
+5. **耗电**：模拟器电池读数不变，没有可信的耗电结果。
+6. **签名/许可**：release APK 使用 debug key 本地签名，不能作为生产发布包；SenseVoice 上游 FunASR MODEL_LICENSE 仍待发布前法务复核；原始音频保存未启用。
+7. 中文流式跨窗重复和构造混合段边界丢词属于当前已确认模型的已知限制；未在 Phase 7 通过更换技术路线规避。

@@ -372,3 +372,43 @@
 - 真实语料覆盖只有中文 1 段 + 英文 1 段，不能宣称大规模 CER/WER；Phase 7 需按测试标准构建固定集。
 - 中英混合、噪声、不同语速、耳机/蓝牙/来电/音频焦点、原始音频保存、物理音频清理未验证；SenseVoice 许可证发布前复核。
 - 完整测试套件联合运行的模拟器稳定性仍是已知风险。
+
+---
+
+## 2026-12-17 · Phase 7：性能优化、验收测试与 Release APK
+
+### 1. 实现内容
+
+- **引擎长会话缓冲优化**：`SenseVoiceStreamingEngine` 原实现把整个会话的 FloatArray 保留到结束（内存随录音时长线性增长）。改为 `audioStartSample` 绝对位置 + `audioLength`；每个滑窗后 `compactAudio(retainFromSample = end - windowSamples)` 丢弃旧样本，`decodeWindow`/时间戳/最终窗口均使用相对偏移换算。保留 3.7s 窗 + 1s 步进的必要上下文，时间戳仍是会话绝对位置；单元测试（引擎/解码/预处理 23 项）通过。
+- **诊断属性**：`retainedAudioSamples` 仅用于长会话测试断言；未改动 `AsrEngine` 接口。
+- **Release 构建**：versionCode 2 / versionName 1.0.0；R8 minify + shrinkResources；新增/更新 `proguard-rules.pro` 保留 `com.memento.data.database.**` 与 `com.google.ai.edge.litert.**`；release 使用 debug keystore 本地签名，便于安装验收；模型资产 stored。生成 `app-release.apk` 285,580,186 bytes。
+- **性能测试**：`PerformanceLongSessionAndroidTest` 用真实模型重复 CosyVoice 片段 300s 音频，按 20ms 块喂入，记录 prepare/init/wall/CPU/PSS/Native/window/RTF/保留样本峰值，并断言缓冲 <= 窗+步进+块。
+- **精度测试**：`Phase7AccuracyAndroidTest` 用全部 11 段 Phase 1 真实录音（不含混合的 10 段基础 + mixed）加 10 个语速变体（0.85×/1.15×）和 10 个白噪声变体（10/5 dB），在真实 Android 引擎评测 CER/WER；参考文本来自 manifest；对当前可用语料无法提供 30/20/20/10/10 自然语料的情况在源码/文档明确说明。
+- **真实 release 测试**：安装 release APK 后手动完成首页启动、14s 真实录音保存详情、5 分 24 秒连续真实 UI 录音保存，并采集 `dumpsys meminfo/cpuinfo/battery`。
+- **文档/资产**：新增 phase7 说明与测试资产；README、MODEL_REPORT、ARCHITECTURE、TEST_PLAN/REPORT、CHANGELOG 同步 Phase 7 和未完成验收项。
+
+### 2. 调试与问题
+
+- **精度测试编译错误**：`addGaussianNoise` 的 `snrDb` 从 `List<Int>` 传入 Double 参数导致类型不匹配；调用处改为 `snrDb.toDouble()` 后通过。
+- **低内存压力**：长会话测试期间初始化后 PSS 达到 1.35GB、Native 约 1.02GB，而 2GB 模拟器仍可运行；该数据量化了 Phase 1 已提示的模型内存风险，未通过该测试掩盖。缓冲压缩只解决音频数组线性增长（会话后 Native 与初始化几乎一致，缓冲峰值 74,880 samples），模型/推理运行时内存是主要来源。
+- **实际 release R8 风险**：构造 release 后检查模型 stored、包权限与 debug 签名；安装后实际跑通 Room/音频/引擎/自动保存/详情以及 5:24 录音，确认 R8 规则（Room 生成实现、LiteRT 包保留）有效。release 的 `run-as` 不可用（非 debuggable），因此 DB 检查改由 UI 详情/截图验证。
+- **5 分钟实时 UI 测试**：在模拟器无宿主音频输入下，录音倒计时持续推进（05:24 停止前），保存后详情显示“已自动保存”。中途 `dumpsys cpuinfo` 采样为 0%（采样窗口/系统状态），末尾采样 47%，因此文档明确该值只是采样而非严格 P95；电池 100%→100%、25℃，明确不具代表性。
+- **精度解释**：Android 流式结果较 Phase 1 全片段 CER 更高（7.21% vs 3.13%），日志发现跨窗重复（“金金属”“才才”“方方式”“暗物指质”）和美国句中边界丢失；这与已知非原生滑窗拼接一致，未在本阶段改动已经通过 Phase 3 回归的合并策略。
+- **测试资产**：`Phase7AccuracyAndroidTest` 使用 `testContext.assets/phase7/*`，因此测试 APK 增至 5,818,306 bytes；release APK 不包含这些测试音频。真实 AudioRecord 的 Android 权限/模拟器无宿主音频限制与 Phase 6 相同。
+- **系统/环境**：x86_64 模拟器 2GB RAM、无宿主音频；无法提供物理 ARM64/真实麦克风/电池测量；host 仍可用模拟器完成 release 手动烟测与 5:24 录音。
+
+### 3. 验证结果（最终）
+
+- JVM：**86/86**；Lint：**0 errors / 8 warnings**。
+- 测试回归（debug/test APK，引擎缓冲优化后）：Room **9/9，0.621s**；UI flow **3/3，15.98s**；离线管线 **7/7，21.479s**；离线录音 UI **1/1，11.33s**；导航 **6/6，16.604s**（撤销麦克风权限）。
+- 性能：`PerformanceLongSessionAndroidTest` **1/1，120.226s**；准备 368ms、init 3,816ms、RTF 0.3611、进程 CPU 124,475ms、PSS 1,350,917→1,119,673KB、缓冲峰值 74,880 samples。
+- 精度：`Phase7AccuracyAndroidTest` **1/1，131.502s**；zh base CER 7.21%、en base WER 5.21%、zh speed CER 3.57%、en speed WER 7.04%、zh noise CER 8.13%、en noise WER 12.72%、构造混合 CER 8.25%/WER 13.64%。
+- Release：`app-release.apk` 285,580,186 bytes，SHA-256 `a8d1e7f1b32ce1c5efd1dfba1eae6e9787f0225952fd31fa5fd1dc06d070b8e8`；14s 真实录音保存与 5:24 真实 UI 录音保存通过；5:24 时 PSS 约 1.25GB；无崩溃/OOM。
+- Debug/test APK：298,362,836 / 5,818,306 bytes。
+
+### 4. 未完成 / 最终验收缺口
+
+- 物理 ARM64 真机、真实麦克风中文/英文/中英混合演示、真实环境噪声、自然句内混说、固定 30/20/20/10/10 语料尚缺（当前 6 中文/4 英文/1 构造混合 + 10 语速/10 白噪声派生）。
+- 应用 PSS ~1.2–1.35GB 的低内存设备风险；首次输出约 1s（未达 P95 ≤500ms）；中文跨窗重复；自然混说未解决。
+- 真实耗电未测（模拟器电池不变）；耳机/蓝牙/来电/音频焦点/发热/长时间真机稳定性未测。
+- Release APK 仅为本地 debug-key 签名；SenseVoice 许可证未完成法务复核；原始音频保存未启用。

@@ -117,3 +117,11 @@
 - 最终回归：Room 9/9（0.387 s）、UI flow 3/3（13.545 s）、导航 6/6（14.379 s，撤销麦克风权限）；JVM 86/86；Lint 0 errors / 8 warnings。
 - 指标：中文 CER 0.0（CosyVoice，3480 ms）；英文 WER 5.26%（FLEURS en_01，10560 ms）；读取失败恢复 CER 0.0；引擎失败恢复已确认文字；真实 AudioRecord 保存 3008 ms 便签。最终 Debug APK 298,646,669 bytes（SHA-256 `4d691506…`），测试 APK 1,918,361 bytes。
 - 未完成：真实麦克风语音/物理 ARM64、长时/耗电、混合/噪声测试集、完整联合仪器套件；原始音频保存与 SenseVoice 许可证复核。
+
+**Phase 7 执行记录（2026-12-17）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §17 与 [phase7/README.md](../phase7/README.md)。
+- 新增长会话性能测试 `PerformanceLongSessionAndroidTest`（5 分钟真实音频，真实模型）与精度测试 `Phase7AccuracyAndroidTest`（6 中文 + 4 英文真实录音 + 10 语速派生 + 10 白噪声派生 + 1 构造中英连续段）。
+- 性能（1/1，120.226 s）：准备 368ms、init 3,816ms、300s 音频 wall 115,645ms、进程 CPU 124,475ms、RTF 0.3611、缓冲峰值 74,880 samples；PSS 1,350,917→1,119,673KB。
+- 精度（1/1，131.502 s）：zh base CER 7.21%、en base WER 5.21%、zh speed CER 3.57%、en speed WER 7.04%、zh noise CER 8.13%、en noise WER 12.72%、构造混合 CER 8.25%/WER 13.64%。
+- Release 1.0.0（versionCode 2，R8 minify/shrink，debug keystore 本地签名）：`app-release.apk` 285,580,186 bytes，SHA-256 `a8d1e7f1…`；真实 UI 录音 14s 保存通过、5 分 24 秒连续录音保存通过（PSS ~1.25GB，末尾 CPU 采样 47%，电池 100%→100% 不具代表性）。
+- 最终回归：JVM 86/86；Lint 0 errors/8 warnings；Room 9/9（0.621 s）；UI flow 3/3（15.98 s）；离线管线 7/7（21.479 s）；离线录音 UI 1/1（11.33 s）；导航 6/6（16.604 s）。
+- 未完成验收项：物理 ARM64 真机、真实麦克风中文/英文/中英混合、真实环境噪声、自然句内混说、固定 30/20/20/10/10 语料、真实耗电、低内存设备；P95 ≤500ms 首字延迟未达（首次输出约 1s）；SenseVoice 许可证未复核；Release APK 为本地 debug-key 签名。

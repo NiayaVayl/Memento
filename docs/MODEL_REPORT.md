@@ -2,7 +2,7 @@
 
 - **阶段**：Phase 1 · ASR 模型验证
 - **日期**：2026-12-15
-- **结论状态**：**真实推理与 Android 互操作验证已完成；项目负责人已于 2026-12-15 确认采用方案 A：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。Phase 2 音频模块与 Phase 3 ASR 引擎均已实现；Phase 3 真实模型端到端测试通过（模拟器，两条真实中文片段归一化 CER 0%）。风险按 §7 持续跟踪。**
+- **结论状态**：**真实推理与 Android 互操作验证已完成；项目负责人已于 2026-12-15 确认采用方案 A：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。Phase 2 音频模块与 Phase 3 ASR 引擎均已实现；Phase 3 真实模型端到端测试通过（模拟器，两条真实中文片段归一化 CER 0%）。Phase 6 完成离线端到端集成；Phase 7 在本环境测得 6 段真实中文流式 CER 7.21%、4 段真实英文 WER 5.21%、300s 音频 RTF 0.3611，但应用 PSS 约 1.2–1.35GB、首次输出约 1s，物理真机/真实麦克风与更大规模语料验收尚未完成。风险按 §7、§12 持续跟踪。**
 - **原则**：没有凭模型名称、仓库说明或宣传直接下结论；下列所有“实测”数字都来自本仓库 `phase1/` 脚本或 Android 仪器测试的真实运行。
 
 ## 1. 结论摘要
@@ -273,3 +273,19 @@ interface AsrEngine {
 - 关键实测：Kotlin fbank vs Phase 1 Python 参考最大绝对误差 1.94e-4；LFR+CMVN 2.79e-5；`SenseVoiceEngineAndroidTest` 在 Android 16 x86_64 模拟器上 `OK (1 test)`（11.349 s），CosyVoice 3.48 s 片段 4 窗口、feature 142 ms、inference 1,392 ms、RTF 0.4408；FLEURS zh_01 10.38 s 片段 11 窗口、feature 348 ms、inference 3,548 ms、RTF 0.3753；两条片段最终文本对 Phase 1 参考的归一化 CER 均为 0%。
 - 本阶段使用真实 LiteRT `Interpreter.runSignature` 与真实模型文件，未使用模拟输出；模型缺失时返回 `MODEL_UNAVAILABLE`，推理异常保留 confirmed 文本。
 - 仍未完成：`AudioRecorder` → 引擎实时接线、录音页 UI、物理设备性能/内存/长时间会话、许可证复核与更大规模语料；完整仪器套件的导航测试仍有模拟器 `ActivityScenario`/ANR 稳定性问题（Phase 3 引擎测试单独运行通过）。
+
+## 12. Phase 7 实测补充（Android 模拟器，2026-12-17）
+
+- **环境**：AVD `memento_api36`，Android 16/API 36/x86_64，2GB RAM；真实 bundled SenseVoice-Small Q8，生产流式引擎（auto、withitn、3.7s 窗/1s 步进/0.7s guard）。不是物理 ARM64 设备数据。
+- **识别准确率（`Phase7AccuracyAndroidTest`）**：
+  - 中文基础：6 段真实录音（5 FLEURS + CosyVoice）宏平均 CER **7.21%**；Phase 1 桌面全片段参考为 3.13%。
+  - 英文基础：4 段真实录音（3 FLEURS + JFK）宏平均 WER **5.21%**。
+  - 派生语速（0.85×/1.15×）：中文 4 段 CER 3.57%；英文 6 段 WER 7.04%。
+  - 派生白噪声（10dB/5dB）：中文 4 段 CER 8.13%；英文 6 段 WER 12.72%。
+  - 构造中英连续段（中文句 + 静音 + 英文句）：联合 CER 8.25% / WER 13.64%；两段语言都被部分识别，但英文开头 “And so my” 在边界丢失；自然句内混说未测试。
+  - 上述语速/噪声为由真实录音合成的派生变体；规模小于计划建议的 30/20/20/10/10 独立测试集。
+- **延迟 / 吞吐**：所有测试片段首次非空输出位于音频时间 1s；Phase 1 实时模拟首次输出约 1.19s，P95 ≤500ms 目标未达成（非原生流式模型+3.7s 窗/1s 步进的固有权衡）。单片段 RTF 约 0.26–0.84；5 分钟音频长会话 RTF 0.3611、300 窗口、处理 wall 115.6s。
+- **内存**：5 分钟音频引擎进程初始化后 PSS 1,350,917 KB、Native 约 1.02 GB；会话后 PSS 1,119,673 KB、Native 约 1.02 GB。真实 release UI 录制 5 分 24 秒时 PSS 约 1.25 GB。音频缓冲经压缩峰值 74,880 samples（约 4.68s），内存占用主要来自模型/推理运行时，**低内存设备（4GB 及以下）存在系统回收/OOM 风险**。
+- **加载**：模型准备缓存命中 368ms、Interpreter 初始化 3,816ms（模拟器）；首次安装还含 257MB 资产复制。目标“尽可能 3s 内”略超。
+- **CPU/耗电**：长会话进程 CPU 时间 124.5s / wall 115.6s（多核合计口径）；真实 release UI 录制末尾 `dumpsys cpuinfo` 采样进程约 47%（32% user+15% kernel）。模拟器电池 100%→100%、25℃，**电池读数不可用于真实耗电结论**。
+- **结论**：SenseVoice-Small Q8 仍是当前唯一同时满足真实 TFLite/LiteRT、中文优先与可接受英文的已验证候选；但高 PSS、非原生流式导致的 ~1s 首字延迟、中文流式跨窗重复、自然中英混说与许可证不确定性仍是发布风险。不得据此声称最终物理设备验收通过。

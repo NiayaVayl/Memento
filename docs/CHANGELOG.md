@@ -2,6 +2,38 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-17 · Phase 7 性能优化、验收测试与 Release 1.0.0
+
+### Added
+
+- `PerformanceLongSessionAndroidTest`：5 分钟真实音频长会话（真实模型），记录加载/初始化、RTF、进程 CPU 时间、PSS/Native 内存与音频缓冲上界。
+- `Phase7AccuracyAndroidTest`：在真实 Android 引擎上评估 6 中文 + 4 英文真实录音、10 个语速派生、10 个白噪声派生与 1 个构造中英连续段（CER/WER、首次输出音频时间、逐片段日志）。
+- `phase7/README.md`：Release 构建、精度/性能实测结果、复现命令与最终验收缺口。
+- Phase 7 测试资产 `app/src/androidTest/assets/phase7/`：Phase 1 真实录音与 manifest（仅测试使用）。
+
+### Changed
+
+- `SenseVoiceStreamingEngine` 音频缓冲按绝对采样位置维护并在滑窗后压缩旧样本。诊断属性 `retainedAudioSamples` 可见；5 分钟长会话峰值 **74,880 samples（约 4.68s）**，而非 4,800,000 samples。
+- Release 配置：`versionCode=2`、`versionName=1.0.0`；`isMinifyEnabled=true`、`isShrinkResources=true`；保留 Room 生成数据库和 LiteRT 包；当前以 Android debug keystore 签名用于本地安装验收（生产分发前需替换私有 release keystore）。
+- 生成 `app/build/outputs/apk/release/app-release.apk`：**285,580,186 bytes**，SHA-256 `a8d1e7f1b32ce1c5efd1dfba1eae6e9787f0225952fd31fa5fd1dc06d070b8e8`，模型 stored，无 INTERNET。
+- 新增/更新 Phase 7 性能、精度与最终限制文档；更新版本/构建说明。
+
+### Verification
+
+- Release APK 手动烟测（Android 16 x86_64 模拟器，无宿主音频）：启动/首页正常；真实录音 14s 自动保存并进详情；真实 UI 连续录音 **05:24** 后保存成功，无崩溃/OOM。`apksigner` 验证 v2 签名（Android Debug 证书）；`aapt2` 确认无 INTERNET。
+- 长会话性能（`PerformanceLongSessionAndroidTest`，**OK 1 test，120.226 s**）：准备 368ms（缓存）、初始化 3,816ms、300s 音频 wall 115,645ms、进程 CPU 124,475ms、RTF **0.3611**、300 窗口；初始化后 PSS 1,350,917KB、会话后 1,119,673KB（Native 约 1.02GB）；缓冲峰值 74,880 samples。
+- 5 分 24 秒真实 UI 录音（release）：中途/结束 PSS 1,258,590KB/1,250,960KB；末尾 CPU 采样约 47%（32% user+15% kernel）；电池 100%→100%、25℃（模拟器电池不具代表性）。
+- 精度（`Phase7AccuracyAndroidTest`，**OK 1 test，131.502 s**）：中文基础 6 段 CER **7.21%**、英文基础 4 段 WER **5.21%**、中文语速 4 段 CER **3.57%**、英文语速 6 段 WER **7.04%**、中文噪声 4 段 CER **8.13%**、英文噪声 6 段 WER **12.72%**；构造中英连续段 CER 8.25%/WER 13.64%，边界丢失英文开头 “And so my”。首次非空输出均在音频 1s。
+- 最终回归（引擎缓冲优化后，debug/test APK）：JVM **86/86**；Lint **0 errors / 8 warnings**；Room **9/9（0.621 s）**；UI flow **3/3（15.98 s）**；导航 **6/6（16.604 s，撤销 RECORD_AUDIO）**；离线管线 **7/7（21.479 s）**；离线录音 UI **1/1（11.33 s）**。
+- 最终构建：debug APK **298,362,836 bytes**、test APK **5,818,306 bytes**、release APK **285,580,186 bytes**；JVM 86/86。
+
+### Not yet done / risks
+
+- **未完成最终验收**：无物理 ARM64 真机、无真实麦克风中文/英文/中英混合语音演示；无真实环境噪声/自然中英混说固定大语料（当前仅 6 中文/4 英文/1 构造混合真实录音 + 合成派生语速/噪声各 10）；模拟器电池不能用于真实耗电结论。
+- 应用 PSS ~1.2–1.35GB，低内存设备存在 OOM/被系统回收风险；首次输出约 1s，未达 P95 ≤500ms 目标；中文流式结果有跨窗重复，自然句内混说未解决。
+- Release APK 使用 debug keystore 签名，只能本地验收；SenseVoice 上游许可证需发布前法务复核；原始音频保存仍未启用。
+- 物理设备上的蓝牙/有线耳机、来电、音频焦点、扬声器回声、发热与长时稳定性未验证。
+
 ## [Unreleased] - 2026-12-17 · Phase 6 模块集成与离线端到端验证
 
 ### Added

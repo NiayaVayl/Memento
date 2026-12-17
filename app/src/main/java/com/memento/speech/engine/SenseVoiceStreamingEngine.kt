@@ -48,8 +48,17 @@ class SenseVoiceStreamingEngine(
 
     private var audio = FloatArray(0)
     private var audioLength = 0
-    private var nextWindowEndSample = 0
-    private var lastProcessedEndSample = 0
+
+    /**
+     * Samples currently retained for future/final windows. Kept bounded by compaction; exposed as
+     * a diagnostic for long-session tests (it is not part of the [AsrEngine] contract).
+     */
+    val retainedAudioSamples: Int get() = audioLength
+
+    /** Absolute sample index of `audio[0]`; windows/assembler timestamps stay session-relative. */
+    private var audioStartSample = 0L
+    private var nextWindowEndSample = 0L
+    private var lastProcessedEndSample = 0L
 
     override suspend fun initialize(): Result<Unit> = mutex.withLock {
         if (released) {
@@ -115,7 +124,7 @@ class SenseVoiceStreamingEngine(
         withContext(dispatcher) {
             appendAudio(samples)
             try {
-                while (audioLength >= nextWindowEndSample) {
+                while (audioStartSample + audioLength >= nextWindowEndSample) {
                     val end = nextWindowEndSample
                     val window = decodeWindow(activeRunner, end)
                     if (window != null) {
@@ -123,6 +132,10 @@ class SenseVoiceStreamingEngine(
                     }
                     lastProcessedEndSample = end
                     nextWindowEndSample += config.strideSamples
+                    // Only the trailing window (plus any unprocessed audio) can be needed by the
+                    // next/final window. Dropping older samples keeps memory bounded on long sessions
+                    // while all timestamps remain absolute session positions.
+                    compactAudio(retainFromSample = maxOf(0L, end - config.windowSamples))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -149,9 +162,10 @@ class SenseVoiceStreamingEngine(
         var failureMessage: String? = null
         val result = withContext(dispatcher) {
             try {
+                val audioEndSample = audioStartSample + audioLength
                 val finalWindow: TranscriptWindow? = when {
-                    audioLength == 0 || lastProcessedEndSample == audioLength -> null
-                    else -> decodeWindow(activeRunner, audioLength)
+                    audioLength == 0 || lastProcessedEndSample == audioEndSample -> null
+                    else -> decodeWindow(activeRunner, audioEndSample)
                 }
                 assembler.finish(finalWindow)
             } catch (cancelled: CancellationException) {
@@ -194,13 +208,14 @@ class SenseVoiceStreamingEngine(
         }
     }
 
-    /** Decodes one trailing window ending at [endSample]; returns null if too short for one frame. */
-    private fun decodeWindow(runner: SenseVoiceModelRunner, endSample: Int): TranscriptWindow? {
-        val startSample = maxOf(0, endSample - config.windowSamples)
-        val count = endSample - startSample
+    /** Decodes one trailing window ending at absolute [endSample]; returns null if too short. */
+    private fun decodeWindow(runner: SenseVoiceModelRunner, endSample: Long): TranscriptWindow? {
+        val startSample = maxOf(0L, endSample - config.windowSamples)
+        val count = (endSample - startSample).toInt()
         if (count <= 0) return null
         val segment = FloatArray(count)
-        audio.copyInto(segment, 0, startSample, endSample)
+        val offset = (startSample - audioStartSample).toInt()
+        audio.copyInto(segment, 0, offset, offset + count)
 
         val featureStart = System.nanoTime()
         val features = try {
@@ -301,18 +316,34 @@ class SenseVoiceStreamingEngine(
         audioLength += samples.size
     }
 
+    /** Drops session samples older than [retainFromSample] (absolute), preserving window context. */
+    private fun compactAudio(retainFromSample: Long) {
+        val drop = (retainFromSample - audioStartSample)
+            .coerceAtLeast(0L)
+            .coerceAtMost(audioLength.toLong())
+            .toInt()
+        if (drop <= 0) return
+        val remaining = audioLength - drop
+        if (remaining > 0) {
+            audio.copyInto(audio, destinationOffset = 0, startIndex = drop, endIndex = audioLength)
+        }
+        audioStartSample += drop
+        audioLength = remaining
+    }
+
     private fun resetAudioBuffer() {
         audio = FloatArray(0)
         audioLength = 0
-        nextWindowEndSample = 0
-        lastProcessedEndSample = 0
+        audioStartSample = 0L
+        nextWindowEndSample = 0L
+        lastProcessedEndSample = 0L
     }
 
     private fun resetSessionState() {
         assembler.reset()
         resetAudioBuffer()
         audio = FloatArray(0)
-        nextWindowEndSample = config.strideSamples
+        nextWindowEndSample = config.strideSamples.toLong()
     }
 
     private fun failInitialization(code: AsrEngineError, message: String?, cause: Throwable?): Result<Unit> {

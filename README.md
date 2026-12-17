@@ -5,8 +5,8 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 6 · 模块集成与离线端到端验证已完成（真实录音 → 本地识别 → 自动保存 → 详情/历史/搜索/设置链路打通；下一步 Phase 7 性能与验收）**  
-> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 完成模型验证并确认方案 A：**SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）；Phase 2 落地 `speech/audio`（真实 `AudioRecord`、PCM16 分块、5 s 环形缓冲、音量、权限）；Phase 3 落地完整本地识别链路（Kotlin fbank/LFR/CMVN → LiteRT `sv_63` → CTC → 滑窗 partial/final），两条真实中文片段设备端归一化 CER 为 0%；Phase 4 落地 Room `notes`、自动保存/编辑/删除/历史/搜索业务模块；Phase 5 完成全部界面与 ViewModel 接线；Phase 6 补齐异常中断自动收尾与集成测试：真实录音/识别/自动保存链路在**飞行模式（无网络）**下完成中文与英文样本端到端验证（中文 CER 0.0，英文 WER 5.26%），AudioRecord 读取失败与识别引擎中途失败均保留已确认文字并保存。**Phase 6 最终验证：JVM 86/86、Room 9/9、UI flow 3/3、离线管线 7/7、离线录音 UI 1/1、导航 6/6；模拟器真实 AudioRecord 路径可用。** 可选原始音频保存、物理 ARM64 性能/长时录音、真实麦克风语音质量与 SenseVoice 上游许可证复核仍待后续阶段；当前不存在任何模拟识别或伪造便签。
+> **当前状态：Phase 7 · Release 1.0.0 本地验收构建完成；模拟器精度/长会话/离线/Release 烟测完成；物理 ARM64 真机、真实麦克风语音与耗电验收待补测（最终验收未关闭）**  
+> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 完成模型验证并确认方案 A：**SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）；Phase 2 落地 `speech/audio`；Phase 3 落地本地流式识别链路；Phase 4 落地 Room 便签业务；Phase 5 完成完整 UI 与 ViewModel 接线；Phase 6 完成模块集成、异常中断收尾与**飞行模式离线端到端验证**；Phase 7 生成 **Release 1.0.0（versionCode 2）**（R8 minify/shrink、本地验收签名），完成长会话缓冲优化与性能/精度实测：真实引擎 300s 音频 RTF **0.3611**、5 分 24 秒真实 UI 录音稳定保存，中文基础 CER **7.21%**（6 段真实录音）/英文基础 WER **5.21%**（4 段真实录音），语速/白噪声派生组与构造混合段结果见 [phase7/README.md](phase7/README.md)。**已实测但未关闭的验收项：应用 PSS 约 1.2–1.35 GB（低内存设备风险）、无物理 ARM64 真机、真实麦克风中文/英文/中英混合语音未在真实设备上演示、模拟器电池不可用于耗电结论、固定 30/20/20/10/10 语料不足、首次输出约 1s 未达 ≤500ms 目标。** 所有识别均为真实本地模型，不存在模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
 
@@ -103,6 +103,19 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - **测试资产**：新增 `app/src/androidTest/assets/phase6/fleurs_en_01.wav` 与 `expectations.json`；FLEURS 英文片段仅用于测试，来源/署名见 [test asset README](app/src/androidTest/assets/phase6/README.md) 与 [phase6/README.md](phase6/README.md)。
 - **未完成 / 限制**：真实麦克风语音质量（本机模拟器无宿主音频输入）与物理 ARM64 长时性能/内存/功耗仍属 Phase 7；测试 WAV 输入不能替代最终真机中文/英文/中英混合演示；SenseVoice 上游许可证需发布前复核。
 
+## Phase 7 · 性能优化、验收测试与 Release APK
+
+| 5 分 24 秒实时录音（Release） | 自动保存后的详情 |
+|---|---|
+| ![长录音](docs/screenshots/phase7-long-recording.png) | ![长录音详情](docs/screenshots/phase7-long-detail.png) |
+
+- **长会话内存优化**：`SenseVoiceStreamingEngine` 在滑窗处理后压缩不再需要的旧音频；缓冲以绝对采样位置维护，时间戳不变。5 分钟音频会话保留样本峰值 **74,880 samples（约 4.68s）**，而非整段 4,800,000 samples。Native/PSS 的主要占用来自模型与推理运行时。
+- **Release APK**：`app/build/outputs/apk/release/app-release.apk`，**285,580,186 bytes**，SHA-256 `a8d1e7f1b32ce1c5efd1dfba1eae6e9787f0225952fd31fa5fd1dc06d070b8e8`，versionName **1.0.0** / versionCode 2，R8 `isMinifyEnabled=true` + `isShrinkResources=true`。**当前用 Android Debug keystore 签名，仅适合本地安装验收；生产分发前必须替换为私有 release keystore。** 模型以 stored 方式打包（不压缩），manifest 无 `INTERNET`。
+- **Release 冒烟**：本机 Android 16 x86_64 模拟器上安装并启动、真实录音 14s 后保存到详情；再次真实 UI 录音 **05:24** 后自动保存成功，无崩溃/OOM。录制末尾 `dumpsys cpuinfo` 进程约 **47%**（32% user + 15% kernel，采样），PSS 约 **1.25 GB**；电池 100%→100%、25℃（模拟器电池不反映真实耗电）。
+- **长会话引擎测试**（`PerformanceLongSessionAndroidTest`）：300s 真实录音重复音频、真实模型；准备 368 ms（缓存命中）、初始化 3,816 ms、处理 wall 115,645 ms、进程 CPU 124,475 ms、RTF **0.3611**、300 窗口；初始化后 PSS 1,350,917 KB，会话结束 1,119,673 KB（Native 约 1.02 GB）。
+- **准确率**（`Phase7AccuracyAndroidTest`，真实 Android 流式引擎）：中文基础 6 段 **CER 7.21%**（Phase 1 桌面全片段 3.13%）；英文基础 4 段 **WER 5.21%**；语速派生 0.85×/1.15×：中文 4 段 CER 3.57%、英文 6 段 WER 7.04%；白噪声 10dB/5dB：中文 4 段 CER 8.13%、英文 6 段 WER 12.72%；构造中英连续段（中文句+静音+英文句）联合 CER 8.25%/WER 13.64%，两种语言均出现但丢失英文开头 “And so my”，自然句内混说未测试。
+- **未达成/风险**：应用 PSS 约 1.2–1.35 GB，低内存手机有被系统回收风险；首次输出非空文本位于音频 1s 处（Phase 1 真实模拟约 1.19s），**未达 P95 ≤500ms 目标**；中文流式结果有跨窗重复（如“金金属”“方方式”），来自现有滑窗拼装；耗电无法在模拟器测量；未在物理 ARM64 上验证真实麦克风语音。详见 [phase7/README.md](phase7/README.md)。
+
 ## Phase 2 · 音频采集（AudioRecorder 模块完成）
 
 - 新增独立 `com.memento.speech.audio` 模块：16 kHz 单声道 PCM16、20 ms 分块（320 samples）、5 s 环形缓冲（80,000 samples）、RMS/峰值/dBFS 音量检测、`StateFlow` 状态与 `SharedFlow` 音频块、显式权限检查与生命周期（Idle / Recording / Error / Released）。
@@ -130,6 +143,7 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 | 界面（Phase 5） | 首页最近记录（横向卡片）、录音页（权限/实时识别/真实音量波形/倒计时/周期保存/错误重试）、便签详情编辑（450 ms 防抖自动保存、复制、删除确认）、历史（今天/昨天/更早）、实时搜索（120 ms 防抖、匹配高亮）、设置（语言偏好持久化、删除全部便签、模型/版本/隐私） |
 | 程序设置 | `RecognitionPreferences`（SharedPreferences）：识别语言 `auto / zh / en`，仅本地存储，下一次录音生效 |
 | 构建 JDK | JDK 17–24（本机以 JDK 21 验证；编译目标 JVM 17） |
+| 发布（Phase 7） | Release **1.0.0**（versionCode 2）：R8 minify + resource shrinking；`app-release.apk` 285,580,186 bytes；本地验收使用 Android debug keystore 签名（生产前替换）；模型 stored；无 INTERNET |
 
 > **Android Studio 用户请注意**：Android Studio 自带的 JBR 25 高于 Gradle 8.14.3 支持的 JDK 范围（17–24）。请在 *Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK* 中选择 JDK 17–24（推荐 21）。
 
@@ -150,14 +164,19 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 ```bash
 export JAVA_HOME="D:/path/to/jdk-21"
 ./scripts/build.sh :app:assembleDebug
+# 本地验收 Release（R8 + resource shrink，debug keystore 签名）
+./scripts/build.sh :app:assembleRelease
 ```
 
 `scripts/build.sh` 直接通过 JVM 启动 Gradle Wrapper（绕过 MSYS 下 `gradlew` 的类路径转义问题），并把 `.gradle-home`、`.tmp`、`.android-home` 指向项目内部，避免污染全局目录。构建产物：
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
+app/build/outputs/apk/release/app-release.apk   # 1.0.0 / versionCode 2，本机构建 285,580,186 bytes
 app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 ```
+
+> Release 的签名当前指向 Android debug keystore（见 `app/build.gradle.kts` 的 `signingConfig = signingConfigs.getByName("debug")`），只用于本地安装与验收；生产发布前必须替换为私有 release keystore 并保管好密码/密钥。`:app:assembleRelease` 仍会触发 `syncAsrAssets`，因此需要先执行 `python phase1/fetch_models.py` 才有识别模型。
 
 Linux / macOS 直接使用 `./gradlew :app:assembleDebug`。
 
@@ -209,7 +228,7 @@ adb shell am instrument -w -r \
 ```
 
 - 单元测试：`MementoDestinationTest`（4）+ Phase 2 音频模块（`AudioConfigTest` 5、`AudioRecorderTest` 9、`PcmAudioTest` 6、`PcmRingBufferTest` 5）+ Phase 3 ASR 模块（`KaldiFbankTest` 5、`SenseVoiceDecoderTest` 6、`SenseVoiceTranscriptAssemblerTest` 6、`SenseVoiceStreamingEngineTest` 6）+ Phase 4/5 领域模块（`NoteTitleGeneratorTest` 6、`NoteAutoSaverTest` 8、`EditNoteUseCaseTest` 4、`NoteUseCasesTest` 5、`ObserveHistoryUseCaseTest` 6、`SearchNotesUseCaseTest` 3、`DeleteAllNotesUseCaseTest` 2），共 **86 个**，全部通过。
-- 仪器测试：`MementoNavigationTest`（6 个用例，在真实 `MainActivity` 上验证首页与 Recording/Search/History/Settings 四个真实页面的往返）。`MementoUiFlowTest`（3 个用例，真实 Room 种子数据 + 真实 Compose 页面）：首页最近记录、历史分组、实时搜索与详情打开；编辑防抖自动保存并通过离开 flush 落库、重开验证、删除；语言偏好持久化与删除全部便签。Phase 6 最终一次回归：UI flow **3/3（13.545 s）**、导航 **6/6（14.379 s）**、Room **9/9（0.387 s）**、离线管线 **7/7（19.762 s）**、离线录音 UI **1/1（9.83 s）**。另保留 `AudioRecorderAndroidTest`（真实 `AudioRecord` 采集冒烟，需麦克风与运行时权限，未授权时跳过）：
+- 仪器测试：`MementoNavigationTest`（6 个用例，在真实 `MainActivity` 上验证首页与 Recording/Search/History/Settings 四个真实页面的往返）。`MementoUiFlowTest`（3 个用例，真实 Room 种子数据 + 真实 Compose 页面）：首页最近记录、历史分组、实时搜索与详情打开；编辑防抖自动保存并通过离开 flush 落库、重开验证、删除；语言偏好持久化与删除全部便签。Phase 7 最终一次回归（引擎缓冲优化后）：UI flow **3/3（15.98 s）**、导航 **6/6（16.604 s）**、Room **9/9（0.621 s）**、离线管线 **7/7（21.479 s）**、离线录音 UI **1/1（11.33 s）**。另保留 `AudioRecorderAndroidTest`（真实 `AudioRecord` 采集冒烟，需麦克风与运行时权限，未授权时跳过）：
   ```bash
   adb shell pm grant com.memento.app android.permission.RECORD_AUDIO
   adb shell pm grant com.memento.app.test android.permission.RECORD_AUDIO
@@ -259,6 +278,19 @@ adb shell am instrument -w -r \
   adb -s emulator-5556 shell cmd connectivity airplane-mode disable
   ```
   离线实测：管线 **7/7（19.762 s）**；录音 UI **1/1（9.83 s）**。测试资产 `fleurs_en_01.wav` 来自 Google FLEURS（CC-BY-4.0），仅用于测试。
+- Phase 7 性能/精度测试（不可混入常规快速单测；长会话约 2 分钟、精度约 2 分钟）：
+  ```bash
+  # 5 分钟音频长会话（真实模型，缓冲上界/RTF/CPU/PSS）
+  adb -s emulator-5556 shell am instrument -w -r \
+    -e class com.memento.performance.PerformanceLongSessionAndroidTest \
+    com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
+  # 6 中文 + 4 英文 + 10 语速派生 + 10 噪声派生 + 1 构造混合段
+  adb -s emulator-5556 shell am instrument -w -r \
+    -e class com.memento.accuracy.Phase7AccuracyAndroidTest \
+    com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
+  # 结果在 logcat：Phase7Perf / Phase7Accuracy
+  ```
+  实测：长会话 **1/1（120.226 s）**、精度 **1/1（131.502 s）**；精度汇总：zh_base CER **7.21%**、en_base WER **5.21%**、zh_speed CER **3.57%**、en_speed WER **7.04%**、zh_noise CER **8.13%**、en_noise WER **12.72%**。
 - LiteRT 2.1.6 自 Phase 3 起是 **正式 `implementation` 依赖**（模型推理运行时）；Phase 1 的兼容性测试继续复用同一依赖。Room 2.7.2 是 Phase 4 起的正式 `implementation` 依赖（KSP 生成）。
 - 完整测试设计与结果见 [docs/TEST_PLAN.md](docs/TEST_PLAN.md)、[docs/TEST_REPORT.md](docs/TEST_REPORT.md) 与 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)。
 
@@ -306,7 +338,7 @@ Memento/
 │       │   ├── assets/licenses/            # Instrument Serif / Noto Serif SC OFL 文本
 │       │   └── res/                        # 字符串、主题、自绘图标、字体、备份规则
 │       ├── test/                           # JUnit 单元测试（86 个）
-│       └── androidTest/                    # 导航 + Phase 1 LiteRT + Phase 2 录音 + Phase 3 引擎 + Phase 4 Room + Phase 5 UI flow + Phase 6 集成/离线测试（assets/phase6 含 FLEURS 英文夹具）
+│       └── androidTest/                    # 导航 + Phase 1 LiteRT + Phase 2 录音 + Phase 3 引擎 + Phase 4 Room + Phase 5 UI flow + Phase 6 集成/离线 + Phase 7 精度/长会话测试（assets/phase6、assets/phase7 含 FLEURS 与 Phase 1 真实录音夹具）
 ├── docs/
 │   ├── PRD.md
 │   ├── ARCHITECTURE.md
@@ -332,6 +364,7 @@ Memento/
 │   ├── README.md
 │   └── make_fixtures.py
 ├── phase6/                                 # Phase 6 集成/离线验证说明与复现命令
+├── phase7/                                 # Phase 7 精度/性能/Release 说明、实测结果与限制
 ├── app/schemas/                            # Room 导出 schema（v1，用于后续迁移）
 ├── scripts/
 │   ├── build.sh                            # Git Bash / MSYS2 构建入口
@@ -355,10 +388,11 @@ Memento/
 | [phase1/README.md](phase1/README.md) | Phase 1 复现步骤、模型获取、Android 兼容性测试说明 |
 | [phase3/README.md](phase3/README.md) | Phase 3 特征对齐、流式引擎设计、模型打包与真实模型验证 |
 | [phase6/README.md](phase6/README.md) | Phase 6 模块集成、异常恢复、离线端到端验证与复现命令 |
+| [phase7/README.md](phase7/README.md) | Phase 7 Release 1.0.0、精度评测、长会话/CPU/内存实测与未完成验收项 |
 | [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（Phase 3 已按方案 A 实现：预处理/张量/解码/滑窗/错误/性能） |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | **Phase 4/5 数据库设计：notes 表、DAO/Repository 契约、自动保存/编辑/删除/历史/搜索、Phase 5 调度接线与验证记录** |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | 各阶段测试计划（含 Phase 5 执行记录） |
-| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–6 测试结果、环境记录与已知问题 |
+| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–7 测试结果、环境记录与已知问题 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 阶段决策、问题与解决过程 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 版本变更记录 |
 
@@ -373,9 +407,9 @@ Memento/
 | Phase 4 | 数据库与便签系统：Room、自动保存、编辑、删除、历史、搜索 | ✅ 业务模块完成；真实 Room 测试通过 |
 | Phase 5 | 完整 UI 与交互动效 | ✅ 全部页面与 ViewModel 接线完成；真实录音/保存/恢复已验证 |
 | Phase 6 | 模块集成与端到端验收 | ✅ 真实录音/识别/保存链路与离线集成测试完成 |
-| Phase 7 | 性能优化、APK 与最终报告 | ⏳ 下一步 |
+| Phase 7 | 性能优化、APK 与最终报告 | ⚠️ Release 1.0.0、模拟器精度/长会话/离线回归完成；物理真机真实麦克风/耗电与固定大语料验收待补测 |
 
-**Phase 1 选型已确认（方案 A）；Phase 2–5 的音频、引擎、数据库与完整 UI 均已落地，Phase 6 已完成模块集成与离线端到端验证（真实模型、真实 AudioRecord 路径、异常中断恢复、飞行模式下中文/英文样本通过）。下一步进入 Phase 7：真实设备/真实语音下的识别质量、中英混合、噪声、长时间录音、CPU/内存/耗电测量，修复问题并生成 Release APK 与最终报告。**
+**Phase 1 选型已确认（方案 A）；Phase 2–6 已完成并经真实测试。Phase 7 已生成本地可安装的 Release 1.0.0（R8、debug key 本地签名），完成真实模型精度回归、5 分钟音频长会话、5 分 24 秒真实 UI 录音、CPU/PSS 采集和 Release 烟测。项目尚未满足最终验收的全部条件：缺少物理 ARM64 真机、真实麦克风语音（中文/英文/中英混合）演示、真实环境噪声/自然中英混说测试集、真实耗电与低内存设备验证，且 SenseVoice 许可证仍需发布前复核；这些缺口已在 `phase7/README.md`、README 顶部与 `docs/TEST_REPORT.md` §17 明确列出，不应宣称项目已完全通过最终验收。**
 
 ## 工程约束
 
