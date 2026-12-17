@@ -255,3 +255,37 @@
 - 无 VAD，静音 tick 也会推理；会话音频完整保留在内存（约 64 KB/s）；窗口合并固定 3.7 s 窗/1 s stride/0.7 s guard；中英混合/标点等已记录模型限制仍存在。
 - SenseVoice 上游 FunASR MODEL_LICENSE 发布前仍需复核。
 - 完整仪器套件的导航用例仍受 Phase 1/2 记录的模拟器 `ActivityScenario`/ANR 稳定性问题影响；Phase 3 仅单独运行引擎类（1/1 通过），未重跑导航大联跑。
+
+---
+
+## 2026-12-17 · Phase 4：数据库与便签系统
+
+### 1. 实现内容
+
+- **Gradle**：新增 Room 2.7.2（`room-runtime`、`room-ktx`、`room-compiler`）、KSP 插件 `2.2.21-2.0.5`（与 Kotlin 2.2.21 匹配）和 `ksp { arg("room.schemaLocation", "$projectDir/schemas") }`；数据库 schema 导出 `app/schemas/com.memento.data.database.AppDatabase/1.json`。
+- **数据层**：`NoteEntity`（严格按方案 §27：id/title/content/audioPath/createdAt/updatedAt/duration/language，createdAt/updatedAt 索引）；`NoteDao`（insert ABORT、update、deleteById/deleteAll、getById/observeById、observeAll（createdAt 倒序）、getAll、observeRecent(limit)（updatedAt 倒序）、observeSearch（标题+正文 instr/lower 子串）、count）；`AppDatabase`（`memento.db`，version 1，exportSchema=true，不启用破坏性重建）；`NoteRepositoryImpl`/`NoteMappers`；`AppDataContainer`（懒加载 database/repository，audioDirectory=filesDir/audio）。
+- **领域层**：`Note`、`HistoryGroup/HistorySection`、`NoteRepository`；`NoteTitleGenerator`（首句、24 code point、尾部标点清理、默认标题“语音便签”）；`NoteAutoSaver`（会话内同一 note id 的创建/更新、空白进度不落库不覆盖、失败保留 id 可重试、finish 始终落一条便签并可指定标题、startNewSession 开新便签）；`EditNoteUseCase`（保留 createdAt/更新 updatedAt、空标题重生成）；`DeleteNoteUseCase`；`SearchNotesUseCase`；`ObserveRecentNotesUseCase`；`ObserveHistoryUseCase`（按注入 Clock 时区的本地日期分 TODAY/YESTERDAY/EARLIER，空组省略，组内倒序）。
+- **删除与音频**：`deleteNote` 先删除数据库行，再 best-effort 删除规范化路径位于 `audioDirectory` 内的 audioPath 文件；目录外路径不会删除。原始音频保存仍未启用，audioPath 字段预留。
+- **测试**：新增 31 个 JVM 用例（NoteTitleGenerator 5、NoteAutoSaver 8、EditNoteUseCase 4、NoteUseCases 5、ObserveHistoryUseCase 6、SearchNotesUseCase 3）；新增 Android 真实 Room 测试 `NoteDatabaseAndroidTest` 9 个用例。
+
+### 2. 调试与问题
+
+- 首次编译 Room 代码报 `Unresolved reference 'NoteEntity'`（`NoteRepositoryImpl` 使用 `NoteEntity::toDomain` 缺 import），补 import 后通过。
+- `NoteTitleGenerator` 首版先把换行压缩为空格再按句末标点切分，导致换行不是句子边界；改为先按句末标点/换行切分、再对首句压缩空白。测试同步调整了英文句点（仅“点+空白/结尾”断句）和尾标点预期，以及 emoji UTF-16 长度（24 code point = 48 chars）。
+- 自动保存测试中“第一段录音结束”自动标题为整段（无句末标点），测试改为带句号内容验证标题取首句；并验证 finish 空白时保留已保存草稿正文。
+- 首次运行 Room instrumentation 报 `ClassNotFoundException: com.memento.data.database.AppDatabase`：此前只构建了 test APK 而没有重新构建/安装含新代码的 debug app APK；重建 `:app:assembleDebug` 并重装后通过。提醒：修改主代码后设备测试必须同时重装两个 APK。
+- Room 测试在 `NoteDatabaseAndroidTest` 中使用 `targetContext` 的数据库（in-memory 与 cache/files 下的文件库）；Phase 3 已确认 instrumentation 进程使用目标包身份。
+
+### 3. 验证结果
+
+- JVM：**82/82** 通过（新增 31 个）；无跳过/失败/错误。
+- Android 真实 Room/SQLite：AVD `memento_api36`（Android 16 / API 36 / x86_64），`NoteDatabaseAndroidTest` **OK (9 tests)，0.903 s**：全字段 CRUD 往返、排序/limit 与 Flow 失效重发、标题/正文搜索（ASCII 大小写不敏感、`%`/`_` 字面匹配、空查询）、编辑保留 createdAt、真实自动保存同一行与最终时长、历史真实行分组、删除受管音频不删目录外文件、24 并发 insert、文件数据库关闭→重开→读取→编辑→再次重开。
+- 最终构建：`:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` → BUILD SUCCESSFUL；Lint **0 errors / 8 warnings**（版本更新提示 7 条 + 既有 ObsoleteSdkInt；Room/KSP 未引入新警告）。
+- Debug APK **298,034,212 bytes**（含模型），SHA-256 `cff56f577452945a798f6c159a437709b082612da7218207f53c89afab48749f`；测试 APK **1,503,785 bytes**（LiteRT 已提升为 app 实现依赖后，测试 APK 不再重复打包其 native 库）。
+
+### 4. 未完成 / 风险
+
+- Phase 4 只交付独立数据/业务模块，未接 UI：周期调用 `saveProgress` 的调度、编辑防抖、录音页/首页/详情/历史/搜索/设置 ViewModel 与 Compose 页面、删除确认与“删除全部数据”仍属 Phase 5/6；数据库尚未在运行时被 App 使用（AppDataContainer 待接线）。
+- 数据库版本 1，尚无迁移代码/迁移测试；后续每次 schema 变更必须增加显式 Migration，并用 Room migration 测试验证。当前导出 schema JSON 已入库。
+- 搜索未用 FTS/中文分词；英文大小写只保证 ASCII；历史只按创建日期分组；原始音频保存与物理音频删除尚未在真实录音流程启用。
+- 完整仪器套件（导航+音频+引擎+Room）仍未联合重跑；此前导航测试的模拟器 ActivityScenario/ANR 稳定性问题仍存；Room 测试单独运行通过。

@@ -42,6 +42,16 @@ com.memento
 │   └── designsystem
 │       ├── component             # MementoIconButton 等基础组件（弹簧按压 + 轻触感）
 │       └── theme                 # Color / Type / Fonts / Motion / Dimens / Shapes / Theme
+├── domain
+│   ├── model                      # Phase 4：Note、HistoryGroup/HistorySection
+│   ├── repository                 # Phase 4：NoteRepository 契约
+│   └── usecase                    # Phase 4：NoteAutoSaver、Edit/Delete/Search/Recent/History、TitleGenerator
+├── data
+│   ├── entity                     # Phase 4：NoteEntity（notes 表）
+│   ├── dao                        # Phase 4：NoteDao
+│   ├── database                   # Phase 4：AppDatabase（memento.db v1，schema 导出）
+│   ├── repository                 # Phase 4：NoteRepositoryImpl、NoteMappers
+│   └── AppDataContainer.kt        # Phase 4：懒加载数据库/Repository（Phase 5 ViewModel 接线）
 ├── speech
 │   ├── audio                      # Phase 2：AudioRecorder / AudioInput / PCM / 环形缓冲 / 音量 / 权限
 │   ├── preprocessing              # Phase 3：Kaldi fbank、LFR、CMVN
@@ -60,8 +70,8 @@ com.memento
 
 | 包 | 内容 | 计划阶段 |
 |---|---|---|
-| `domain/model`, `domain/repository`, `domain/usecase` | Note 模型、NoteRepository 接口、保存/编辑/搜索用例 | Phase 4 |
-| `data/database`, `data/dao`, `data/entity`, `data/repository` | Room Database、DAO、Entity、Repository 实现 | Phase 4 |
+| `domain/model`, `domain/repository`, `domain/usecase` | Note 模型、NoteRepository 接口、自动保存/编辑/删除/搜索/历史/最近用例 | Phase 4 ✅ 已实现（UI 接线 Phase 5） |
+| `data/database`, `data/dao`, `data/entity`, `data/repository`、`AppDataContainer` | Room Database、DAO、Entity、Repository 实现、schema 导出 | Phase 4 ✅ 已实现（UI 接线 Phase 5） |
 | `speech/audio` | AudioRecord 封装、PCM 分块、环形缓冲、音量、权限与生命周期 | Phase 2 ✅ 已实现（UI 接线 Phase 5） |
 | `speech/preprocessing` | PCM → Kaldi fbank → LFR(7,6) → CMVN；与 Phase 1 Python 参考对齐 | Phase 3 ✅ 已实现 |
 | `speech/model` | APK assets 模型安装、tokens/cmvn 读取、运行时组装 | Phase 3 ✅ 已实现 |
@@ -76,10 +86,10 @@ com.memento
 |---|---|---|---|
 | Home | `home` | – | 真实首页 |
 | Recording | `recording` | – | 占位（Phase 5 接入；Phase 2 音频模块、Phase 3 引擎已具备） |
-| History | `history` | – | 占位（Phase 4–5 接入） |
-| Search | `search` | – | 占位（Phase 4–5 接入） |
+| History | `history` | – | 占位（Phase 5 接入；Phase 4 数据层已具备） |
+| Search | `search` | – | 占位（Phase 5 接入；Phase 4 搜索用例已具备） |
 | Settings | `settings` | – | 占位（后续接入） |
-| NoteDetail | `note/{noteId}` | `noteId: Long` | 占位（Phase 4–5 接入） |
+| NoteDetail | `note/{noteId}` | `noteId: Long` | 占位（Phase 5 接入；Phase 4 数据库已具备） |
 
 - 起始目的地：`home`。
 - 页面过渡：进入 340ms 淡入 + 1/14 屏宽短距离右滑 + 0.985 → 1 微缩放；退出 200ms 淡出；返回前页淡入 300ms + 1/18 屏宽左滑与微缩放 340ms，当前页淡出 200ms + 右滑 1/14 300ms；曲线使用 `MementoMotion.Emphasized`（`CubicBezierEasing(0.2, 0, 0, 1)`）与 `Standard`。
@@ -115,7 +125,7 @@ AudioRecord (16kHz mono PCM16, Phase 2 已实现)
 - 录音、推理、数据库操作全部在后台调度器执行，UI 只消费 `StateFlow`。
 - 识别语言设置（自动 / 中文优先 / 英文优先）必须映射到真实模型能力；Phase 1 验证后再确定。
 
-## 7. 版本矩阵（截至 Phase 3）
+## 7. 版本矩阵（截至 Phase 4）
 
 | 项 | 版本 |
 |---|---|
@@ -135,10 +145,11 @@ AudioRecord (16kHz mono PCM16, Phase 2 已实现)
 | Java 工具链（编译目标 17） | Gradle 运行 JDK 21（Gradle 8.14.3 支持 JDK 17–24） |
 | TensorFlow Lite / LiteRT 运行时 | **LiteRT Android 2.1.6（正式 `implementation`）**：SenseVoice-Small Q8 TFLite，`sv_63/125/250/500` 分桶；桌面参考 Python LiteRT 2.4.1。2.4.x Android AAR 的 Kotlin 2.4 元数据与项目编译器不兼容 |
 | ASR（Phase 3） | SenseVoice-Small Q8（257 MB，dynamic int8，SHA-256 见 `phase1/models/README.md`）；Kotlin fbank/LFR/CMVN + CTC + 滑窗合并；模型由 `.tools/models` 构建时打包（不入库） |
-| Room | 待 Phase 4 引入（计划使用 KSP 生成） |
+| KSP | **2.2.21-2.0.5**（与 Kotlin 2.2.21 匹配；Room 注解处理） |
+| Room | **2.7.2**（`room-runtime`、`room-ktx`、`room-compiler`）；数据库 `memento.db` v1；schema 导出 `app/schemas/com.memento.data.database.AppDatabase/1.json` |
 
 > 注意：Android Studio 2026.2.1 自带的 JBR 25 高于 Gradle 8.14.3 支持范围（17–24）。在 Android Studio 中打开项目时，请把 **Gradle JDK** 指向 JDK 17–24（推荐 21）；命令行构建验证使用 JDK 21。
 
 ## 8. 阶段门禁
 
-每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1 的模型验证（格式、I/O 张量、许可证、桌面端推理、中英文识别、流式能力、Android 兼容与性能）已通过并经项目负责人确认方案 A；Phase 2 音频模块与 Phase 3 ASR 引擎已完成。后续仍坚持本地 TFLite/LiteRT 路线，不引入云端/系统识别或 ONNX 替代。
+每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1 的模型验证已通过并经项目负责人确认方案 A；Phase 2 音频模块、Phase 3 ASR 引擎与 Phase 4 Room/便签业务模块均已完成。后续仍坚持本地 TFLite/LiteRT 与 Room/SQLite 路线，不引入云端/系统识别或 ONNX 替代；UI 接线与完整端到端验收在 Phase 5/6 完成。

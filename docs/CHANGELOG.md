@@ -2,6 +2,34 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-17 · Phase 4 数据库与便签系统
+
+### Added
+
+- 领域层：`Note`、`HistoryGroup/HistorySection`、`NoteRepository` 契约；`NoteAutoSaver`、`EditNoteUseCase`、`DeleteNoteUseCase`、`SearchNotesUseCase`、`ObserveRecentNotesUseCase`、`ObserveHistoryUseCase`、`NoteTitleGenerator`。
+- 数据层：`NoteEntity`（notes 表）、`NoteDao`、`AppDatabase`（`memento.db` v1）、`NoteRepositoryImpl`/映射、`AppDataContainer`；Room schema 导出 `app/schemas/com.memento.data.database.AppDatabase/1.json`。
+- Room 2.7.2 + KSP 2.2.21-2.0.5 依赖与 KSP schema 导出配置。
+- 自动保存：首次非空进度创建一条便签、后续/最终结果更新同一 id；空白进度不覆盖草稿；失败保留草稿 id 可重试；结束时空内容回退默认标题且不丢已保存文本；自动标题取首句（最多 24 code point）。
+- 编辑/删除/搜索/历史：编辑保留 createdAt、更新 updatedAt；删除时 best-effort 清理受管音频文件；标题+正文搜索（ASCII 大小写不敏感、`%`/`_` 字面匹配）；历史按本地创建日期分为今天/昨天/更早；最近记录按 updatedAt 倒序。
+- 测试：新增 31 个 JVM 用例（总数 82/82）和 9 个真实 Room/SQLite instrumentation 用例（`NoteDatabaseAndroidTest`，9/9，0.903 s）。
+
+### Changed
+
+- README、ARCHITECTURE、DATABASE_SCHEMA、TEST_PLAN、TEST_REPORT、DEVELOPMENT_LOG 同步 Phase 4 实现与测试；`DATABASE_SCHEMA.md` 从待编写占位改为实际 schema/DAO/Repository/用例说明。
+
+### Verification
+
+- 真实数据库测试覆盖：全字段 CRUD、Flow 反应、排序/limit、搜索、编辑、自动保存真实落库、历史分组、受管音频清理、24 路并发插入、文件数据库关闭/重开持久化。
+- 最终构建 `:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` 成功；JVM 82/82；Lint 0 errors / 8 warnings（版本更新提示 + 既有 ObsoleteSdkInt）。
+- Debug APK 298,034,212 bytes（含模型资产；SHA-256 `cff56f577452945a798f6c159a437709b082612da7218207f53c89afab48749f`）；测试 APK 1,503,785 bytes。
+
+### Not yet done / risks
+
+- 录音 ViewModel 的周期性 `saveProgress` 调度、编辑器防抖自动保存、首页/录音页/详情/历史/搜索/设置 UI 接线和删除确认属 Phase 5；当前数据库模块尚未被 UI 使用。
+- 数据库 v1 尚无迁移路径；后续 schema 变更需显式 Migration + migration 测试（未启用破坏性重建）。
+- 搜索未使用 FTS/中文分词（当前为字面子串）；可选原始音频保存未启用；物理音频清理仅以测试文件验证。
+- Phase 1/2 记录的模拟器导航测试 `ActivityScenario`/ANR 联跑问题仍在；Phase 4 真实 Room 测试单独运行通过。
+
 ## [Unreleased] - 2026-12-16 · Phase 3 本地 ASR 推理与流式识别
 
 ### Added

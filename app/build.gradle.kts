@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -95,6 +96,11 @@ kotlin {
     }
 }
 
+// Export Room schemas so future migrations can be written and reviewed as JSON diffs.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -114,6 +120,11 @@ dependencies {
     // Local ASR runtime (LiteRT Android). 2.1.6 is the newest release compatible with the
     // project's Kotlin 2.2.21 compiler; see docs/MODEL_REPORT.md §5.5.
     implementation(libs.litert)
+
+    // Phase 4 local note persistence (Room/SQLite).
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
 

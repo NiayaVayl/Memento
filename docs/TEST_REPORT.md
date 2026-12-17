@@ -339,3 +339,66 @@ Phase 2 的独立 `AudioRecorder` 模块、PCM 处理、分块、缓冲、音量
 - ARM64 物理设备上的性能、峰值内存、功耗与长时间会话未测；统计不含模型复制/加载、含 20 ms 分块循环与 UI 的完整端到端 RTF 未测；无 VAD，静音也推理；会话音频按 64 KB/s 保存在内存。
 - SenseVoice 上游 FunASR MODEL_LICENSE 仍需发布前复核。
 - 完整仪器套件（导航 + Phase 1/2/3 测试）的导航用例仍有模拟器 `ActivityScenario`/ANR 稳定性问题；本阶段真实模型引擎测试单独运行通过，未进行联合大联跑。
+
+## 14. Phase 4 · 数据库与便签系统（2026-12-17）
+
+### 14.1 实现范围
+
+- Room 2.7.2 + KSP 2.2.21-2.0.5；`AppDatabase`（`memento.db`，v1，schema 导出 `app/schemas/com.memento.data.database.AppDatabase/1.json`）。
+- `NoteEntity`（id/title/content/audioPath/createdAt/updatedAt/duration/language，索引 createdAt/updatedAt）；`NoteDao`（insert/update/delete/get/observe 全部、最近 limit、标题+正文搜索）。
+- `NoteRepositoryImpl`、`NoteMappers`、`AppDataContainer`；`Note` 领域模型、`NoteRepository` 契约。
+- `NoteAutoSaver`（同会话同一 note id、空白进度不落库/不覆盖、失败可重试、finish 必落一条、startNewSession）、`EditNoteUseCase`、`DeleteNoteUseCase`、`SearchNotesUseCase`、`ObserveRecentNotesUseCase`、`ObserveHistoryUseCase`、`NoteTitleGenerator`。
+- 未接 UI/ViewModel；周期保存调度、编辑防抖与页面展示属 Phase 5/6。
+
+### 14.2 JVM 单元测试
+
+`./scripts/build.sh --no-daemon --no-watch-fs :app:testDebugUnitTest` → **82/82 通过**（跳过/失败/错误 0）。
+
+Phase 4 新增 31 个：
+
+| 测试类 | 用例数 | 覆盖 |
+|---|---:|---|
+| `NoteTitleGeneratorTest` | 5 | 首句（中/英/换行）、空白与默认标题、尾标点清理、空内容、24 code point 截断（含 emoji 代理对） |
+| `NoteAutoSaverTest` | 8 | 进度/结束同一行、空白进度不创建/不覆盖、空白结束保留草稿、空会话默认便签、新会话新 id、insert 失败重试、update 失败重试、标题覆盖/语言/audioPath、保留已有 audioPath |
+| `EditNoteUseCaseTest` | 4 | 编辑重生成标题、保留 createdAt/audioPath/duration/language、显式标题与空白标题、不存在/数据库失败 |
+| `NoteUseCasesTest` | 5 | 最近记录 limit/排序、非正 limit 拒绝、删除成功/不存在/失败、observeNote 缺失为 null |
+| `ObserveHistoryUseCaseTest` | 6 | 今天/昨天/更早、空分组省略、空输入、Flow 映射与组内倒序、相同时间 id 倒序、UTC/本地时区边界 |
+| `SearchNotesUseCaseTest` | 3 | 标题/正文匹配、ASCII 大小写不敏感、query trim、空查询顺序、`%`/`_` 字面匹配 |
+
+### 14.3 Android 真实 Room/SQLite 测试
+
+- 类：`com.memento.data.NoteDatabaseAndroidTest`；环境：AVD `memento_api36`（Android 16 / API 36 / x86_64）；`am instrument ... -e class com.memento.data.NoteDatabaseAndroidTest`。
+- 结果：**OK (9 tests)，0.903 s**。使用 `Room.inMemoryDatabaseBuilder`（除持久化用例使用真实文件数据库）与 `NoteRepositoryImpl`，所有断言读取真实写入的数据。
+
+| 用例 | 验证内容 |
+|---|---|
+| `crud_roundTripsAllFieldsThroughRealDatabase` | 自增 id、全部字段（含 audioPath/language）写入与读取、observeNote、update（存在/不存在）、delete（存在/不存在） |
+| `observeNotes_orderingRecentAndFlowReactivity` | createdAt 倒序全部记录、updatedAt 倒序 recent+limit、Room Flow 在真实插入后重新发射 |
+| `search_matchesTitleAndContent_isCaseInsensitiveAndLiteral` | 标题/正文搜索、API/meeting 大小写、`%`/`_` 字面匹配、不存在的词、空白查询全部按 updatedAt 倒序 |
+| `updateExistingNote_changesContentAndUpdatedAtButKeepsCreatedAt` | 编辑后标题/正文/updatedAt 变化、createdAt 保留、行数不增加 |
+| `autoSaver_writesSameRowAndFinalizesDurationInRealDatabase` | 进度两次与最终结果只一行；最终 title/content/duration 与 createdAt/updatedAt 正确；开始新会话产生新 id/新行 |
+| `historyUseCase_groupsRealRowsByCreationDate` | 使用真实行与固定 Asia/Shanghai Clock 验证今天/昨天/更早三组 |
+| `deleteNote_removesOwnedAudioFileButNotOutsideFiles` | 删除笔记后受管目录内音频文件被删、目录外文件保留 |
+| `concurrentInserts_allPersistWithUniqueIds` | 24 个协程并发 insert，id 唯一且全部持久化 |
+| `notes_surviveClosingAndReopeningTheFileDatabase` | 关闭→重开→读取→编辑→再关闭→再重开，原始数据与编辑结果仍在；测试后删除测试数据库 |
+
+- 说明：Room 测试文件数据库名带随机后缀并在 finally 中 `deleteDatabase`；不污染用户数据。测试 APK 只有 1.5 MB（Phase 3 起 LiteRT 已是 app 实现依赖，测试 APK 不再重复打包 native 库），但 debug app APK 含 257 MB 模型，约 298 MB。
+- 运行注意：曾出现 `ClassNotFoundException: com.memento.data.database.AppDatabase`，原因是只重新构建了 test APK、设备仍装着旧的 app APK；重建/安装 `:app:assembleDebug` 后所有 9 个用例通过。
+
+### 14.4 构建、Lint 与 APK（最终一次）
+
+命令：`JAVA_HOME=<jdk-21> ./scripts/build.sh --no-daemon --no-watch-fs --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug`
+
+- 结果：`BUILD SUCCESSFUL`；JVM **82/82**。
+- Lint：**0 errors / 8 warnings**（7 条依赖可更新提示：Lifecycle 2.10.0 ×3、LiteRT 2.4.1、Kotlin 2.5.0 ×2、Coroutines 1.11.0；既有 `ObsoleteSdkInt`）。Room/KSP 未引入 lint 错误；本阶段无新增错误。
+- Debug APK：**298,034,212 bytes**，SHA-256 `cff56f577452945a798f6c159a437709b082612da7218207f53c89afab48749f`（含模型资产 257,388,128 B；模型不入库）。
+- 测试 APK：**1,503,785 bytes**。
+- Room schema：`app/schemas/com.memento.data.database.AppDatabase/1.json`（v1，`notes` 表 + 两个索引）。
+
+### 14.5 未完成 / 风险
+
+- 未实现任何 UI/ViewModel 接线：周期调用 `NoteAutoSaver.saveProgress` 的调度、编辑器防抖调用 `EditNoteUseCase`、首页最近记录/历史/搜索/详情/删除确认/设置删除全部数据仍属 Phase 5/6；数据库模块当前只由测试调用。
+- 数据库 v1 尚无迁移路径/迁移测试；后续 schema 变更必须提供显式 Migration 并用 Room migration 测试验证（未启用破坏性重建）。
+- 搜索为字面子串（`instr(lower(...))`），没有 FTS、中文分词或匹配高亮索引；英文大小写只保证 ASCII；历史分组只按 createdAt 的本地日期。
+- 可选原始音频保存未启用，audioPath 清理逻辑仅用测试文件验证；未对真实录音文件做删除链路验收。
+- 完整仪器套件（导航 + 音频 + 引擎 + Room）未联合重跑；既有导航 `ActivityScenario`/ANR 模拟器稳定性问题仍存，Room 测试单独运行通过。

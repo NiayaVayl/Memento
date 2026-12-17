@@ -96,3 +96,9 @@
 - 全链路：真实麦克风 → 本地识别 → 实时文字 → 自动保存 → 历史/详情/编辑/删除/搜索。
 - 中英文识别质量、断网（飞行模式）完整流程、连续多段录音、低端性能、内存与耗电。
 - 最终 APK 安装启动与人工验收演示。
+
+**Phase 4 执行记录（2026-12-17）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §14 与 [docs/DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)。
+- JVM：新增 31 个领域用例，总计 **82/82** 通过，覆盖标题提取、自动保存同一行/空白草稿/失败重试/新会话、编辑使用例、删除用例、历史分组（含时区边界）、搜索 trim/大小写/字面 `%`/`_`、最近记录 limit。
+- Android 真实 Room/SQLite：`NoteDatabaseAndroidTest` **9/9 通过（0.903 s）**，覆盖 CRUD、Flow 反应、排序/limit、搜索、编辑、自动保存落库、历史分组、受管音频清理、24 并发 insert、文件数据库关闭/重开持久化。
+- 构建/Lint：`BUILD SUCCESSFUL`；Lint 0 errors / 8 warnings（既有依赖版本提示 + ObsoleteSdkInt）；debug APK 298,034,212 bytes（含模型），测试 APK 1,503,785 bytes。
+- 未完成：UI/ViewModel 接线、周期保存调度、编辑防抖、Room 迁移（v1 尚无迁移）、FTS、可选原始音频保存；完整仪器套件导航用例的模拟器稳定性问题仍在。

@@ -1,0 +1,29 @@
+package com.memento.data
+
+import android.content.Context
+import com.memento.data.database.AppDatabase
+import com.memento.data.repository.NoteRepositoryImpl
+import com.memento.domain.repository.NoteRepository
+import java.io.File
+
+/**
+ * Manual dependency container for local data (no DI framework is part of this project).
+ * Phase 5 ViewModels can receive [noteRepository]; the database is opened lazily on first use.
+ * Audio files, when enabled, live under `filesDir/audio`.
+ */
+class AppDataContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    val database: AppDatabase by lazy { AppDatabase.create(appContext) }
+
+    val noteRepository: NoteRepository by lazy {
+        NoteRepositoryImpl(
+            dao = database.noteDao(),
+            audioDirectory = File(appContext.filesDir, AUDIO_DIRECTORY),
+        )
+    }
+
+    companion object {
+        const val AUDIO_DIRECTORY = "audio"
+    }
+}

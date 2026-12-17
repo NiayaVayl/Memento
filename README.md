@@ -5,8 +5,8 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 3 · 本地 ASR 推理与流式识别（SenseVoice 引擎已完成并通过真实模型端到端验证；下一步 Phase 4 数据库）**  
-> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 完成模型验证并确认方案 A：**SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）；Phase 2 落地 `speech/audio`（真实 `AudioRecord`、PCM16 分块、5 s 环形缓冲、音量、权限）；Phase 3 落地完整本地识别链路：Kotlin fbank/LFR/CMVN → LiteRT `sv_63` 推理 → CTC 解码 → 滑窗稳定前缀合并（partial/final）与异常恢复。两条真实中文片段的设备端最终转写与 Phase 1 桌面参考归一化 CER 为 0%。**录音页 UI、`AudioRecorder` 到引擎的会话接线、Room 数据库与完整便签功能尚未实现**；当前不存在任何模拟识别或伪造便签。
+> **当前状态：Phase 4 · 数据库与便签系统已完成（真实 Room/SQLite 业务模块；下一步 Phase 5 完整 UI）**  
+> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 完成模型验证并确认方案 A：**SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）；Phase 2 落地 `speech/audio`（真实 `AudioRecord`、PCM16 分块、5 s 环形缓冲、音量、权限）；Phase 3 落地完整本地识别链路（Kotlin fbank/LFR/CMVN → LiteRT `sv_63` → CTC → 滑窗 partial/final），两条真实中文片段设备端归一化 CER 为 0%；Phase 4 落地 `notes` 表、Room DAO/Repository、自动保存/编辑/删除/历史/搜索用例与 schema 导出，真实 Room 测试 9/9 通过。**录音页 UI、`AudioRecorder` → 引擎 → 数据库的接线、详情/历史/搜索/设置 UI 与完整离线流程尚未实现**；当前不存在任何模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
 
@@ -62,6 +62,16 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - 模型打包：`python phase1/fetch_models.py` 后，Gradle `syncAsrAssets` 将 `.tools/models/sensevoice-small/` 的 `sensevoice_small_q8.tflite`、`tokens.txt`、`cmvn.json` 复制为 `assets/asr/`；带模型 debug APK 约 **298 MB**（模型不入库）。未拉取模型时 APK 不含 ASR 资源，引擎返回 `MODEL_UNAVAILABLE`。
 - 仍未接线：`AudioRecorder` → 引擎的实时会话与录音页 UI（Phase 5/6）；尚未在 ARM64 物理设备上验证性能/内存；SenseVoice 上游许可证需发布前复核。复现与细节见 [phase3/README.md](phase3/README.md) 与 [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md)。
 
+## Phase 4 · 数据库与便签系统（业务模块完成）
+
+- **数据层**：`data/entity/NoteEntity`（`notes` 表：id、title、content、audioPath、createdAt、updatedAt、duration、language）、`data/dao/NoteDao`、`data/database/AppDatabase`（`memento.db`，v1，schema 导出到 [app/schemas/com.memento.data.database.AppDatabase/1.json](app/schemas/com.memento.data.database.AppDatabase/1.json)）、`data/repository/NoteRepositoryImpl`、`AppDataContainer`。
+- **领域层**：`domain/model/Note`、`HistoryGroup/HistorySection`、`domain/repository/NoteRepository`；用例 `NoteAutoSaver`、`EditNoteUseCase`、`DeleteNoteUseCase`、`SearchNotesUseCase`、`ObserveRecentNotesUseCase`、`ObserveHistoryUseCase`、`NoteTitleGenerator`。
+- **行为**：`NoteAutoSaver` 首次非空进度创建一条便签、后续与最终结果更新同一 id（不重复创建）；空白进度不覆盖草稿；失败返回 `Result.failure` 并保留 id 可重试；`finish` 写入最终文本/时长/更新时间。`EditNoteUseCase` 保留 createdAt 并更新 updatedAt；`TitleGenerator` 从首句生成标题（最多 24 个 code point）；删除便签时 best-effort 清理受管 `audioPath` 文件；历史按本地创建日期分组为今天/昨天/更早；搜索为标题+正文字面子串（ASCII 大小写不敏感、`%`/`_` 不当通配符）。
+- **真实验证**：JVM 单元测试新增 31 个，总数 **82/82 通过**；Android 真实 Room/SQLite 测试 `NoteDatabaseAndroidTest` **9/9 通过（0.903 s）**，覆盖全字段 CRUD、Flow 反应、排序/limit、搜索、编辑、自动保存落库、历史分组、受管音频清理、24 路并发插入，以及文件数据库关闭→重开→读取→编辑→再次重开的持久化。
+- **尚未接线**：周期自动保存调度（录音 ViewModel）、编辑器防抖自动保存、首页/历史/搜索/详情/设置 UI 与删除全部数据 UI 属 Phase 5；`AppDataContainer` 已可供 ViewModel 使用。
+- 当前数据库版本 1，尚无迁移路径；后续 schema 变更必须提供显式 `Migration` 并增加 migration 测试（不使用破坏性重建）。可选原始音频保存尚未启用。
+- 详细设计见 [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)，测试记录见 [docs/TEST_REPORT.md](docs/TEST_REPORT.md) §14。
+
 ## Phase 2 · 音频采集（AudioRecorder 模块完成）
 
 - 新增独立 `com.memento.speech.audio` 模块：16 kHz 单声道 PCM16、20 ms 分块（320 samples）、5 s 环形缓冲（80,000 samples）、RMS/峰值/dBFS 音量检测、`StateFlow` 状态与 `SharedFlow` 音频块、显式权限检查与生命周期（Idle / Recording / Error / Released）。
@@ -77,7 +87,7 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 | 语言 | Kotlin 2.2.21 |
 | UI | Jetpack Compose（BOM 2025.12.01 · Compose UI 1.10.0 · Material 3 1.4.0） |
 | 字体 | Instrument Serif（品牌词）+ Noto Serif SC 子集 400/500/600（展示标题）+ 系统 Sans（正文 / 控件）；SIL OFL 1.1 |
-| 架构 | 单 Activity + Compose Navigation，目标 MVVM + Repository + StateFlow |
+| 架构 | 单 Activity + Compose Navigation，MVVM + Repository + StateFlow（`domain` / `data` / `speech` 已落地，ViewModel/UI 接线在 Phase 5） |
 | 构建 | Android Gradle Plugin 8.13.2 · Gradle 8.14.3 · Gradle Kotlin DSL |
 | SDK | compileSdk / targetSdk 36 · minSdk 26（Android 8.0）· Build-Tools 36.1.0 |
 | 依赖 | Navigation Compose 2.9.7 · Lifecycle 2.9.4 · Activity Compose 1.12.2 · Core KTX 1.17.0 · Coroutines 1.10.2 |
@@ -85,7 +95,7 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 | 模型运行时 | **LiteRT Android 2.1.6（`implementation`）**：SenseVoice-Small Q8 TFLite，`sv_63/125/250/500` 签名；桌面参考 Python LiteRT 2.4.1；模型由 `.tools/models/` 构建时复制进 APK `assets/asr/`（未入库） |
 | ASR 引擎（Phase 3） | 纯 Kotlin Kaldi fbank/LFR/CMVN + CTC 解码 + 滑窗稳定前缀合并；1 s tick / 3.7 s 窗口 / 0.7 s 右上下文保护；partial/final `StateFlow` + 性能统计；模型缺失可报告 `MODEL_UNAVAILABLE` |
 | ASR 选型（Phase 1） | SenseVoice-Small Q8 LiteRT（方案 A，257 MB，CTC 分桶）；对照：Whisper-Tiny/Base INT8（LiteRT 社区） |
-| 持久化 | Room + SQLite（Phase 4 接入） |
+| 持久化 | **Room 2.7.2 + SQLite（KSP 2.2.21-2.0.5 生成）**：`memento.db` v1，`app/schemas/.../1.json`；`NoteDao`/`NoteRepositoryImpl`/`AppDataContainer`；自动保存/编辑/删除/历史/搜索业务模块已实现 |
 | 构建 JDK | JDK 17–24（本机以 JDK 21 验证；编译目标 JVM 17） |
 
 > **Android Studio 用户请注意**：Android Studio 自带的 JBR 25 高于 Gradle 8.14.3 支持的 JDK 范围（17–24）。请在 *Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK* 中选择 JDK 17–24（推荐 21）。
@@ -165,7 +175,7 @@ adb shell am instrument -w -r \
   com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-- 单元测试：`MementoDestinationTest`（4 个用例）+ Phase 2 音频模块（`AudioConfigTest` 5、`AudioRecorderTest` 8、`PcmAudioTest` 6、`PcmRingBufferTest` 5）+ Phase 3 ASR 模块（`KaldiFbankTest` 5、`SenseVoiceDecoderTest` 6、`SenseVoiceTranscriptAssemblerTest` 6、`SenseVoiceStreamingEngineTest` 6），共 **51 个**，全部通过。
+- 单元测试：`MementoDestinationTest`（4 个用例）+ Phase 2 音频模块（`AudioConfigTest` 5、`AudioRecorderTest` 8、`PcmAudioTest` 6、`PcmRingBufferTest` 5）+ Phase 3 ASR 模块（`KaldiFbankTest` 5、`SenseVoiceDecoderTest` 6、`SenseVoiceTranscriptAssemblerTest` 6、`SenseVoiceStreamingEngineTest` 6）+ Phase 4 领域模块（`NoteTitleGeneratorTest` 5、`NoteAutoSaverTest` 8、`EditNoteUseCaseTest` 4、`NoteUseCasesTest` 5、`ObserveHistoryUseCaseTest` 6、`SearchNotesUseCaseTest` 3），共 **82 个**，全部通过。
 - 仪器测试：`MementoNavigationTest`（6 个用例，在真实 `MainActivity` 上验证首页与四个入口的往返导航）。另新增 `AudioRecorderAndroidTest`（真实 `AudioRecord` 采集冒烟，需麦克风与运行时权限，未授权时跳过）：
   ```bash
   adb shell pm grant com.memento.app android.permission.RECORD_AUDIO
@@ -183,7 +193,15 @@ adb shell am instrument -w -r \
     -e class com.memento.speech.engine.SenseVoiceEngineAndroidTest \
     com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
   ```
-- LiteRT 2.1.6 自 Phase 3 起是 **正式 `implementation` 依赖**（模型推理运行时）；Phase 1 的兼容性测试继续复用同一依赖。
+- Phase 4 真实数据库测试：`NoteDatabaseAndroidTest`（真实 Room/SQLite；CRUD、Flow、搜索、自动保存、历史、并发、文件数据库重开持久化；实测 **9/9，0.903 s**）：
+  ```bash
+  adb -s emulator-5556 install -r app/build/outputs/apk/debug/app-debug.apk
+  adb -s emulator-5556 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  adb -s emulator-5556 shell am instrument -w -r \
+    -e class com.memento.data.NoteDatabaseAndroidTest \
+    com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
+  ```
+- LiteRT 2.1.6 自 Phase 3 起是 **正式 `implementation` 依赖**（模型推理运行时）；Phase 1 的兼容性测试继续复用同一依赖。Room 2.7.2 是 Phase 4 起的正式 `implementation` 依赖（KSP 生成）。
 - 完整测试设计与结果见 [docs/TEST_PLAN.md](docs/TEST_PLAN.md)、[docs/TEST_REPORT.md](docs/TEST_REPORT.md) 与 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)。
 
 ## 工程结构
@@ -201,6 +219,16 @@ Memento/
 │       │   │   ├── core/
 │       │   │   │   ├── common/             # TestTags
 │       │   │   │   └── designsystem/       # theme（Color/Type/Fonts/Motion/Dimens）、component
+│       │   │   ├── domain/
+│       │   │   │   ├── model/              # Note、HistoryGroup/HistorySection
+│       │   │   │   ├── repository/         # NoteRepository 契约
+│       │   │   │   └── usecase/            # NoteAutoSaver、Edit/Delete/Search/History/Recent、TitleGenerator
+│       │   │   ├── data/
+│       │   │   │   ├── entity/             # NoteEntity（notes 表）
+│       │   │   │   ├── dao/                # NoteDao
+│       │   │   │   ├── database/           # AppDatabase（memento.db v1）
+│       │   │   │   ├── repository/         # NoteRepositoryImpl、映射
+│       │   │   │   └── AppDataContainer.kt
 │       │   │   ├── speech/
 │       │   │   │   ├── audio/              # AudioRecorder、PCM、环形缓冲、音量、权限（Phase 2）
 │       │   │   │   ├── preprocessing/      # Kaldi fbank、LFR、CMVN（Phase 3）
@@ -213,8 +241,8 @@ Memento/
 │       │   │       └── home/               # HomeScreen
 │       │   ├── assets/licenses/            # Instrument Serif / Noto Serif SC OFL 文本
 │       │   └── res/                        # 字符串、主题、自绘图标、字体、备份规则
-│       ├── test/                           # JUnit 单元测试（51 个）
-│       └── androidTest/                    # 导航 + Phase 1 LiteRT + Phase 2 真实录音 + Phase 3 真实模型引擎测试
+│       ├── test/                           # JUnit 单元测试（82 个）
+│       └── androidTest/                    # 导航 + Phase 1 LiteRT + Phase 2 录音 + Phase 3 引擎 + Phase 4 Room 测试
 ├── docs/
 │   ├── PRD.md
 │   ├── ARCHITECTURE.md
@@ -239,6 +267,7 @@ Memento/
 ├── phase3/                                 # Phase 3 特征/引擎验证夹具与说明
 │   ├── README.md
 │   └── make_fixtures.py
+├── app/schemas/                            # Room 导出 schema（v1，用于后续迁移）
 ├── scripts/
 │   ├── build.sh                            # Git Bash / MSYS2 构建入口
 │   ├── build_fonts.py                      # 字体子集化与许可证同步
@@ -261,9 +290,9 @@ Memento/
 | [phase1/README.md](phase1/README.md) | Phase 1 复现步骤、模型获取、Android 兼容性测试说明 |
 | [phase3/README.md](phase3/README.md) | Phase 3 特征对齐、流式引擎设计、模型打包与真实模型验证 |
 | [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（Phase 3 已按方案 A 实现：预处理/张量/解码/滑窗/错误/性能） |
-| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | 数据库设计（待 Phase 4） |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | **Phase 4 数据库设计：notes 表、DAO/Repository 契约、自动保存/编辑/删除/历史/搜索与验证记录** |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | 各阶段测试计划 |
-| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–2 测试结果、环境记录与已知问题 |
+| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–4 测试结果、环境记录与已知问题 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 阶段决策、问题与解决过程 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 版本变更记录 |
 
@@ -275,12 +304,12 @@ Memento/
 | Phase 1 | ASR 模型验证：格式 / 张量 / 许可证 / 中文 / 英文 / 混说 / 流式 / 性能 | ✅ 已完成，方案 A 已确认 |
 | Phase 2 | 音频采集：权限、`AudioRecord`、PCM、分块、缓冲、音量、生命周期 | ✅ AudioRecorder 模块完成；真机麦克风语音/打断场景与 UI 接线待补 |
 | Phase 3 | TFLite / LiteRT 推理与流式识别：加载、预处理、partial/final、异常恢复、性能统计 | ✅ 引擎完成，真实模型端到端验证通过 |
-| Phase 4 | 数据库与便签系统：Room、自动保存、编辑、删除、历史、搜索 | ⏳ 下一步 |
-| Phase 5 | 完整 UI 与交互动效 | 待开始 |
+| Phase 4 | 数据库与便签系统：Room、自动保存、编辑、删除、历史、搜索 | ✅ 业务模块完成；真实 Room 测试通过 |
+| Phase 5 | 完整 UI 与交互动效 | ⏳ 下一步 |
 | Phase 6 | 模块集成与端到端验收 | 待开始 |
 | Phase 7 | 性能优化、APK 与最终报告 | 待开始 |
 
-**Phase 1 选型已确认（方案 A，见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) §1.6）；Phase 2 `AudioRecorder` 与 Phase 3 SenseVoice 引擎已完成并通过真实模型端到端验证。下一步进入 Phase 4 数据库；录音页 UI、`AudioRecorder`→引擎接线与完整离线流程将在 Phase 5/6 验收。**
+**Phase 1 选型已确认（方案 A）；Phase 2 `AudioRecorder`、Phase 3 SenseVoice 引擎与 Phase 4 Room/便签业务模块均已完成并经过真实测试。下一步进入 Phase 5：录音页、详情、历史、搜索、设置 UI 与 ViewModel 接线，最终在 Phase 6 验收完整离线流程。**
 
 ## 工程约束
 
