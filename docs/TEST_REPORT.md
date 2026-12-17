@@ -465,3 +465,62 @@ Phase 5 新增 4 个：
 - 周期自动保存产生未完成草稿：强杀后草稿保留（设计目标），用户需自行编辑/删除；空白 confirmed 不建草稿。
 - 完整联合仪器套件（导航+音频+引擎+Room）尚未一次运行；各类分别运行通过。
 - 模拟器无音频输入时真实模型输出“被/。”等单字/标点，不能作为识别质量验收；Phase 6 需要带真实语音输入的端到端验证。
+
+## 16. Phase 6 · 模块集成与离线端到端验证（2026-12-17）
+
+### 16.1 变更范围
+
+- `RecordingViewModel` 新增 `engineFactory`/`recorderFactory` 可注入接缝（生产默认不变）；观察 `AudioRecorder` 与引擎错误，自动收尾并保存已确认文字；无确认文字的中断显示 Error 且不创建空便签。
+- 新增真实管线测试 `RecordingPipelineAndroidTest`（7）与真实录音 UI 测试 `MementoRecordingUiAndroidTest`（1）；新增测试资产 FLEURS `fleurs_en_01.wav`。
+- 无新增 JVM 用例；JVM 仍为 86/86。
+
+### 16.2 真实链路集成测试（AVD `memento_api36`，Android 16/API 36/x86_64）
+
+`RecordingPipelineAndroidTest` 使用真实 SenseVoice 引擎、生产 `RecordingViewModel`/`AudioRecorder`/`NoteAutoSaver`/Room/Flow，唯一测试替身是 `AudioInput` 的 WAV 回放适配器。最终一次在飞行模式下运行：
+
+| 用例 | 结果 / 指标 |
+|---|---|
+| `recordedChineseClip_runsThroughViewModelEngineAutoSaveAndRoomFlows` | 通过；CosyVoice 中文 CER **0.0**；3480ms；1 条便签；Home/History/Search 均可查到 |
+| `recordedEnglishClip_runsThroughProductionPipeline` | 通过；FLEURS `fleurs_en_01` WER **5.26%**；10560ms |
+| `audioReadFailure_recoversConfirmedTextIntoNoteInsteadOfLosingIt` | 通过；夹具在结尾返回 -1，自动保存中文结果（CER 0.0） |
+| `engineFailure_midSession_finalizesConfirmedTextAndDoesNotLoseIt` | 通过；插入的失败引擎返回已确认文字后报告错误，自动 `finishSession` 并保存“已确认的恢复文字” |
+| `modelUnavailable_isReportedWithoutCreatingANote` | 通过；Error/ModelUnavailable，0 条便签，未创建录音器 |
+| `realAudioRecord_productionRecorderPathRecordsAndSavesNote` | 通过；真实 AudioRecord 3 秒近静音输入保存 1 条便签（3008ms，真实模型输出“。”） |
+| `appDoesNotRequestInternetPermission_offlineByConstruction` | 通过；manifest 无 `INTERNET`，有 `RECORD_AUDIO` |
+
+- `RecordingPipelineAndroidTest`：**OK (7 tests)，19.762 s**（飞行模式）。
+- `MementoRecordingUiAndroidTest`：**OK (1 test)，9.83 s**（飞行模式）；真实 `MainActivity`→麦克风→自动授权→RecordingScreen（真实 AudioRecord/引擎/ViewModel）→聆听≥2s→停止→NoteDetail。
+- 飞行模式开关：开始测试前 `cmd connectivity airplane-mode enable`，`settings get global airplane_mode_on` = `1`；测试后 `disable`，= `0`。
+
+### 16.3 最终回归
+
+| 测试 | 结果 |
+|---|---|
+| JVM 单元测试 | **86/86** |
+| `NoteDatabaseAndroidTest` | **9/9，0.387 s** |
+| `MementoNavigationTest` | **6/6，14.379 s**（测试前撤销 RECORD_AUDIO） |
+| `MementoUiFlowTest` | **3/3，13.545 s** |
+| `RecordingPipelineAndroidTest` | **7/7，19.762 s**（离线） |
+| `MementoRecordingUiAndroidTest` | **1/1，9.83 s**（离线） |
+
+### 16.4 构建 / Lint / APK（Phase 6 最终）
+
+- `:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` → `BUILD SUCCESSFUL`。
+- Lint：**0 errors / 8 warnings**（仍为 7 条依赖可更新提示 + 既有 `ObsoleteSdkInt`）。
+- Debug APK：**298,646,669 bytes**（含 257,388,128 B 模型），SHA-256 `4d691506249f6719662c02caabc1317bc6baceea95a701338fcdbb53838c0e3f`。
+- 测试 APK：**1,918,361 bytes**（含 FLEURS 英文测试 WAV）。
+
+### 16.5 问题与修正
+
+- `testContext.applicationContext` 为 null → 共享偏好改用 `targetContext`（NPE 消失）。
+- 成功停止前少读最后 20ms 块（时长 3460ms vs 3480ms）→ 等待夹具完整时长后停止；中文管线条目时长与 CER 均通过。
+- JUnit 测试方法末尾 `Log.i` 使返回类型推断为 Int → 显式 `: Unit`。
+- 测试缺少 `AudioRecorder.android` 扩展 import → 补充后真实 AudioRecord 用例通过。
+- 进入 Recording 前 AudioRecord 快速失败的竞态 → 进入 Recording 后重查 `AudioRecorder.state` 并收尾；引擎失败在 `acceptAudio` 后自动请求停止。
+
+### 16.6 未完成 / 风险
+
+- 当前模拟器没有宿主音频输入：真实 AudioRecord 用例只能验证采集/保存/UI 链路，不能验证真实语音识别内容；内容质量由真实 WAV 夹具（中文 1 段、英文 1 段）经真实模型验证。
+- 物理 ARM64 设备的真实麦克风中文/英文/中英混合演示、长时间（≥5 分钟）录音、CPU/内存/耗电、耳麦/蓝牙/来电/音频焦点尚未验收；这些属于 Phase 7。
+- 仅中英文各一段，不是大规模准确率结论；Phase 7 按计划固定 30 中文/20 英文/20 混合/10 语速/10 噪声集评测。
+- 原始音频保存、SenseVoice 上游许可证复核、完整仪器套件单次联跑仍未完成；Phase 6 各类分别运行通过。

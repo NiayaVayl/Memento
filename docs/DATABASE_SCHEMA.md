@@ -1,6 +1,6 @@
 # Memento · 数据库设计（Phase 4）
 
-> 状态：**Phase 4 完成数据模块；Phase 5 已完成 UI/ViewModel 接线**。Phase 4 落地真实 Room/SQLite 持久化、NoteRepository、自动保存/编辑/删除/历史/搜索业务模块及测试；Phase 5 已接入录音周期自动保存（每 1.5 s）、停止最终保存、编辑器 450 ms 防抖自动保存与离开前 flush、首页/历史/搜索实时 Flow、设置页删除全部便签。数据库 schema 仍为 v1，未改变。
+> 状态：**Phase 4 完成数据模块；Phase 5 已完成 UI/ViewModel 接线；Phase 6 已完成离线端到端验证与异常中断收尾**。Phase 4 落地真实 Room/SQLite 持久化、NoteRepository、自动保存/编辑/删除/历史/搜索业务模块及测试；Phase 5 已接入录音周期自动保存（每 1.5 s）、停止最终保存、编辑器 450 ms 防抖自动保存与离开前 flush、首页/历史/搜索实时 Flow、设置页删除全部便签。Phase 6 增加 AudioRecord/引擎异常中断时自动收尾保存已确认文字（无确认文字不创建空便签）。数据库 schema 仍为 v1，未改变。
 
 | 项 | 值 |
 |---|---|
@@ -94,6 +94,7 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 - 失败（insert/update 抛错）以 `Result.failure` 返回并保留当前草稿 id 以便重试；不静默丢草稿。
 - 标题：默认 `NoteTitleGenerator.fromContent(content)`——从首句提取（句末标点 `。！？!?`、英文句点后空白或换行；压缩空白，最多 24 个 Unicode code point，去除两端逗号/分号/冒号及句末标点），只有标点或空内容回退 `语音便签`；`finish(titleOverride=...)` 可显式指定标题。
 - **周期调度（Phase 5 已实现）**：`RecordingViewModel` 在录音中每 1.5 s 取已确认文字调用 `saveProgress`（空白跳过）；停止/返回/系统返回时先排空音频与推理队列，再 `finishSession` 并调用 `finish` 更新同一草稿。草稿身份由 `NoteAutoSaver` 的 `Mutex` 串行化；已在模拟器用真实音频/引擎验证录音中草稿落库，以及 `am force-stop` 后重开 App 能恢复该草稿。
+- **异常中断（Phase 6 已实现）**：AudioRecord 读取失败/权限撤销或 ASR 窗口失败时自动走停止路径；`finishSession` 后若已确认文字非空则用 `finish` 保存（复用同一草稿 id，1 条便签）；若完全无确认文字则进入 Error、不调用 `finish`，避免产生空便签。集成测试 `RecordingPipelineAndroidTest` 覆盖读取失败与引擎失败两种恢复。
 
 `EditNoteUseCase.updateNote(noteId, content, title=null): Result<Note>`：在已有便签上保存编辑；保留 `createdAt/audioPath/duration/language`，更新 `updatedAt`；标题为空/null 时按内容重新生成自动标题。Phase 5 的 `NoteDetailViewModel` 在标题/正文变化后 450 ms 防抖调用它，离开屏幕前 `flushPendingSave` 确保最后输入落库；自动保存失败显示错误并保留编辑内容。
 
@@ -123,7 +124,7 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 
 ## 9. 验证记录（2026-12-17）
 
-- Phase 5 最终版：JVM **86/86** 通过；`NoteDatabaseAndroidTest` **9/9 通过，1.238 s**；真实 UI flow `MementoUiFlowTest` **3/3 通过**（含历史/搜索/编辑自动保存/删除/语言偏好/删除全部）；导航 **6/6 通过**。录音中周期保存与 force-stop 草稿恢复通过模拟器手工验证（录音 29.66 s 时 DB 已有同一草稿，强制停止并重启后首页仍显示）。
+- Phase 6 最终版：JVM **86/86** 通过；`NoteDatabaseAndroidTest` **9/9 通过，0.387 s**；真实 UI flow `MementoUiFlowTest` **3/3 通过**（含历史/搜索/编辑自动保存/删除/语言偏好/删除全部）；导航 **6/6 通过**。Phase 6 飞行模式下 `RecordingPipelineAndroidTest` **7/7 通过**（中文 CER 0.0、英文 WER 5.26%、读取/引擎失败恢复、ModelUnavailable、真实 AudioRecord、无 INTERNET），`MementoRecordingUiAndroidTest` **1/1 通过**。录音中周期保存与 force-stop 草稿恢复通过模拟器手工验证（录音 29.66 s 时 DB 已有同一草稿，强制停止并重启后首页仍显示）。
 - Phase 4 原始记录：JVM 新增 31 个领域用例测试（TitleGenerator 5、AutoSaver 8、EditNote 4、UseCases 5、History 6、Search 3），总数 **82/82 通过**；`NoteDatabaseAndroidTest` **9/9 通过，0.903 s**：
   1. 全字段 CRUD 往返与 observeNote；
   2. 全部/最近排序、limit 与 Room Flow 失效重新发射；
@@ -138,7 +139,7 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 
 ## 10. 未完成与后续
 
-- Phase 5 的 UI/ViewModel 接线已完成；Phase 6 转为真机/模拟器端到端验收与问题修复。
+- Phase 5 的 UI/ViewModel 接线与 Phase 6 的离线端到端/异常恢复验证已完成；Phase 7 转为真机语音质量、性能/长时录音、Release APK 与最终验收。
 - 目前版本 1 尚无迁移路径；每次 schema 变更需在后续阶段提供迁移并增加 Room migration 测试（当前已导出 schema JSON，供后续迁移比对）。
 - 搜索暂未使用 FTS 或中文分词；英文大小写仅保证 ASCII；搜索结果由 UI 做本地关键词高亮。
 - 原始音频保存为可选功能尚未启用；`audioPath` 只在测试中验证清理逻辑；设置页已实现删除全部便签。

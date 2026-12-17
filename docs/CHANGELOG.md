@@ -2,6 +2,41 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-17 · Phase 6 模块集成与离线端到端验证
+
+### Added
+
+- `RecordingViewModel` 增加异常中断自动收尾：观察 `AudioRecorder.state` 与 ASR 引擎错误；读取失败/权限撤销/窗口失败时自动排空音频、`finishSession` 并保存已确认文字；完全无确认文字时显示 Error 且不创建空便签。覆盖 `start()` 后、进入 Recording 之前就失败的竞态（设置 Recording 后重查状态）。
+- `RecordingViewModel` 增加可注入 `engineFactory` / `recorderFactory` 测试接缝（生产默认不变），使真实引擎/自动保存/Room 能在测试中被端到端驱动。
+- `RecordingPipelineAndroidTest`（7 个用例）：真实 SenseVoice 引擎 + 生产 ViewModel/AudioRecorder/NoteAutoSaver/Room + WAV 输入适配器的中文/英文真实录音识别、AudioRecord 读取失败恢复、引擎中途失败恢复、ModelUnavailable、真实 AudioRecord 路径、无 INTERNET 断言。
+- `MementoRecordingUiAndroidTest`（1 个用例）：真实 `MainActivity` → 权限 → `RecordingScreen`（真实 AudioRecord + 模型）→ 停止保存 → NoteDetail 的 UI 全链路。
+- `app/src/androidTest/assets/phase6/fleurs_en_01.wav`（Google FLEURS，CC-BY-4.0，仅测试）与 `expectations.json`；`phase6/README.md` 复现说明。
+
+### Fixed
+
+- 修复中断恢复边界：快速音频源在 `RecordingViewModel` 更新 Recording 状态前就失败时，之前会错过错误；现在在进入 Recording 后重查 `AudioRecorder.state`，触发自动收尾。
+- 测试夹具等待时长由“少一个 20ms 块”改为等待整个夹具（3480ms），避免提前停止造成 3460ms 与内容尾部丢失。
+- 测试代码：`RecognitionPreferences` 在 instrumentation 测试中使用 `testContext.applicationContext` 为空导致 NPE，改用 `targetContext`；公开接口 `AudioRecorder.android` 扩展 import；JUnit 用例显式 `Unit` 返回；移除未使用辅助函数。
+
+### Verification
+
+- JVM 单元测试：**86/86**（未新增 JVM 用例，Phase 6 主要验证 Android 真实链路）。
+- 飞行模式离线（`airplane_mode_on=1`）：
+  - `RecordingPipelineAndroidTest` **7/7，19.762 s**；
+  - `MementoRecordingUiAndroidTest` **1/1，9.83 s**。
+- 同次最终回归（离线关闭）：`NoteDatabaseAndroidTest` **9/9（0.387 s）**、`MementoUiFlowTest` **3/3（13.545 s）**、`MementoNavigationTest` **6/6（14.379 s）**（导航前撤销 RECORD_AUDIO）。
+- 真实识别回归：中文 CosyVoice 经生产 ViewModel/引擎/自动保存/Room 得 **CER 0.0**（3480 ms，1 条便签，Home/History/Search 命中）；英文 FLEURS `fleurs_en_01` 得 **WER 5.26%**（10560 ms）；AudioRecord 读取失败恢复中文 **CER 0.0**；引擎中途失败恢复“已确认的恢复文字”。
+- 真实 AudioRecord 生产路径（模拟器无宿主音频输入）：录音 3008 ms、保存 1 条便签，模型输出“。”等真实短标点；`MementoRecordingUiAndroidTest` 走通真实 UI/权限/录音/停止/详情。
+- 权限断言：manifest 不含 `INTERNET`；启用 `RECORD_AUDIO`。
+- 最终构建：`:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug` 成功；Lint **0 errors / 8 warnings**；Debug APK **298,646,669 bytes**（含模型），SHA-256 `4d691506249f6719662c02caabc1317bc6baceea95a701338fcdbb53838c0e3f`；测试 APK **1,918,361 bytes**。
+
+### Not yet done / risks
+
+- 模拟器没有真实麦克风语音输入：真实 AudioRecord 路径仅验证了静音下的采集/保存/UI 链路；真实中文/英文/中英混合语音的麦克风演示与物理 ARM64 性能/内存/功耗仍待 Phase 7。
+- 中文/英文各仅回归一段真实录音，不是大规模准确率结论；Phase 7 仍需固定测试集（中文 30/英文 20/混合 20/语速 10/噪声 10）。
+- 长时间录音（5 分钟以上）、断网后数据持久化以外的离线场景、耳麦/蓝牙/来电/音频焦点、原始音频保存仍未完成；SenseVoice 许可证发布前需复核。
+- 完整仪器套件（导航+音频+引擎+Room+UI flow+集成）仍未在单次进程中统一联跑；Phase 6 各类分别运行全部通过。
+
 ## [Unreleased] - 2026-12-17 · Phase 5 完整 UI 与 ViewModel 接线
 
 ### Added

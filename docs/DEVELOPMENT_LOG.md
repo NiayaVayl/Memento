@@ -331,3 +331,44 @@
 - 物理 ARM64 设备的长时录音性能/内存/功耗、真实麦克风与来电/音频焦点切换、极端字号与旋转适配待 Phase 6/7。
 - SenseVoice 上游许可证（FunASR MODEL_LICENSE）仍需发布前法务复核。
 - 完整导航+音频+引擎+Room 联合仪器套件尚未一次跑完；房间/UI/导航分别通过。Phase 5 仍只验证了模拟器无宿主音频输入下的真实链路（模型输出单字/标点）。
+
+---
+
+## 2026-12-17 · Phase 6：模块集成与离线端到端验证
+
+### 1. 实现内容
+
+- **异常中断收尾**：`RecordingViewModel` 观察 `AudioRecorder.state` 与引擎 `state`。AudioRecord 出现 `READ_FAILED`/`PERMISSION_DENIED` 等 Error、或 ASR 窗口失败时，设置错误信息并走同一条停止路径：停止采集、关闭队列、等待处理器与自动保存 job、调用 `finishSession`；若已确认文字非空则保存并进入详情，完全无确认文字则进入 Error 且不创建空便签。`requestStop(interruptionFailure, interruptionDetail)` 统一处理用户停止与中断收尾，`stopJob` 防止重复收尾。
+- **竞态修复**：`AudioRecorder.start()` 返回后、`_uiState.phase = Recording` 之前，采集可能已快速失败；`recorderStateJob` 收集器可能看到 Error 时 phase 仍是 Preparing 而忽略。进入 Recording 后重新调用 `handleRecorderState(newRecorder.state.value)` 兜底。
+- **测试接缝**：`RecordingViewModel` 构造函数新增 `engineFactory` 与 `recorderFactory` 参数（类型分别为 `suspend (Context, AsrEngineConfig) -> Result<AsrEngine>`、`(Context, (AudioChunk) -> Unit) -> AudioRecorder`），生产默认保持 `SenseVoiceAndroidRuntime.createEngine` 与 `AudioRecorder.android`。`engine` 属性改为 `AsrEngine` 接口以支持引擎失败场景的测试替身。
+- **集成测试**：`app/src/androidTest/java/com/memento/integration/RecordingPipelineAndroidTest.kt`（7 个用例）与 `app/src/androidTest/java/com/memento/app/MementoRecordingUiAndroidTest.kt`（1 个用例）。测试 WAV 适配器只替换 `AudioInput`（AudioRecord 以下一层），`AudioRecorder` 分块/RMS/回调、`RecordingViewModel`、真实 SenseVoice 引擎、`NoteAutoSaver`、Room Repository、Home/History/Search Flow 全部为生产实现。
+- **英文夹具**：`app/src/androidTest/assets/phase6/fleurs_en_01.wav` 来自 Phase 1 的 Google FLEURS `en_us` test split（speaker 1904，CC-BY-4.0），新增 `expectations.json` 和测试资产 README；仅测试使用，不进入产品功能数据。
+- **离线**：应用仍无 `INTERNET` 权限；在 AVD 上用飞行模式运行 7 个管线用例与 1 个录音 UI 用例验证。
+
+### 2. 调试与问题
+
+- **`testContext.applicationContext` 为 null**：`RecordingPipelineAndroidTest` 首次全部失败（NPE in RecognitionPreferences）；instrumentation 测试包 context 没有 applicationContext，改用 `targetContext`（target app 身份）后通过。测试资产仍用 `testContext.assets` 读取。
+- **停止时少读最后一个音频块**：中文管线首次断言时长 3460ms vs 夹具 3480ms；测试在等待 `elapsedMs >= durationMs - 20` 后停止，恰好取消 capture loop 最后一次未完成读取。改为等待 `elapsedMs >= durationMs`（完整夹具）后通过，CER 0.0。
+- **JUnit 返回类型**：`realAudioRecord...` 方法末表达式 `Log.i()` 返回 Int，被推断为 Int 导致 `InvalidTestClassError: should be void`；显式声明 `: Unit`。
+- **扩展函数 import**：测试使用 `AudioRecorder.android` 时缺少 `com.memento.speech.audio.android` import，已在测试中补充。
+- **早期测试失败/修正**：Pipeline 首次仅 4/5 通过（时长问题）；其他 4 个（读取失败恢复、英文、模型不可用、无 INTERNET）首次即通过。`MementoRecordingUiAndroidTest` 首次运行即通过。
+- **真实 AudioRecord 测试结果**：模拟器 `-no-audio` 下真实 AudioRecord 可采集、保存，text=“。”或“我。”，duration 3008/3008ms；这验证了生产录音路径与 UI 接线，但不代表真实麦克风语音质量。
+- **模拟器状态**：测试运行前授予 `RECORD_AUDIO`（pipeline 内部用 UiAutomation 授予，UI 测试 @Before 授予）；导航测试前撤销权限并单独运行，避免 Recording 自动启动模型初始化造成时序波动。
+- **测试构建/安装**：仍需先 `assembleDebug`（app APK 含新 `RecordingViewModel` 代码）再 `assembleDebugAndroidTest`；测试类在最终 APK 上运行。
+
+### 3. 验证结果（最终构建）
+
+- JVM：**86/86**；Lint **0 errors / 8 warnings**。
+- 离线（飞行模式 `airplane_mode_on=1`）：`RecordingPipelineAndroidTest` **7/7，19.762s**；`MementoRecordingUiAndroidTest` **1/1，9.83s**。
+- 最终回归：Room **9/9，0.387s**；UI flow **3/3，13.545s**；导航 **6/6，14.379s**（撤销 RECORD_AUDIO）。
+- 指标：中文 CosyVoice **CER 0.0**、3480ms、1 条便签、Home/History/Search 命中；英文 FLEURS en_01 **WER 5.26%**、10560ms；读取失败恢复中文 **CER 0.0**；引擎中途失败恢复“已确认的恢复文字”；ModelUnavailable 无便签。
+- 真实 AudioRecord 生产路径（无宿主音频）：录音 3008ms 并保存 1 条便签，模型输出真实标点；UI 录音测试从 MainActivity 点击麦克风→权限→聆听≥2s→停止→NoteDetail 通过（10.62s 在线 / 9.83s 离线）。
+- 最终 APK：Debug **298,646,669 bytes**（含模型），SHA-256 `4d691506249f6719662c02caabc1317bc6baceea95a701338fcdbb53838c0e3f`；测试 APK **1,918,361 bytes**（含英文 WAV 夹具）。
+- 未在单次仪器进程中联跑全部测试类；上述各类分别通过。
+
+### 4. 未完成 / 风险
+
+- 真实麦克风语音质量（无宿主音频输入）与真实物理设备性能/内存/功耗/长时录音仍待 Phase 7；当前真实录音路径的语音内容质量由真实 WAV 夹具经真实模型验证。
+- 真实语料覆盖只有中文 1 段 + 英文 1 段，不能宣称大规模 CER/WER；Phase 7 需按测试标准构建固定集。
+- 中英混合、噪声、不同语速、耳机/蓝牙/来电/音频焦点、原始音频保存、物理音频清理未验证；SenseVoice 许可证发布前复核。
+- 完整测试套件联合运行的模拟器稳定性仍是已知风险。

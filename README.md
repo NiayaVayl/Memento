@@ -5,8 +5,8 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 5 · 完整 UI 与 ViewModel 接线已完成（真实录音 → 本地识别 → 自动保存 → 详情/历史/搜索/设置；下一步 Phase 6 端到端验收）**  
-> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 完成模型验证并确认方案 A：**SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）；Phase 2 落地 `speech/audio`（真实 `AudioRecord`、PCM16 分块、5 s 环形缓冲、音量、权限）；Phase 3 落地完整本地识别链路（Kotlin fbank/LFR/CMVN → LiteRT `sv_63` → CTC → 滑窗 partial/final），两条真实中文片段设备端归一化 CER 为 0%；Phase 4 落地 Room `notes`、自动保存/编辑/删除/历史/搜索业务模块；Phase 5 完成全部界面与 ViewModel 接线：录音页（真实音频 + 本地识别 + 真实音量波形 + 周期自动保存）、首页最近记录、便签详情/编辑、历史、实时搜索、设置（语言偏好、删除全部便签、模型与隐私信息）。**Phase 5 最终验证：JVM 86/86、真实 Room 9/9、UI flow 3/3、导航 6/6；模拟器真实录音并验证进程被强制停止后周期保存的草稿可恢复。** 可选原始音频保存、物理 ARM64 性能/长时录音验证与 SenseVoice 上游许可证复核仍待后续阶段；当前不存在任何模拟识别或伪造便签。
+> **当前状态：Phase 6 · 模块集成与离线端到端验证已完成（真实录音 → 本地识别 → 自动保存 → 详情/历史/搜索/设置链路打通；下一步 Phase 7 性能与验收）**  
+> Phase 0 已交付可构建工程、设计系统、首页与导航；Phase 1 完成模型验证并确认方案 A：**SenseVoice-Small Q8 LiteRT（257 MB，分桶 CTC + 滑窗）**（见 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)）；Phase 2 落地 `speech/audio`（真实 `AudioRecord`、PCM16 分块、5 s 环形缓冲、音量、权限）；Phase 3 落地完整本地识别链路（Kotlin fbank/LFR/CMVN → LiteRT `sv_63` → CTC → 滑窗 partial/final），两条真实中文片段设备端归一化 CER 为 0%；Phase 4 落地 Room `notes`、自动保存/编辑/删除/历史/搜索业务模块；Phase 5 完成全部界面与 ViewModel 接线；Phase 6 补齐异常中断自动收尾与集成测试：真实录音/识别/自动保存链路在**飞行模式（无网络）**下完成中文与英文样本端到端验证（中文 CER 0.0，英文 WER 5.26%），AudioRecord 读取失败与识别引擎中途失败均保留已确认文字并保存。**Phase 6 最终验证：JVM 86/86、Room 9/9、UI flow 3/3、离线管线 7/7、离线录音 UI 1/1、导航 6/6；模拟器真实 AudioRecord 路径可用。** 可选原始音频保存、物理 ARM64 性能/长时录音、真实麦克风语音质量与 SenseVoice 上游许可证复核仍待后续阶段；当前不存在任何模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
 
@@ -87,6 +87,21 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - **工程接线**：`MementoApp` 创建 `AppDataContainer`（Room + `RecognitionPreferences`），`MementoNavHost` 按目的地创建 ViewModel；`PlaceholderScreen` 与占位字符串已移除。
 - **真实验证**：模拟器（Android 16/API 36/x86_64）手动真实录音：权限流程 → 实时识别界面 → 结束保存 → 详情；真实进程强制停止后草稿（周期自动保存）在重启后仍显示于首页。自动化：JVM 86/86、`NoteDatabaseAndroidTest` 9/9、`MementoUiFlowTest` 3/3、`MementoNavigationTest` 6/6。
 - **未完成 / 限制**：可选原始音频保存未启用；物理 ARM64 设备的长时间录音、内存与功耗尚未验证；SenseVoice 上游许可证需发布前复核；模拟器无音频输入时模型可能输出单个语气词（如“被”“。”），这是真实模型行为而非模拟结果。
+
+## Phase 6 · 模块集成与离线端到端验证
+
+- **异常中断恢复**：`RecordingViewModel` 观察真实 `AudioRecorder` 状态与引擎状态；AudioRecord 读取失败、权限中途撤销或 ASR 窗口失败时，自动收尾（排空已入队音频、`finishSession`、保存已确认文字）。已确认文字非空时进入详情；完全无确认文字的中断会话显示错误态且不伪造空便签。
+- **可测试接缝**：`RecordingViewModel` 新增可注入的 `engineFactory` / `recorderFactory`（生产默认仍是真实 `SenseVoiceAndroidRuntime` 与 `AudioRecorder.android`）。测试用 WAV PCM 输入适配器仅替换 AudioRecord 这一层；识别仍由真实 SenseVoice 模型执行，自动保存/Room/Flow 全部走生产代码。
+- **真实录音路径**：`realAudioRecord_productionRecorderPathRecordsAndSavesNote` 使用真实 `AudioRecord` + 真实 ViewModel/引擎/Room，在模拟器近静音输入下录音 3 秒并保存（真实模型输出标点/单字，不伪造）；`MementoRecordingUiAndroidTest` 从真实 `MainActivity` 点击麦克风、授权、等待“正在聆听”、停止、进入 NoteDetail，验证 UI→ViewModel→音频→引擎→Room 全链路。
+- **离线验证**：在模拟器开启飞行模式（`airplane_mode_on=1`）后运行 `RecordingPipelineAndroidTest`（7/7，19.762s）与 `MementoRecordingUiAndroidTest`（1/1，9.83s），全部通过；应用 manifest 不申请 `INTERNET` 权限（测试显式断言）。测试结束恢复飞行模式关闭（`0`）。
+- **真实识别回归**（真实模型，测试音频为 Phase 1 已有真实录音）：
+  - 中文 CosyVoice 片段经生产 ViewModel→AudioRecorder→引擎→NoteAutoSaver→Room→Home/History/Search：**CER 0.0**，录音时长 3480 ms，只生成 1 条便签。
+  - 英文 FLEURS `fleurs_en_01`（CC-BY-4.0，仅测试资产）经同一链路：**WER 5.26%**（参考文本自动模式 Phase 1 全片段结果），录音时长 10560 ms。
+  - AudioRecord 读取失败（夹具在结尾返回 -1）→ 自动恢复并保存同一中文结果（CER 0.0）。
+  - 引擎在确认文字后模拟失败 → 自动调用 `finishSession` 并保存“已确认的恢复文字”。
+  - 模型不可用 → Error/ModelUnavailable，不创建便签，不启动录音器。
+- **测试资产**：新增 `app/src/androidTest/assets/phase6/fleurs_en_01.wav` 与 `expectations.json`；FLEURS 英文片段仅用于测试，来源/署名见 [test asset README](app/src/androidTest/assets/phase6/README.md) 与 [phase6/README.md](phase6/README.md)。
+- **未完成 / 限制**：真实麦克风语音质量（本机模拟器无宿主音频输入）与物理 ARM64 长时性能/内存/功耗仍属 Phase 7；测试 WAV 输入不能替代最终真机中文/英文/中英混合演示；SenseVoice 上游许可证需发布前复核。
 
 ## Phase 2 · 音频采集（AudioRecorder 模块完成）
 
@@ -194,7 +209,7 @@ adb shell am instrument -w -r \
 ```
 
 - 单元测试：`MementoDestinationTest`（4）+ Phase 2 音频模块（`AudioConfigTest` 5、`AudioRecorderTest` 9、`PcmAudioTest` 6、`PcmRingBufferTest` 5）+ Phase 3 ASR 模块（`KaldiFbankTest` 5、`SenseVoiceDecoderTest` 6、`SenseVoiceTranscriptAssemblerTest` 6、`SenseVoiceStreamingEngineTest` 6）+ Phase 4/5 领域模块（`NoteTitleGeneratorTest` 6、`NoteAutoSaverTest` 8、`EditNoteUseCaseTest` 4、`NoteUseCasesTest` 5、`ObserveHistoryUseCaseTest` 6、`SearchNotesUseCaseTest` 3、`DeleteAllNotesUseCaseTest` 2），共 **86 个**，全部通过。
-- 仪器测试：`MementoNavigationTest`（6 个用例，在真实 `MainActivity` 上验证首页与 Recording/Search/History/Settings 四个真实页面的往返）。`MementoUiFlowTest`（3 个用例，真实 Room 种子数据 + 真实 Compose 页面）：首页最近记录、历史分组、实时搜索与详情打开；编辑防抖自动保存并通过离开 flush 落库、重开验证、删除；语言偏好持久化与删除全部便签。实测 Phase 5 最终版：UI flow **3/3（20.930 s）**、导航 **6/6（22.787 s）**、Room **9/9（1.238 s）**。另保留 `AudioRecorderAndroidTest`（真实 `AudioRecord` 采集冒烟，需麦克风与运行时权限，未授权时跳过）：
+- 仪器测试：`MementoNavigationTest`（6 个用例，在真实 `MainActivity` 上验证首页与 Recording/Search/History/Settings 四个真实页面的往返）。`MementoUiFlowTest`（3 个用例，真实 Room 种子数据 + 真实 Compose 页面）：首页最近记录、历史分组、实时搜索与详情打开；编辑防抖自动保存并通过离开 flush 落库、重开验证、删除；语言偏好持久化与删除全部便签。Phase 6 最终一次回归：UI flow **3/3（13.545 s）**、导航 **6/6（14.379 s）**、Room **9/9（0.387 s）**、离线管线 **7/7（19.762 s）**、离线录音 UI **1/1（9.83 s）**。另保留 `AudioRecorderAndroidTest`（真实 `AudioRecord` 采集冒烟，需麦克风与运行时权限，未授权时跳过）：
   ```bash
   adb shell pm grant com.memento.app android.permission.RECORD_AUDIO
   adb shell pm grant com.memento.app.test android.permission.RECORD_AUDIO
@@ -231,6 +246,19 @@ adb shell am instrument -w -r \
     com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
   ```
 - 真实录音链路手工验证（Android 16 模拟器，无宿主音频输入）：授权后自动准备/聆听、实时 partial/final 与真实音量（近静音时波形保持低位）、结束保存并进入详情；记录过程中 `sqlite3` 查询到周期保存的草稿（同一 note id），`am force-stop` 后重开 App 首页仍显示该草稿。无音频输入时真实模型可能只输出“被/。”等单字，不构成假识别。
+- Phase 6 集成测试：`RecordingPipelineAndroidTest`（7 个用例；真实引擎 + 生产 ViewModel + WAV 输入适配器，覆盖中文/英文、读取失败恢复、引擎失败恢复、模型不可用、真实 AudioRecord、无 INTERNET）与 `MementoRecordingUiAndroidTest`（1 个用例；真实 UI + 真实 AudioRecord/引擎/自动保存）：
+  ```bash
+  # 使用完成构建并安装的 debug app APK 与 test APK；集成测试会自行授予 RECORD_AUDIO
+  adb -s emulator-5556 shell cmd connectivity airplane-mode enable
+  adb -s emulator-5556 shell am instrument -w -r \
+    -e class com.memento.integration.RecordingPipelineAndroidTest \
+    com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
+  adb -s emulator-5556 shell am instrument -w -r \
+    -e class com.memento.app.MementoRecordingUiAndroidTest \
+    com.memento.app.test/androidx.test.runner.AndroidJUnitRunner
+  adb -s emulator-5556 shell cmd connectivity airplane-mode disable
+  ```
+  离线实测：管线 **7/7（19.762 s）**；录音 UI **1/1（9.83 s）**。测试资产 `fleurs_en_01.wav` 来自 Google FLEURS（CC-BY-4.0），仅用于测试。
 - LiteRT 2.1.6 自 Phase 3 起是 **正式 `implementation` 依赖**（模型推理运行时）；Phase 1 的兼容性测试继续复用同一依赖。Room 2.7.2 是 Phase 4 起的正式 `implementation` 依赖（KSP 生成）。
 - 完整测试设计与结果见 [docs/TEST_PLAN.md](docs/TEST_PLAN.md)、[docs/TEST_REPORT.md](docs/TEST_REPORT.md) 与 [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md)。
 
@@ -278,7 +306,7 @@ Memento/
 │       │   ├── assets/licenses/            # Instrument Serif / Noto Serif SC OFL 文本
 │       │   └── res/                        # 字符串、主题、自绘图标、字体、备份规则
 │       ├── test/                           # JUnit 单元测试（86 个）
-│       └── androidTest/                    # 导航 + Phase 1 LiteRT + Phase 2 录音 + Phase 3 引擎 + Phase 4 Room + Phase 5 UI flow 测试
+│       └── androidTest/                    # 导航 + Phase 1 LiteRT + Phase 2 录音 + Phase 3 引擎 + Phase 4 Room + Phase 5 UI flow + Phase 6 集成/离线测试（assets/phase6 含 FLEURS 英文夹具）
 ├── docs/
 │   ├── PRD.md
 │   ├── ARCHITECTURE.md
@@ -303,6 +331,7 @@ Memento/
 ├── phase3/                                 # Phase 3 特征/引擎验证夹具与说明
 │   ├── README.md
 │   └── make_fixtures.py
+├── phase6/                                 # Phase 6 集成/离线验证说明与复现命令
 ├── app/schemas/                            # Room 导出 schema（v1，用于后续迁移）
 ├── scripts/
 │   ├── build.sh                            # Git Bash / MSYS2 构建入口
@@ -325,10 +354,11 @@ Memento/
 | [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) | **Phase 1 ASR 模型选型与验证报告（实测数据、风险与已确认的方案 A）** |
 | [phase1/README.md](phase1/README.md) | Phase 1 复现步骤、模型获取、Android 兼容性测试说明 |
 | [phase3/README.md](phase3/README.md) | Phase 3 特征对齐、流式引擎设计、模型打包与真实模型验证 |
+| [phase6/README.md](phase6/README.md) | Phase 6 模块集成、异常恢复、离线端到端验证与复现命令 |
 | [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（Phase 3 已按方案 A 实现：预处理/张量/解码/滑窗/错误/性能） |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | **Phase 4/5 数据库设计：notes 表、DAO/Repository 契约、自动保存/编辑/删除/历史/搜索、Phase 5 调度接线与验证记录** |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | 各阶段测试计划（含 Phase 5 执行记录） |
-| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–5 测试结果、环境记录与已知问题 |
+| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–6 测试结果、环境记录与已知问题 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 阶段决策、问题与解决过程 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 版本变更记录 |
 
@@ -342,10 +372,10 @@ Memento/
 | Phase 3 | TFLite / LiteRT 推理与流式识别：加载、预处理、partial/final、异常恢复、性能统计 | ✅ 引擎完成，真实模型端到端验证通过 |
 | Phase 4 | 数据库与便签系统：Room、自动保存、编辑、删除、历史、搜索 | ✅ 业务模块完成；真实 Room 测试通过 |
 | Phase 5 | 完整 UI 与交互动效 | ✅ 全部页面与 ViewModel 接线完成；真实录音/保存/恢复已验证 |
-| Phase 6 | 模块集成与端到端验收 | ⏳ 下一步 |
-| Phase 7 | 性能优化、APK 与最终报告 | 待开始 |
+| Phase 6 | 模块集成与端到端验收 | ✅ 真实录音/识别/保存链路与离线集成测试完成 |
+| Phase 7 | 性能优化、APK 与最终报告 | ⏳ 下一步 |
 
-**Phase 1 选型已确认（方案 A）；Phase 2 `AudioRecorder`、Phase 3 SenseVoice 引擎、Phase 4 Room/便签业务模块与 Phase 5 完整 UI/ViewModel 接线均已完成并经过真实测试。下一步进入 Phase 6：真机/模拟器端到端集成验收、物理设备性能与长时录音验证，以及发现问题的修复。**
+**Phase 1 选型已确认（方案 A）；Phase 2–5 的音频、引擎、数据库与完整 UI 均已落地，Phase 6 已完成模块集成与离线端到端验证（真实模型、真实 AudioRecord 路径、异常中断恢复、飞行模式下中文/英文样本通过）。下一步进入 Phase 7：真实设备/真实语音下的识别质量、中英混合、噪声、长时间录音、CPU/内存/耗电测量，修复问题并生成 Release APK 与最终报告。**
 
 ## 工程约束
 

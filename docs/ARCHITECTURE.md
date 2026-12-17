@@ -1,6 +1,6 @@
 # Memento · 架构设计
 
-> 状态：Phase 5（完整 UI、ViewModel 与模块接线已完成；Phase 6 待端到端验收）  
+> 状态：Phase 6（模块集成与离线端到端验证已完成；Phase 7 性能/验收待开始）  
 > 适用代码：`app/src/main/java/com/memento/`
 
 ## 1. 架构原则
@@ -125,6 +125,8 @@ Home 麦克风 / 权限按钮
    → 每 1.5s 已确认文字 → NoteAutoSaver.saveProgress(...)（同一 note id）
    → 停止：AudioRecorder.stop → 队列关闭/处理器排空 → finishSession → NoteAutoSaver.finish(...)
    → 保存成功 → NoteDetail；失败 → Error + 保留文字 + 重试保存
+   → 异常中断（AudioRecord 读取失败/权限撤销/引擎窗口失败）：自动收尾并保存已确认文字；
+      完全无确认文字则 Error、不创建空便签（Phase 6）
 NoteDetail：EditNoteUseCase（450 ms 防抖；离开前 flush）→ NoteRepository → Room
 Home/History/Search：ObserveRecentNotesUseCase / ObserveHistoryUseCase / SearchNotesUseCase（Flow）
 Settings：RecognitionPreferences（auto/zh/en）+ DeleteAllNotesUseCase
@@ -134,8 +136,9 @@ Settings：RecognitionPreferences（auto/zh/en）+ DeleteAllNotesUseCase
 - 录音采集、推理、数据库操作都在后台调度器；`RecordingViewModel` 用 `AudioRecorder.onChunk` 回调同步入队，避免推理期间 SharedFlow 消费者跟不上导致音频丢失。
 - 自动保存：录音中按周期把已确认文字写入草稿（每 1.5s；空白不创建），停止时再写最终文本/时长并复用同一 note id；force-stop 后草稿可从 Room 恢复（已在模拟器验证）。
 - 搜索/历史/首页均只读 Room Flow；设置语言偏好仅本地保存，并在下一次录音创建引擎时映射为 SenseVoice 的语言 id（auto 0 / zh 3 / en 4）。
+- Phase 6 的可测试接缝：`RecordingViewModel` 构造函数可注入 `engineFactory` 与 `recorderFactory`，生产默认仍为真实 `SenseVoiceAndroidRuntime`/`AudioRecorder.android`。`RecordingPipelineAndroidTest` 只把 `AudioInput` 替换为 WAV 夹具（AudioRecord 适配器以下一层），其余 ViewModel、AudioRecorder 分块/回调、真实 SenseVoice、自动保存与 Room 全部为生产实现；`MementoRecordingUiAndroidTest` 则完整走过真实 UI + 真实 AudioRecord + 真实模型。真实模型、无网络运行与异常恢复在 Phase 6 测试中验证。
 
-## 7. 版本矩阵（截至 Phase 5）
+## 7. 版本矩阵（截至 Phase 6）
 
 | 项 | 版本 |
 |---|---|
@@ -162,4 +165,4 @@ Settings：RecognitionPreferences（auto/zh/en）+ DeleteAllNotesUseCase
 
 ## 8. 阶段门禁
 
-每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1 的模型验证已通过并经项目负责人确认方案 A；Phase 2 音频模块、Phase 3 ASR 引擎、Phase 4 Room/便签业务模块与 Phase 5 完整 UI/ViewModel 接线均已完成。后续仍坚持本地 TFLite/LiteRT 与 Room/SQLite 路线，不引入云端/系统识别或 ONNX 替代；真机/模拟器端到端验收、物理设备性能与长时录音验证在 Phase 6/7 完成。
+每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1 的模型验证已通过并经项目负责人确认方案 A；Phase 2 音频模块、Phase 3 ASR 引擎、Phase 4 Room/便签业务模块、Phase 5 完整 UI/ViewModel 接线与 Phase 6 模块集成/离线端到端验证均已完成。后续仍坚持本地 TFLite/LiteRT 与 Room/SQLite 路线，不引入云端/系统识别或 ONNX 替代；物理设备语音质量、性能、长时录音与 Release APK 验收在 Phase 7 完成。

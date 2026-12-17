@@ -109,3 +109,11 @@
 - 手动真实链路：授权 → 本地识别 → 实时文本/真实音量波形 → 停止保存 → 详情；录音中 DB 周期草稿与 force-stop 后恢复通过；最终版界面在 360×640dp 模拟器截图复核。
 - 构建/Lint：最终 `assembleDebug + assembleDebugAndroidTest + testDebugUnitTest + lintDebug` 成功；Lint 0 errors / 8 warnings；Debug APK 298,568,269 bytes（含模型，SHA-256 `68aa1e92…`）；测试 APK 1,527,544 bytes。
 - 未完成：可选原始音频、物理 ARM64 长时性能/内存、SenseVoice 许可复核、完整联合仪器套件；模拟器无音频输入时真实模型可能输出单字/标点。
+
+**Phase 6 执行记录（2026-12-17）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §16 与 [phase6/README.md](../phase6/README.md)。
+- 新增可注入引擎/录音器接缝与中断自动收尾；不改变生产默认实现。
+- 新增 `RecordingPipelineAndroidTest` 7 个用例与 `MementoRecordingUiAndroidTest` 1 个用例；英文 FLEURS 夹具仅测试用（CC-BY-4.0）。
+- 飞行模式下（`airplane_mode_on=1`）：管线 **7/7（19.762 s）**、录音 UI **1/1（9.83 s）**；随后关闭飞行模式（`0`）。
+- 最终回归：Room 9/9（0.387 s）、UI flow 3/3（13.545 s）、导航 6/6（14.379 s，撤销麦克风权限）；JVM 86/86；Lint 0 errors / 8 warnings。
+- 指标：中文 CER 0.0（CosyVoice，3480 ms）；英文 WER 5.26%（FLEURS en_01，10560 ms）；读取失败恢复 CER 0.0；引擎失败恢复已确认文字；真实 AudioRecord 保存 3008 ms 便签。最终 Debug APK 298,646,669 bytes（SHA-256 `4d691506…`），测试 APK 1,918,361 bytes。
+- 未完成：真实麦克风语音/物理 ARM64、长时/耗电、混合/噪声测试集、完整联合仪器套件；原始音频保存与 SenseVoice 许可证复核。
