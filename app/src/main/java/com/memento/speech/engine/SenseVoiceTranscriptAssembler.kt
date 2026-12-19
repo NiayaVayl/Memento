@@ -95,10 +95,31 @@ class SenseVoiceTranscriptAssembler(
     private fun commitRange(window: TranscriptWindow, cutoffSec: Double) {
         val cutoff = minOf(cutoffSec, window.windowEndSec)
         if (cutoff <= committedUntilSec) return
-        for (token in window.tokens) {
-            if (token.startSec > committedUntilSec && token.startSec <= cutoff) {
-                committed.add(token)
+        val candidates = window.tokens.filter {
+            it.startSec > committedUntilSec && it.startSec <= cutoff
+        }
+        if (candidates.isEmpty()) {
+            committedUntilSec = cutoff
+            return
+        }
+        // SenseVoice re-decodes overlapping audio; the same boundary token can be timed slightly
+        // differently in the next window and land just after the commit cutoff. Without this
+        // check it would be appended twice (observed as "金金属", "利利用"). Drop leading
+        // candidates that repeat the committed tail within a small timing tolerance.
+        var firstNew = 0
+        while (firstNew < candidates.size) {
+            val candidate = candidates[firstNew]
+            val lastCommitted = committed.lastOrNull() ?: break
+            if (candidate.text == lastCommitted.text &&
+                candidate.startSec - lastCommitted.endSec <= BOUNDARY_DUPLICATE_TOLERANCE_SEC
+            ) {
+                firstNew++
+            } else {
+                break
             }
+        }
+        for (index in firstNew until candidates.size) {
+            committed.add(candidates[index])
         }
         committedUntilSec = cutoff
     }
@@ -106,5 +127,8 @@ class SenseVoiceTranscriptAssembler(
     private companion object {
         /** Initial cutoff is below zero so a token at absolute time 0 is not lost. */
         const val INITIAL_CUTOFF = -1.0
+
+        /** Max timing drift for a boundary token re-emitted by the next window. */
+        const val BOUNDARY_DUPLICATE_TOLERANCE_SEC = 0.2
     }
 }

@@ -800,3 +800,46 @@ Phase 5 新增 4 个：
 - JVM **94/94**；联合回归（Room + UI flow + Pipeline + Navigation）**31/31**，70.74 s；Lint 0 errors / 8 warnings。
 - Debug/Test APK 重新构建；Release 1.0.0 未因默认关闭的配置扩展重建（仍为 Phase 10 的 285,584,338 bytes，SHA-256 `41af8f5fa888233de3d8694c7d6db2981d0219a741a92b9f62f3363d734adf33`）。
 - 仍未关闭：物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核、`MementoRecordingUiAndroidTest` 同进程 idling 超时（单独通过）。
+
+## 22. Phase 12 · 跨窗重复 token 修复（流式拼装去重）（2026-12-19）
+
+### 22.1 问题定位
+
+`Phase12DuplicateDiagnosticAndroidTest` 在真实 Android 引擎上逐窗口打印 6 段 FLEURS 中文（zh_01…zh_06）的 confirmed/partial：
+
+- 基线：`zh_02` FINAL `…当然也是金金属。`（参考 `…当然也是金属。`）；`zh_05` FINAL `…得到有效利利用时…`（参考 `…得到有效利用时…`）。
+- 逐 tick 显示：`zh_02` 第 8 窗提交“金”，final 窗口又提交“金”；`zh_05` 第 6 窗提交“利”，final 窗口再提交“利”。
+- 原因：SenseVoice 对重叠音频重新解码，同一 token 在相邻窗口的时间戳漂移；上一窗口已提交的边界 token 在下一窗口落到 commit cutoff 之后，被再次追加。
+
+### 22.2 修复
+
+`SenseVoiceTranscriptAssembler.commitRange` 对候选 token 前缀做边界去重：若候选 `text` 等于已提交最后一个 token 且 `candidate.startSec - lastCommitted.endSec <= 0.2 s`，视为重复重排并丢弃；更远的同文本 token 保留。常量 `BOUNDARY_DUPLICATE_TOLERANCE_SEC = 0.2`。窗口解码/partial/最终窗口逻辑不变。
+
+- 新增 JVM 测试 2 个（`boundaryDuplicateToken_isDroppedWhenNextWindowReemitsIt`、`sameTokenWellPastBoundary_isKept`），JVM **96/96**。
+- 新增仪器诊断 `Phase12DuplicateDiagnosticAndroidTest`（逐窗口日志，非精度门禁）。
+
+### 22.3 修复后验证（AVD `memento_api36`，真实模型）
+
+| 测试 | 结果 |
+|---|---|
+| `Phase12DuplicateDiagnosticAndroidTest` | **OK，25.182 s**；zh_02 `…当然也是金属。`、zh_05 `…得到有效利用时…`，重复消失；zh_01/03/04/06 不变 |
+| `Phase8CorpusAndroidTest`（90 片段） | **OK，375.89 s** |
+| — zh base（30） | CER **6.41%**（前 7.60%） |
+| — en base（20） | WER **10.68%**（前 11.96%） |
+| — zh speed（6） | CER **10.10%**（前 12.99%） |
+| — en speed（4） | WER **6.34%**（前 8.12%） |
+| — zh noise（6） | CER **10.01%**（前 10.01%） |
+| — en noise（4） | WER **14.08%**（前 18.23%） |
+| — constructed mixed20 | CER **6.67%** / WER **13.31%**（前 8.25% / 14.62%） |
+| `Phase9CodeSwitchAndroidTest`（SEAME 20） | **OK，64.016 s**；整体 CER **33.43%**、中文 CER 41.55%、英文 WER 61.63%（前 33.59/41.76/61.63） |
+| `Phase9RealNoiseAndroidTest`（40） | **OK，135.302 s**；zh10dB **10.22%**、en10dB **13.19%**、zh5dB **12.77%**、en5dB **18.27%**（前 11.45/13.84/13.79/18.61） |
+| 联合回归（Room+UI flow+Pipeline+Navigation） | **31/31**，69.431 s |
+| JVM | **96/96** |
+| Lint | **0 errors / 8 warnings** |
+
+- 结论：边界去重消除了跨窗重复 token，中文/英文基础集与噪声/语速/构造 mixed 均有改善；自然句内中英混说仍不可用（英文 WER 61.63% 基本不变），模型能力结论未变。
+
+### 22.4 产物
+
+- Release 重新构建（含边界去重）：**285,584,338 bytes**，SHA-256 `2a0c750e11b5418726b9518d9b71ae0f82e872505952a6f567c63d7a936a0f24`（仍 debug key 本地验收签名）。
+- Debug APK 298,900,765 bytes；test APK 23,246,405 bytes。

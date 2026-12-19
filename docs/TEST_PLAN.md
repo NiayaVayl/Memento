@@ -151,3 +151,9 @@
 - `Phase11FirstOutputLatencyAndroidTest`：加速喂入 **OK，93.639 s**（6 段，500/800/900 ms 最终转写与基线完全一致）；实时节奏 **OK，110.712 s**（默认首字 1269–1427 ms，500 ms 早期首窗 814–970 ms）。
 - 联合回归 **31/31**（70.74 s）；Lint 0 errors / 8 warnings。Release 未重建。
 - 结论：早期首窗可将首字从 ~1.3 s 降至 ~0.9 s，但 P95 ≤ 500 ms 仍未达成；默认关闭，未擅自更换技术路线。
+
+**Phase 12 补测执行记录（2026-12-19）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §22 与 [phase12/README.md](../phase12/README.md)。
+- 跨窗重复修复：`SenseVoiceTranscriptAssembler.commitRange` 增加 0.2s 边界重复 token 判定；JVM 新增 2 个测试，总数 **96/96**。
+- `Phase12DuplicateDiagnosticAndroidTest`：修复前 zh_02 “金金属”、zh_05 “利利用”；修复后重复消失（25.182 s）。
+- `Phase8CorpusAndroidTest`（90 片段）：zh base CER 6.41%（前 7.60%）、en base WER 10.68%（前 11.96%）；`Phase9CodeSwitch` 整体 CER 33.43%（前 33.59%）；`Phase9RealNoise` zh10dB 10.22%（前 11.45%）。
+- 联合回归 31/31；Lint 0 errors / 8 warnings。

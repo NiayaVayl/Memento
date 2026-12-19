@@ -544,3 +544,31 @@
 
 - P95 ≤ 500 ms 仍未达成（默认 ~1.27–1.43 s，早期首窗 ~0.81–0.97 s）；是否启用早期首窗需产品/真机决策，未擅自更改默认或技术路线。
 - 物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核仍未关闭。
+
+---
+
+## 2026-12-19 · Phase 12 跨窗重复 token 修复（流式拼装去重）
+
+### 1. 定位
+
+- 新增 `Phase12DuplicateDiagnosticAndroidTest`，逐窗口打印 6 段 FLEURS 中文（zh_01…zh_06）的 confirmed/partial。
+- 基线复现：`zh_02` 第 8 窗提交“金”后 final 窗口再提交“金” → “金金属”；`zh_05` 第 6 窗提交“利”后 final 窗口再提交“利” → “利利用”。
+- 原因：SenseVoice 对重叠音频重新解码，同一 token 在相邻窗口时间戳漂移；上一窗口已提交的边界 token 在下一窗口落到 commit cutoff 之后被再次追加。
+
+### 2. 修复
+
+- `SenseVoiceTranscriptAssembler.commitRange` 对候选 token 前缀去重：若候选 `text` 等于已提交最后 token 且 `candidate.startSec - lastCommitted.endSec <= 0.2s`，丢弃；更远的同文本 token 保留（`BOUNDARY_DUPLICATE_TOLERANCE_SEC = 0.2`）。
+- 新增 JVM 测试 2 个：`boundaryDuplicateToken_isDroppedWhenNextWindowReemitsIt`、`sameTokenWellPastBoundary_isKept`；JVM 总数 96/96。
+- 调试：新增两个测试初版场景构造有误（提交窗口与时间戳不匹配），改用 W2/W3/W4 明确窗口与时间戳后通过。
+
+### 3. 验证
+
+- 诊断测试修复后 `zh_02` = `…当然也是金属。`、`zh_05` = `…得到有效利用时…`（25.182 s）。
+- `Phase8CorpusAndroidTest`（90 片段，375.89 s）：zh base CER 6.41%（前 7.60%）、en base WER 10.68%（前 11.96%）、zh speed 10.10%、en speed 6.34%、zh noise 10.01%、en noise 14.08%、mixed20 CER 6.67%/WER 13.31%。
+- `Phase9CodeSwitch` 整体 CER 33.43%（前 33.59%）、英文 WER 61.63%（不变）；`Phase9RealNoise` zh10dB 10.22%（前 11.45%）、en10dB 13.19%（前 13.84%）、zh5dB 12.77%、en5dB 18.27%。
+- 联合回归 31/31（69.431 s）；JVM 96/96；Lint 0 errors / 8 warnings。
+- Release 重新构建：285,584,338 bytes，SHA-256 `2a0c750e11b5418726b9518d9b71ae0f82e872505952a6f567c63d7a936a0f24`（debug key）。
+
+### 4. 未关闭
+
+- 物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、P95 ≤ 500ms 首字延迟（Phase 11 早期首窗默认关闭）、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核、`MementoRecordingUiAndroidTest` 同进程 idling 超时（单独通过）。

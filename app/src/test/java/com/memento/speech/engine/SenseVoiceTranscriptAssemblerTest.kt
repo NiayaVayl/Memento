@@ -121,6 +121,43 @@ class SenseVoiceTranscriptAssemblerTest {
     }
 
     @Test
+    fun boundaryDuplicateToken_isDroppedWhenNextWindowReemitsIt() {
+        // W2's 世@3.25 is committed at cutoff 3.3 (end 3.31). W3 re-emits 世@3.35 (drift 0.04 s)
+        // and W3 is committed at cutoff 4.3 — without dedup the final text would contain "世世".
+        assembler.accept(window(0.0, 3.0, token(1, 0.5), token(2, 1.5)))
+        assembler.accept(window(0.3, 4.0, token(1, 0.5), token(2, 1.5), token(3, 3.25), token(4, 3.5)))
+        assembler.accept(
+            window(1.3, 5.0, token(2, 1.5), token(3, 3.35), token(4, 3.5), token(5, 4.5)),
+        )
+        val tick6 = assembler.accept(
+            window(2.3, 6.0, token(3, 3.35), token(4, 3.5), token(5, 4.5), token(6, 5.2)),
+        )
+        assertEquals("你好世界", tick6.confirmedText)
+        assertEquals("hello world", tick6.partialText)
+        val final = assembler.finish(null)
+        assertEquals("你好世界hello world", final.confirmedText)
+        assertEquals("", final.partialText)
+    }
+
+    @Test
+    fun sameTokenWellPastBoundary_isKept() {
+        assembler.accept(window(0.0, 3.0, token(1, 0.5), token(2, 1.5)))
+        assembler.accept(window(0.3, 4.0, token(1, 0.5), token(2, 1.5), token(3, 3.25), token(4, 3.5)))
+        assembler.accept(
+            window(1.3, 5.0, token(2, 1.5), token(3, 4.0), token(4, 4.2), token(5, 4.5)),
+        )
+        val tick6 = assembler.accept(
+            window(2.3, 6.0, token(3, 4.0), token(4, 4.2), token(5, 4.5), token(6, 5.2)),
+        )
+        // 世@4.0 is 0.69 s after the committed 世 (end 3.31) — beyond the 0.2 s tolerance, so it
+        // is treated as new speech rather than a boundary duplicate.
+        assertEquals("你好世世界", tick6.confirmedText)
+        assertEquals("hello world", tick6.partialText)
+        val final = assembler.finish(null)
+        assertEquals("你好世世界hello world", final.confirmedText)
+    }
+
+    @Test
     fun tokenAtTimeZeroIsNotLost() {
         assembler.accept(window(0.0, 3.0, token(1, 0.0)))
         assembler.accept(window(0.3, 4.0, token(1, 0.0)))

@@ -2,6 +2,25 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-19 · Phase 12 跨窗重复 token 修复（流式拼装去重）
+
+### Fixed
+
+- `SenseVoiceTranscriptAssembler.commitRange` 增加边界重复 token 判定：候选与已提交最后 token 文本相同且 `startSec - lastCommitted.endSec <= 0.2s` 时丢弃，消除流式中文跨窗重复（`金金属`、`利利用`）；更远的同文本 token 保留。常量 `BOUNDARY_DUPLICATE_TOLERANCE_SEC = 0.2`。
+- 新增 JVM 测试 2 个（边界重复丢弃、更远同文本保留），JVM **96/96**。
+
+### Added
+
+- `Phase12DuplicateDiagnosticAndroidTest`：逐窗口打印 6 段 FLEURS 中文 confirmed/partial 的诊断测试（非精度门禁）。
+
+### Verification
+
+- 诊断：修复前 `zh_02` `…金金属。`、`zh_05` `…利利用时…`；修复后 `…金属。`、`…有效利用时…`（25.182 s）。
+- `Phase8CorpusAndroidTest`（90 片段，375.89 s）：zh base CER **6.41%**（前 7.60%）、en base WER **10.68%**（前 11.96%）、zh speed 10.10%、en speed 6.34%、zh noise 10.01%、en noise 14.08%、mixed20 CER 6.67%/WER 13.31%。
+- `Phase9CodeSwitch` 整体 CER 33.43%、英文 WER 61.63%（基本不变）；`Phase9RealNoise` zh10dB 10.22%、en10dB 13.19%、zh5dB 12.77%、en5dB 18.27%。
+- 联合回归 31/31（69.431 s）；Lint 0 errors / 8 warnings。
+- Release 重新构建：285,584,338 bytes，SHA-256 `2a0c750e11b5418726b9518d9b71ae0f82e872505952a6f567c63d7a936a0f24`（仍 debug key）。
+
 ## [Unreleased] - 2026-12-19 · Phase 11 首字输出延迟诊断（早期首窗，默认关闭）
 
 ### Added
