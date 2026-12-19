@@ -5,8 +5,8 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 10 · 可选原始录音保存（WAV）完成；物理 ARM64 真机、真人直接麦克风、真实耗电与最终验收仍未关闭**  
-> Phase 0–7 已交付可构建工程、离线本地识别、Room 便签、完整 UI、异常恢复、离线集成验证与 **Release 1.0.0**；Phase 8 把真实语料扩到 30 中文 + 20 英文 FLEURS（中文 CER 7.60%、英文 WER 11.96%，90 片段）；Phase 9 补充 SEAME 20 段自然句内中英混说（整体 CER **33.59%**、英文 WER **61.63%**，确认自然混说不可用）与 6 段真实 crowd noise 40 段混合评估（10dB 中文 CER 11.45%/英文 WER 13.84%，5dB 13.79%/18.61%）。Phase 10 关闭“可选原始录音保存”实现缺口：设置开关（默认关闭）、`filesDir/audio/recording_<ts>.wav` 实时写入（16kHz mono PCM16）、`audioPath` 随便签保存、详情页真实播放、删除便签与孤立文件清理；Debug 真实录音 19.4s 产出 620,588 bytes 合法 WAV 并可播放，Release 重新构建（285,584,338 bytes，SHA-256 `41af8f5f…`）。**仍未解决：物理 ARM64 真机直接语音、真人直接对麦克风演示、真实耗电/发热/蓝牙/音频焦点、低内存设备风险、首次输出约 1s 未达 ≤500ms、Release APK 为 debug-key 本地签名、SenseVoice 许可证复核。** 所有识别均为真实本地模型，不存在模拟识别或伪造便签。
+> **当前状态：Phase 11 · 首字输出延迟诊断（早期首窗，默认关闭）；物理 ARM64 真机、真人直接麦克风、真实耗电与最终验收仍未关闭**  
+> Phase 0–7 已交付可构建工程、离线本地识别、Room 便签、完整 UI、异常恢复、离线集成验证与 **Release 1.0.0**；Phase 8 把真实语料扩到 30 中文 + 20 英文 FLEURS（中文 CER 7.60%、英文 WER 11.96%，90 片段）；Phase 9 补充 SEAME 20 段自然句内中英混说（整体 CER **33.59%**、英文 WER **61.63%**，确认自然混说不可用）与 6 段真实 crowd noise 40 段混合评估（10dB 中文 CER 11.45%/英文 WER 13.84%，5dB 13.79%/18.61%）；Phase 10 启用可选原始录音保存（WAV）；Phase 11 验证可选早期首窗：实时 20ms 节拍下首字墙钟延迟从 **1269–1427 ms** 降到 **814–970 ms**，最终转写与基线一致（默认关闭；**P95 ≤ 500 ms 仍未达成**）。**仍未解决：物理 ARM64 真机直接语音、真人直接对麦克风演示、真实耗电/发热/蓝牙/音频焦点、低内存设备风险、首字延迟未达 ≤500ms、Release APK 为 debug-key 本地签名、SenseVoice 许可证复核。** 所有识别均为真实本地模型，不存在模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
 
@@ -148,6 +148,19 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - **已知问题**：`MementoRecordingUiAndroidTest` 与其他 Compose 测试同进程运行时出现 Compose idling 超时（单独运行 1/1 通过）。
 - 复现与细节见 [phase10/README.md](phase10/README.md)；截图 `docs/screenshots/phase10-*.png`。
 - **仍未关闭**：物理 ARM64 真机、真人直接对麦克风演示、真实耗电/发热/耳机/蓝牙/来电/音频焦点、低内存设备风险（PSS ~1.2–1.35GB）、首次输出约 1s（未达 P95≤500ms）、中文跨窗重复、Release debug-key 签名、SenseVoice 许可证复核；自然句内中英混说已确认为模型限制。
+
+## Phase 11 · 首字输出延迟诊断（早期首窗）
+
+- **问题**：默认 `stride=1000ms`、`window=3700ms`、`guard=700ms`，首个窗口需等音频 1s 才解码；P95 ≤ 500 ms 未达。
+- **实现**：`AsrEngineConfig.earlyFirstWindowMs: Int = 0`（默认关闭，不改变生产行为）与 `earlyFirstWindowSamples`；`SenseVoiceStreamingEngine` 启用时先在 `earlyFirstWindowMs` 解码一次 provisional 首窗，随后回到 `strideSamples` 网格（1s、2s…），后续窗口/提交/最终转写与基线一致。JVM 新增 2 个测试，总数 **94/94**。
+- **结果**（`Phase11FirstOutputLatencyAndroidTest`，AVD x86_64，6 段 FLEURS）：
+  - 加速喂入：**OK，93.639 s**；500/800/900 ms 首次非空音频时间分别 500/800/900 ms；最终文本与基线一致；RTF 0.3834→0.4182–0.4254。
+  - 实时 20ms 节拍：**OK，110.712 s**；默认首字墙钟 **1269–1427 ms**（音频 1000 ms + 推理约 0.27–0.43 s）；500 ms 早期首窗 **814–970 ms**。
+  - 早期首窗首段 partial 很短/不稳定（`Okay.`/`Yeah.`/`.`/`The cabbbage.`），只改善出现时间，不提升首窗内容质量。
+- **结论**：早期首窗把首字从 ~1.3 s 降到 ~0.9 s，**仍未达到 P95 ≤ 500 ms**；默认保持关闭，是否启用需产品/真机决策，未擅自更换技术路线。
+- **回归**：联合回归 **31/31**（70.74 s）；Lint 0 errors / 8 warnings；Release 未重建（仍为 Phase 10 的 285,584,338 bytes，SHA-256 `41af8f5f…`）。
+- 复现与细节见 [phase11/README.md](phase11/README.md)。
+- **仍未关闭**：物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核、`MementoRecordingUiAndroidTest` 同进程 idling 超时（单独通过）。
 
 ## Phase 2 · 音频采集（AudioRecorder 模块完成）
 
@@ -413,6 +426,7 @@ Memento/
 ├── phase8/                                 # Phase 8 验收补测：FLEURS 扩展语料、主机麦克风与线程探测
 ├── phase9/                                 # Phase 9 自然中英混说（SEAME）与真实环境噪声评估
 ├── phase10/                                # Phase 10 可选原始录音保存（WAV）与验收收尾
+├── phase11/                                # Phase 11 首字输出延迟诊断（早期首窗）
 ├── app/schemas/                            # Room 导出 schema（v1，用于后续迁移）
 ├── scripts/
 │   ├── build.sh                            # Git Bash / MSYS2 构建入口
@@ -440,10 +454,11 @@ Memento/
 | [phase8/README.md](phase8/README.md) | Phase 8 最终验收补测：30 中文/20 英文 FLEURS、90 片段评测、主机麦克风与线程探测 |
 | [phase9/README.md](phase9/README.md) | Phase 9 自然中英混说（SEAME 20 段）与真实环境噪声（40 段）评估结果与复现 |
 | [phase10/README.md](phase10/README.md) | Phase 10 可选原始录音保存（WAV）、详情播放、删除/孤儿清理与验证结果 |
+| [phase11/README.md](phase11/README.md) | Phase 11 首字输出延迟诊断（早期首窗）：实现、结果、限制与复现 |
 | [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（Phase 3 已按方案 A 实现：预处理/张量/解码/滑窗/错误/性能） |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | **Phase 4/5 数据库设计：notes 表、DAO/Repository 契约、自动保存/编辑/删除/历史/搜索、Phase 5 调度接线与验证记录** |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | 各阶段测试计划（含 Phase 5 执行记录） |
-| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–10 测试结果、环境记录与已知问题 |
+| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | Phase 0–11 测试结果、环境记录与已知问题 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 阶段决策、问题与解决过程 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 版本变更记录 |
 
@@ -462,6 +477,7 @@ Memento/
 | Phase 8 | 最终验收补测（非原计划新增阶段） | ⚠️ 30 中文/20 英文 FLEURS + 90 片段补测完成；主机麦克风仅验证输入链路；真机直接语音、自然混说、真实噪声/耗电仍未关闭 |
 | Phase 9 | 自然中英混说与真实噪声评估（非原计划新增阶段） | ⚠️ SEAME 20 段句内混说（整体 CER 33.59%，不可用）与真实 crowd noise 40 段评估完成；真机/真人/耗电/许可证仍未关闭 |
 | Phase 10 | 可选原始录音保存与验收收尾（非原计划新增阶段） | ✅ 设置开关/WAV 写入/详情播放/删除与孤儿清理完成；JVM 92/92、联合仪器 31/31；真机/真人/耗电/许可证仍未关闭 |
+| Phase 11 | 首字输出延迟诊断（非原计划新增阶段） | ⚠️ 早期首窗默认关闭；实时首字 1.27–1.43s→0.81–0.97s，最终转写一致；P95 ≤ 500ms 仍未达成 |
 
 **Phase 1 选型已确认（方案 A）；Phase 2–7 已完成真实测试与 Release 1.0.0。Phase 8 扩展语料至 30 中文/20 英文 FLEURS 并完成 90 片段评测；Phase 9 补测自然句内中英混说与真实环境噪声。结论：**自然句内中英混说在 SenseVoice-Small 上不可用（20 段 SEAME 整体 CER 33.59%、英文 WER 61.63%，17/20 部分输出中英文但错误严重）**；真实 crowd noise 下 10dB zh CER 11.45%/en WER 13.84%，5dB 13.79%/18.61%，可用但准确率下降。项目仍未满足最终验收的全部条件：缺少物理 ARM64 真机、真人直接对麦克风的中文/英文演示、真实耗电/低内存设备验证，且 SenseVoice 许可证仍需发布前复核、自然混说需在最终报告中明确为模型限制。详见 `phase9/README.md`、README 顶部与 `docs/TEST_REPORT.md` §19，不应宣称项目已完全通过最终验收。**
 

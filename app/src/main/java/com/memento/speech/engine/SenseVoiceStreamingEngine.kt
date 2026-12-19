@@ -131,7 +131,14 @@ class SenseVoiceStreamingEngine(
                         _results.value = assembler.accept(window)
                     }
                     lastProcessedEndSample = end
-                    nextWindowEndSample += config.strideSamples
+                    // With an optional early first window, the next tick returns to the regular
+                    // stride grid (stride, 2*stride, ...) so committed/final windows are identical
+                    // to a session without the early window.
+                    nextWindowEndSample = if (nextWindowEndSample < config.strideSamples) {
+                        config.strideSamples.toLong()
+                    } else {
+                        nextWindowEndSample + config.strideSamples
+                    }
                     // Only the trailing window (plus any unprocessed audio) can be needed by the
                     // next/final window. Dropping older samples keeps memory bounded on long sessions
                     // while all timestamps remain absolute session positions.
@@ -343,7 +350,11 @@ class SenseVoiceStreamingEngine(
         assembler.reset()
         resetAudioBuffer()
         audio = FloatArray(0)
-        nextWindowEndSample = config.strideSamples.toLong()
+        nextWindowEndSample = if (config.earlyFirstWindowMs > 0) {
+            config.earlyFirstWindowSamples.toLong()
+        } else {
+            config.strideSamples.toLong()
+        }
     }
 
     private fun failInitialization(code: AsrEngineError, message: String?, cause: Throwable?): Result<Unit> {

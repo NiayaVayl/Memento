@@ -145,3 +145,9 @@
 - 手动：Debug 真实录音 19.4s 生成 620,588 bytes 合法 WAV（`file`: WAV audio, LE, 16-bit, mono, 16000 Hz, PCM），详情可播放，删除后 DB 与 WAV 均清理；Release 开启开关后录音 13s 可显示并播放原始录音，无崩溃。
 - 产物：Release 285,584,338 bytes（SHA-256 `41af8f5f…`）、Debug 298,900,765 bytes、test 23,246,405 bytes。
 - 未关闭：物理 ARM64 真机/真人直接麦克风、真实耗电/低内存、首次输出约 1s、自然混说不可用、debug-key 签名、许可证复核；`MementoRecordingUiAndroidTest` 与其他 Compose 测试同进程时出现 idling 超时（单独通过）。
+
+**Phase 11 补测执行记录（2026-12-19）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §21 与 [phase11/README.md](../phase11/README.md)。
+- 早期首窗诊断：新增 `AsrEngineConfig.earlyFirstWindowMs`（默认 0，不改变生产行为）；JVM 新增 2 个测试，总数 **94/94**。
+- `Phase11FirstOutputLatencyAndroidTest`：加速喂入 **OK，93.639 s**（6 段，500/800/900 ms 最终转写与基线完全一致）；实时节奏 **OK，110.712 s**（默认首字 1269–1427 ms，500 ms 早期首窗 814–970 ms）。
+- 联合回归 **31/31**（70.74 s）；Lint 0 errors / 8 warnings。Release 未重建。
+- 结论：早期首窗可将首字从 ~1.3 s 降至 ~0.9 s，但 P95 ≤ 500 ms 仍未达成；默认关闭，未擅自更换技术路线。

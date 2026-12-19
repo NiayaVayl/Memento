@@ -175,6 +175,59 @@ class SenseVoiceStreamingEngineTest {
     }
 
     @Test
+    fun earlyFirstWindow_onlyAddsProvisionalFirstTick_andKeepsFinalTranscript() = runBlocking {
+        val baselineRunner = FakeRunner(tokenId = 3)
+        val baseline = SenseVoiceStreamingEngine(environment(baselineRunner))
+        val earlyRunner = FakeRunner(tokenId = 3)
+        val early = SenseVoiceStreamingEngine(
+            environment(earlyRunner),
+            config = AsrEngineConfig(earlyFirstWindowMs = 500),
+        )
+        assertTrue(baseline.initialize().isSuccess)
+        assertTrue(early.initialize().isSuccess)
+        assertTrue(baseline.startSession().isSuccess)
+        assertTrue(early.startSession().isSuccess)
+
+        val audio = sine(2.5)
+        // Before 1 s the baseline has no window; the early config already produced one at 500 ms.
+        val baselineBefore = feed(baseline, audio.copyOfRange(0, 12_800))
+        assertEquals(0, baseline.performance.value.windowCount)
+        assertEquals("", baselineBefore.text)
+        val earlyBefore = feed(early, audio.copyOfRange(0, 12_800))
+        assertEquals(1, early.performance.value.windowCount)
+        assertEquals("你", earlyBefore.text)
+
+        // 2.5 s: early ticks are at 0.5, 1.0, 2.0 s; baseline ticks are at 1.0, 2.0 s.
+        feed(baseline, audio.copyOfRange(12_800, audio.size))
+        feed(early, audio.copyOfRange(12_800, audio.size))
+        assertEquals(2, baseline.performance.value.windowCount)
+        assertEquals(3, early.performance.value.windowCount)
+
+        val baselineFinal = baseline.finishSession()
+        val earlyFinal = early.finishSession()
+        assertTrue(baselineFinal.isFinal)
+        assertTrue(earlyFinal.isFinal)
+        assertEquals(baselineFinal.confirmedText, earlyFinal.confirmedText)
+        assertEquals(baselineFinal.text, earlyFinal.text)
+        baseline.close()
+        early.close()
+    }
+
+    @Test
+    fun earlyFirstWindow_zeroIsDefault_andInvalidValuesAreRejected() {
+        assertEquals(0, AsrEngineConfig().earlyFirstWindowMs)
+        assertEquals(8_000, AsrEngineConfig(earlyFirstWindowMs = 500).earlyFirstWindowSamples)
+        assertTrue(
+            runCatching { AsrEngineConfig(earlyFirstWindowMs = 1_000) }.isFailure,
+        )
+        assertTrue(
+            runCatching { AsrEngineConfig(earlyFirstWindowMs = -1) }.isFailure,
+        )
+        // Any non-negative value below the stride maps to whole samples at 16 kHz.
+        assertEquals(2_400, AsrEngineConfig(earlyFirstWindowMs = 150).earlyFirstWindowSamples)
+    }
+
+    @Test
     fun inferenceFailure_preservesConfirmedText_andAllowsAnotherSession() = runBlocking {
         val runner = FakeRunner(tokenId = 3, failOnCall = 5)
         val engine = engine(runner)

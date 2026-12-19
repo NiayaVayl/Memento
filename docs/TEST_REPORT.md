@@ -757,3 +757,46 @@ Phase 5 新增 4 个：
 - **Compose idling 超时**：`MementoRecordingUiAndroidTest` 与其它 Compose 测试（`SenseVoiceEngineAndroidTest` / `AudioRecorderAndroidTest`）同进程运行时，在等待录音页语义节点时出现 `ComposeNotIdleException`/`Compose-Espresso link` 超时；该测试单独运行 **1/1 通过**（168.909 s）。这是测试进程资源/空闲判定问题，需在最终验收前进一步隔离或拆分运行。
 - **重试保存竞态**：最初 `retrySave()` 在上一 `stopJob` 清理 WAV 前执行，导致重试失败；已改为等待上一 `stopJob` 完成后再保存（`previousStop?.join()`），并将 `Finishing` 状态同步置位；单独与联合测试均通过。
 - 仍未关闭的最终验收项（与 Phase 9 相同）：物理 ARM64 真机与真人直接麦克风演示；真实耗电/发热、蓝牙/耳机/来电/音频焦点、低内存设备 OOM 风险；首次输出约 1s（未达 P95≤500ms）；中文跨窗重复；自然句内中英混说已确认不可用（模型限制）；Release debug-key 本地签名；SenseVoice 上游 FunASR MODEL_LICENSE 发布前复核。
+
+## 21. Phase 11 · 首字输出延迟诊断（早期首窗）（2026-12-19）
+
+### 21.1 背景与实现
+
+- 目标 P95 ≤ 500 ms 一直未达成：默认 `stride=1000ms`、`window=3700ms`、`guard=700ms`，首个窗口要到音频 1s 才解码。
+- 新增 `AsrEngineConfig.earlyFirstWindowMs: Int = 0`（默认 0 = 不启用）与 `earlyFirstWindowSamples`；`SenseVoiceStreamingEngine` 在启用时先于 `earlyFirstWindowSamples` 解码一次 provisional 首窗，随后回到 `strideSamples` 网格（1s、2s…），后续窗口/提交/最终转写与基线一致。
+- 生产 `RecordingViewModel` 未启用该参数，默认行为不变。
+- 新增 JVM 测试 2 个（早期首窗只增加一个 provisional tick 且最终转写一致；默认 0/500ms=8000 samples/1000ms 与负数被拒绝）；JVM **94/94**。
+- 新增仪器诊断 `Phase11FirstOutputLatencyAndroidTest`（两个方法）。
+
+### 21.2 加速喂入诊断（引擎下限）
+
+`measureEarlyFirstWindowLatencyAndTranscriptStability`：**OK (1 test)，93.639 s**；6 段 FLEURS（3 zh + 3 en）。
+
+| 早期首窗 | 首次非空音频时间 | 首次墙钟（6 段排序） | 最终 zh CER / en WER | RTF |
+|---|---:|---|---:|---:|
+| 0 ms（默认） | 全部 1000 ms | 301–441 ms | 0.1150 / 0.0937 | 0.3834 |
+| 500 ms | 全部 500 ms | 307–409 ms | 0.1150 / 0.0937 | 0.4182 |
+| 800 ms | 全部 800 ms | 284–463 ms | 0.1150 / 0.0937 | 0.4254 |
+| 900 ms | 全部 900 ms | 329–434 ms | 0.1150 / 0.0937 | 0.4227 |
+
+- 最终文本与基线一致：500/600 ms 的 `STABILITY sameText=true`（12 段对比）；800/900 ms 的最终文本亦逐段一致（6 段）。
+- 早期 partial 很短/不稳定（`Okay.`/`Yeah.`/`.`/`The cabbbage.`），只改善“有字出现”的时间，不提升首窗内容质量。
+
+### 21.3 真实实时节奏诊断（按 20 ms 节拍）
+
+`measureRealTimePacedFirstOutputLatency`：**OK (1 test)，110.712 s**。
+
+| 配置 | 首次非空音频时间 | 首次墙钟延迟（6 段排序） |
+|---|---:|---|
+| 默认 0 ms | 1000 ms | **1269–1427 ms** |
+| 早期 500 ms | 500 ms | **814–970 ms** |
+
+- 真实节奏下默认首字实际延迟约 1.27–1.43 s；500 ms 早期首窗可降至约 0.81–0.97 s，**仍未达到 P95 ≤ 500 ms**。
+- 早期首窗增加约 1 个窗口推理（RTF 约 0.38→0.42），长会话成本需真机评估。
+- 结论：默认保持关闭；是否开启需产品/真机决策；未擅自更换模型或技术路线。
+
+### 21.4 回归与产物
+
+- JVM **94/94**；联合回归（Room + UI flow + Pipeline + Navigation）**31/31**，70.74 s；Lint 0 errors / 8 warnings。
+- Debug/Test APK 重新构建；Release 1.0.0 未因默认关闭的配置扩展重建（仍为 Phase 10 的 285,584,338 bytes，SHA-256 `41af8f5fa888233de3d8694c7d6db2981d0219a741a92b9f62f3363d734adf33`）。
+- 仍未关闭：物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核、`MementoRecordingUiAndroidTest` 同进程 idling 超时（单独通过）。

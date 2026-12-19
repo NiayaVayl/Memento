@@ -2,6 +2,28 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-19 · Phase 11 首字输出延迟诊断（早期首窗，默认关闭）
+
+### Added
+
+- `AsrEngineConfig.earlyFirstWindowMs: Int = 0`（默认关闭）与 `earlyFirstWindowSamples`；校验 ≥0、< stride、整样本数。
+- `SenseVoiceStreamingEngine` 支持可选 provisional 首窗：启用时先在 `earlyFirstWindowMs` 解码一次，随后回到 `strideSamples` 网格（1s、2s…），后续窗口/提交/最终转写与基线一致。生产默认未启用。
+- JVM 测试 2 个：`earlyFirstWindow_onlyAddsProvisionalFirstTick_andKeepsFinalTranscript`、`earlyFirstWindow_zeroIsDefault_andInvalidValuesAreRejected`。
+- 诊断测试 `Phase11FirstOutputLatencyAndroidTest`（加速喂入 + 实时 20ms 节拍两个方法）。
+
+### Verification
+
+- JVM **94/94**；联合回归 **31/31**（70.74 s）；Lint 0 errors / 8 warnings。
+- 加速喂入（6 段 FLEURS）：500/800/900 ms 首次非空音频时间分别 500/800/900 ms；最终文本与基线一致；RTF 0.3834→0.4182–0.4254。
+- 实时节奏：默认配置首字墙钟 **1269–1427 ms**（音频 1000 ms + 推理约 0.27–0.43 s）；500 ms 早期首窗 **814–970 ms**。**P95 ≤ 500 ms 仍未达成**。
+- 早期首窗首段 partial 很短/不稳定（`Okay.`/`Yeah.`/`.`/`The cabbbage.`），只改善出现时间。
+- Release 未重建（默认关闭的配置扩展，产物仍为 Phase 10 的 285,584,338 bytes，SHA-256 `41af8f5f…`）；Debug/Test APK 已重建。
+
+### Not yet closed
+
+- P95 ≤ 500 ms 未达成；是否启用早期首窗需产品/真机决策，未擅自更改默认或技术路线。
+- 物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核、`MementoRecordingUiAndroidTest` 同进程 idling 超时（单独通过）。
+
 ## [Unreleased] - 2026-12-19 · Phase 10 可选原始录音保存（WAV）与验收收尾
 
 ### Added
