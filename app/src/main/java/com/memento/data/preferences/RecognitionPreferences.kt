@@ -19,7 +19,7 @@ enum class RecognitionLanguage(
     }
 }
 
-/** Small local preferences store for recognition settings. No network access. */
+/** Small local preferences store for recognition/recording settings. No network access. */
 class RecognitionPreferences(context: Context) {
     private val preferences = context.applicationContext
         .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
@@ -31,8 +31,16 @@ class RecognitionPreferences(context: Context) {
         preferences.edit { putString(KEY_LANGUAGE, language.storageValue) }
     }
 
+    /** Whether a recording session should also persist its original WAV audio (opt-in, local). */
+    fun getSaveAudio(): Boolean = preferences.getBoolean(KEY_SAVE_AUDIO, false)
+
+    fun setSaveAudio(enabled: Boolean) {
+        preferences.edit { putBoolean(KEY_SAVE_AUDIO, enabled) }
+    }
+
     private companion object {
         const val PREFERENCES_NAME = "memento_settings"
         const val KEY_LANGUAGE = "recognition_language"
+        const val KEY_SAVE_AUDIO = "save_audio"
     }
 }

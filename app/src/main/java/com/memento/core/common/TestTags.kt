@@ -24,6 +24,7 @@ object TestTags {
     const val RECORDING_PERMISSION_GRANT = "recording_permission_grant"
     const val RECORDING_OPEN_SETTINGS = "recording_open_settings"
     const val RECORDING_RETRY_SAVE = "recording_retry_save"
+    const val RECORDING_AUDIO_WARNING = "recording_audio_warning"
 
     // History
     const val HISTORY_SCREEN = "history_screen"
@@ -50,6 +51,8 @@ object TestTags {
     const val NOTE_NOT_FOUND = "note_not_found"
     const val NOTE_SAVE_STATUS = "note_save_status"
     const val NOTE_DELETE_CONFIRM = "note_delete_confirm"
+    const val NOTE_AUDIO_ROW = "note_audio_row"
+    const val NOTE_AUDIO_BUTTON = "note_audio_button"
 
     // Settings
     const val SETTINGS_SCREEN = "settings_screen"
@@ -58,6 +61,7 @@ object TestTags {
     const val SETTINGS_LANGUAGE_DIALOG = "settings_language_dialog"
     const val SETTINGS_DELETE_DIALOG = "settings_delete_dialog"
     const val SETTINGS_DELETE_CONFIRM = "settings_delete_confirm"
+    const val SETTINGS_SAVE_AUDIO_ROW = "settings_save_audio_row"
 
     fun noteItem(id: Long): String = "note_item_$id"
     fun historyNoteItem(id: Long): String = "history_note_item_$id"

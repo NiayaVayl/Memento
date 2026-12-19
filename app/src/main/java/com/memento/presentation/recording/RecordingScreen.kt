@@ -350,6 +350,15 @@ private fun TranscriptCard(
                 color = MementoColors.Error,
             )
         }
+        state.audioWarning?.let { detail ->
+            Spacer(Modifier.height(MementoDimens.Space16))
+            Text(
+                text = stringResource(R.string.recording_audio_warning, detail),
+                style = MaterialTheme.typography.bodySmall,
+                color = MementoColors.Error,
+                modifier = Modifier.testTag(TestTags.RECORDING_AUDIO_WARNING),
+            )
+        }
     }
 }
 

@@ -711,3 +711,49 @@ Phase 5 新增 4 个：
 - 物理 ARM64 真机（真实加载/RTF/PSS/长时录音/发热/真实耗电）未测；真人直接对麦克风的中文/英文演示未完成。
 - 真实耗电、蓝牙/有线耳机、来电/音频焦点、低内存设备 OOM 风险（PSS ~1.2–1.35GB）、首次输出约 1s（未达 P95≤500ms）、中文跨窗重复、Release APK debug-key 本地签名、SenseVoice 上游许可证复核仍未关闭。
 - 自然句内中英混说已由真实 SEAME 语料确认不可用；最终报告需明确列为模型能力限制，而非测试缺口。
+
+## 20. Phase 10 · 可选原始录音保存（WAV）与验收收尾（2026-12-19）
+
+### 20.1 实现范围
+
+- 设置 → 录音新增「保存原始录音」开关（默认关闭，`memento_settings/save_audio`），点击即时持久化，下一段录音生效。
+- `PcmWavWriter`（纯 Kotlin + `java.io`）：向 `filesDir/audio/recording_<ts>.wav` 同步追加 16 kHz mono PCM16 数据，标准 44 字节 RIFF/WAVE 头；每 1.5 s 自动保存 tick 回写头长度，进程被杀后的残留 WAV 仍可播放；写入失败不中断识别，录音页显示「原始录音写入失败」。
+- `RecordingViewModel`：周期 `saveProgress` 与最终 `finish` 携带 `audioPath`；保存失败可重试时保留 WAV 与路径，重试成功仍指向同一文件；无确认文字的异常中断不建便签并删除部分 WAV；新录音开始且开关开启时调用 `CleanupOrphanAudioUseCase` 清理未被任何便签引用的孤立 WAV。
+- `NoteDetailScreen`：有 `audioPath` 且文件存在时显示「原始录音 · WAV · 16 kHz」卡片和播放/停止按钮，使用系统 `MediaPlayer` 真实播放，播完/出错/离开页面释放；失败 Toast。
+- 删除单条便签沿用 `NoteRepositoryImpl` 的受管目录清理；设置页“删除全部便签”逐条删除同样清理 WAV。
+- 测试接缝：`RecordingViewModel` 可注入 `audioDirectory`（生产为 `filesDir/audio`）；`MementoUiFlowTest` / `RecordingPipelineAndroidTest` 的偏好改用 `targetContext` 并在 `@After` 重置 `save_audio`。
+
+### 20.2 测试结果（AVD `memento_api36`，Android 16/API 36/x86_64）
+
+| 测试 | 结果 |
+|---|---|
+| JVM 单元测试（含新增 `PcmWavWriterTest` 3、`CleanupOrphanAudioUseCaseTest` 3） | **92/92 通过** |
+| `NoteDatabaseAndroidTest` | **9/9** |
+| `MementoUiFlowTest`（含新增开关持久化/详情录音卡片/播放停止/删除清理） | **4/4** |
+| `RecordingPipelineAndroidTest`（含新增 5 个音频保存/恢复/重试用例） | **12/12**，77.376 s |
+| `MementoNavigationTest` | **6/6** |
+| 联合回归 `NoteDatabase + MementoUiFlow + RecordingPipeline + Navigation` | **31/31**，182.902 s |
+| `MementoRecordingUiAndroidTest`（真实 AudioRecord + 引擎 + 自动保存） | **1/1**（单独运行 168.909 s 通过；与其它 Compose 测试同进程时曾出现 Compose idling 超时，见 §20.4） |
+| `SenseVoiceEngineAndroidTest` | **1/1** |
+| `AudioRecorderAndroidTest` | **1/1** |
+| Android Lint | **0 errors / 8 warnings**（7 条依赖更新提示 + 既有 `ObsoleteSdkInt`） |
+
+真实设备/模拟器手动验证：
+- Debug 包：设置开启 → 真实录音 19.4 s → 详情显示「原始录音」行；点击「播放录音」切换为「停止播放」（logcat 显示 `MediaPlayerService` 创建播放器）；DB `audioPath=/data/user/0/com.memento.app/files/audio/recording_1797666815808.wav`，文件 620,588 bytes；`file` 识别为 `WAV audio, LE, 16-bit, mono, 16000 Hz, PCM`；删除便签后 DB 行与 WAV 均消失。
+- Release 包（1.0.0，R8）：安装启动正常；关闭时录音不产生 WAV；开启后真实录音 13 s → 详情显示「原始录音」行并可播放，无崩溃/类缺失。
+- 截图：`docs/screenshots/phase10-settings-save-audio.png`、`phase10-note-audio-detail.png`、`phase10-note-audio-playing.png`、`phase10-release-audio-detail.png`、`phase10-release-settings.png`。
+
+### 20.3 产物
+
+| 项 | 值 |
+|---|---|
+| Release APK（Phase 10 重新构建） | **285,584,338 bytes**；SHA-256 `41af8f5fa888233de3d8694c7d6db2981d0219a741a92b9f62f3363d734adf33`；versionName 1.0.0 / versionCode 2；仍为 debug keystore 本地验收签名 |
+| Debug APK | **298,900,765 bytes** |
+| 测试 APK | **23,246,405 bytes** |
+| 模型 | SenseVoice-Small Q8（257,388,128 bytes）随 Release/Debug 打包；无 INTERNET 权限 |
+
+### 20.4 已知问题与未关闭项
+
+- **Compose idling 超时**：`MementoRecordingUiAndroidTest` 与其它 Compose 测试（`SenseVoiceEngineAndroidTest` / `AudioRecorderAndroidTest`）同进程运行时，在等待录音页语义节点时出现 `ComposeNotIdleException`/`Compose-Espresso link` 超时；该测试单独运行 **1/1 通过**（168.909 s）。这是测试进程资源/空闲判定问题，需在最终验收前进一步隔离或拆分运行。
+- **重试保存竞态**：最初 `retrySave()` 在上一 `stopJob` 清理 WAV 前执行，导致重试失败；已改为等待上一 `stopJob` 完成后再保存（`previousStop?.join()`），并将 `Finishing` 状态同步置位；单独与联合测试均通过。
+- 仍未关闭的最终验收项（与 Phase 9 相同）：物理 ARM64 真机与真人直接麦克风演示；真实耗电/发热、蓝牙/耳机/来电/音频焦点、低内存设备 OOM 风险；首次输出约 1s（未达 P95≤500ms）；中文跨窗重复；自然句内中英混说已确认不可用（模型限制）；Release debug-key 本地签名；SenseVoice 上游 FunASR MODEL_LICENSE 发布前复核。

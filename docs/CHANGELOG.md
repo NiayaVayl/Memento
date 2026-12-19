@@ -2,6 +2,34 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-19 · Phase 10 可选原始录音保存（WAV）与验收收尾
+
+### Added
+
+- 设置 → 录音 →「保存原始录音」开关（默认关闭，`save_audio` 持久化到 `memento_settings`）。
+- `speech/audio/PcmWavWriter.kt`：流式写出 16 kHz mono PCM16 WAV（`filesDir/audio/recording_<ts>.wav`），周期回写 RIFF/data 长度，异常可删除部分文件。
+- `domain/usecase/CleanupOrphanAudioUseCase.kt`：新录音开始（开关开启）时清理 `filesDir/audio` 内未被便签引用的孤立 WAV。
+- 便签详情页「原始录音」卡片与播放/停止按钮（系统 `MediaPlayer` 真实播放，播完/出错/离开释放）。
+- `RecordingViewModel` 新增可注入 `audioDirectory`；周期保存/最终保存/重试保存携带 `audioPath`；WAV 写入失败显示「原始录音写入失败」但不中断识别。
+- 新测试：`PcmWavWriterTest` 3、`CleanupOrphanAudioUseCaseTest` 3；`MementoUiFlowTest` 新增设置开关/详情录音/播放/删除清理；`RecordingPipelineAndroidTest` 新增 5 个音频保存/中断恢复/重试用例。
+
+### Fixed
+
+- `retrySave()` 竞态：等待上一 `stopJob` 清理完成后再写库，且同步进入 `Finishing`；保存失败可重试时保留已 finalize 的 WAV 与路径。
+- 无确认文字的异常中断不再遗留部分 WAV；取消/重建/离开未保存会话会中止并删除部分 WAV。
+- 移除设置页版本字符串中的「Phase 5」硬编码（只显示版本号）。
+
+### Verification
+
+- JVM **92/92**；`NoteDatabaseAndroidTest` 9/9；`MementoUiFlowTest` 4/4；`RecordingPipelineAndroidTest` 12/12（77.376s）；`MementoNavigationTest` 6/6；联合回归 **31/31**（182.902s）；`MementoRecordingUiAndroidTest` 单独 1/1；`SenseVoiceEngineAndroidTest` 1/1；`AudioRecorderAndroidTest` 1/1；Lint 0 errors/8 warnings。
+- Debug 真实录音 19.4s：`recording_<ts>.wav` 620,588 bytes，`file` 识别为 `WAV audio, LE, 16-bit, mono, 16000 Hz, PCM`；详情页可播放；删除便签后 DB 行与 WAV 均清除。Release 包开启开关后真实录音 13s，详情显示并可播放原始录音，无崩溃。
+- 产物：Release 1.0.0 重新构建 **285,584,338 bytes**，SHA-256 `41af8f5fa888233de3d8694c7d6db2981d0219a741a92b9f62f3363d734adf33`（仍 debug key）；Debug 298,900,765 bytes；test 23,246,405 bytes。
+
+### Known issues / not yet closed
+
+- `MementoRecordingUiAndroidTest` 与其它 Compose 测试同进程时出现 Compose idling 超时（单独运行通过）。
+- 物理 ARM64 真机/真人直接麦克风演示、真实耗电/发热/蓝牙/耳机/音频焦点、低内存设备 OOM 风险、首次输出约 1s、中文跨窗重复、Release debug-key 签名、SenseVoice 许可证复核仍未关闭；自然句内中英混说已确认不可用。
+
 ## [Unreleased] - 2026-12-17 · Phase 9 自然中英混说与真实环境噪声评估
 
 ### Added

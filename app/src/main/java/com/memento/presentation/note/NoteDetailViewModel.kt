@@ -23,6 +23,7 @@ data class NoteDetailUiState(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val durationMs: Long = 0L,
+    val audioPath: String? = null,
     val isSaving: Boolean = false,
     val saveError: String? = null,
 )
@@ -76,6 +77,7 @@ class NoteDetailViewModel(
                         createdAt = note.createdAt,
                         updatedAt = note.updatedAt,
                         durationMs = note.durationMs,
+                        audioPath = note.audioPath,
                     )
                 } else if (!currentlyPending) {
                     lastPersistedTitle = note.title
@@ -89,6 +91,7 @@ class NoteDetailViewModel(
                             createdAt = note.createdAt,
                             updatedAt = note.updatedAt,
                             durationMs = note.durationMs,
+                            audioPath = note.audioPath,
                         )
                     }
                 } else {
@@ -97,6 +100,7 @@ class NoteDetailViewModel(
                             createdAt = note.createdAt,
                             updatedAt = note.updatedAt,
                             durationMs = note.durationMs,
+                            audioPath = note.audioPath,
                         )
                     }
                 }

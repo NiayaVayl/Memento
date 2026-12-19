@@ -36,7 +36,7 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 | `id` | INTEGER PK AUTOINCREMENT | 便签 id；`0` 作为尚未插入的领域模型默认值 |
 | `title` | TEXT NOT NULL | 标题；自动生成自内容首句，也可由编辑显式覆盖 |
 | `content` | TEXT NOT NULL | 完整识别/编辑文本 |
-| `audioPath` | TEXT NULL | 可选原始录音路径（App 私有目录；当前版本未启用录音保存，字段预留） |
+| `audioPath` | TEXT NULL | 可选原始录音路径（App 私有目录 `filesDir/audio/recording_<ts>.wav`；设置页「保存原始录音」开启时写入，默认关闭） |
 | `createdAt` | INTEGER NOT NULL | 创建时间（epoch ms），历史分组与默认排序依据 |
 | `updatedAt` | INTEGER NOT NULL | 最后修改时间（epoch ms），首页最近记录与搜索排序依据 |
 | `duration` | INTEGER NOT NULL | 录音时长（毫秒；领域模型字段名为 `durationMs`） |
@@ -120,10 +120,11 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 - 数据库仅存本机 `filesDir/databases/memento.db`；Manifest 无 `INTERNET`，备份/设备迁移关闭。
 - 不记录内容到生产日志；测试日志只打印计数/耗时/长度而非正文（Phase 3 引擎测试例外地输出了测试片段文本，用于人工核查，非产品日志）。
 - 删除单条便签会删除 DB 行并清理受管音频；设置页“删除全部便签”已在 Phase 5 接入：确认后通过 `DeleteAllNotesUseCase` 逐条调用 `deleteNote`，返回删除数量并显示本地 Toast。
-- 原始音频保存目前未启用（`audioPath` 预留）；启用时必须存于 App 私有目录并通过 `audioDirectory` 约束删除范围。
+- 原始音频保存为**可选**功能（Phase 10 启用）：设置 → 录音 →「保存原始录音」（默认关闭）开启后，录音同步写入 `filesDir/audio/recording_<ts>.wav`（16 kHz 单声道 PCM16），`audioPath` 在周期保存/最终保存时随便签落库；删除便签时 `NoteRepositoryImpl.deleteNote` 只清理 canonical 路径位于 `filesDir/audio` 内的文件；每次开启保存的新录音开始前，`CleanupOrphanAudioUseCase` 会清理未被任何便签引用的孤立 WAV。详情页可用 `MediaPlayer` 播放该 WAV。测试覆盖开关持久化、写出/不写出 WAV、删除清理、中断保留、无文字中断清理与保存失败重试保留同一 WAV。
 
 ## 9. 验证记录（2026-12-17）
 
+- Phase 10 最终版：JVM **92/92** 通过；`NoteDatabaseAndroidTest` **9/9**；`MementoUiFlowTest` **4/4**（新增设置开关/详情录音卡片/播放/删除清理）；`RecordingPipelineAndroidTest` **12/12**（新增 5 个音频保存/恢复/重试用例）；`MementoNavigationTest` **6/6**；联合运行 31/31 通过。`MementoRecordingUiAndroidTest` **1/1**（单独运行通过；与其它 Compose 测试同进程时曾出现 Compose idling 超时）。详见 `docs/TEST_REPORT.md` §20。
 - Phase 6 最终版：JVM **86/86** 通过；`NoteDatabaseAndroidTest` **9/9 通过，0.387 s**；真实 UI flow `MementoUiFlowTest` **3/3 通过**（含历史/搜索/编辑自动保存/删除/语言偏好/删除全部）；导航 **6/6 通过**。Phase 6 飞行模式下 `RecordingPipelineAndroidTest` **7/7 通过**（中文 CER 0.0、英文 WER 5.26%、读取/引擎失败恢复、ModelUnavailable、真实 AudioRecord、无 INTERNET），`MementoRecordingUiAndroidTest` **1/1 通过**。录音中周期保存与 force-stop 草稿恢复通过模拟器手工验证（录音 29.66 s 时 DB 已有同一草稿，强制停止并重启后首页仍显示）。
 - Phase 4 原始记录：JVM 新增 31 个领域用例测试（TitleGenerator 5、AutoSaver 8、EditNote 4、UseCases 5、History 6、Search 3），总数 **82/82 通过**；`NoteDatabaseAndroidTest` **9/9 通过，0.903 s**：
   1. 全字段 CRUD 往返与 observeNote；
@@ -142,5 +143,5 @@ CREATE INDEX IF NOT EXISTS `index_notes_updatedAt` ON `notes` (`updatedAt`);
 - Phase 5 的 UI/ViewModel 接线与 Phase 6 的离线端到端/异常恢复验证已完成；Phase 7 转为真机语音质量、性能/长时录音、Release APK 与最终验收。
 - 目前版本 1 尚无迁移路径；每次 schema 变更需在后续阶段提供迁移并增加 Room migration 测试（当前已导出 schema JSON，供后续迁移比对）。
 - 搜索暂未使用 FTS 或中文分词；英文大小写仅保证 ASCII；搜索结果由 UI 做本地关键词高亮。
-- 原始音频保存为可选功能尚未启用；`audioPath` 只在测试中验证清理逻辑；设置页已实现删除全部便签。
+- 原始音频保存已在 Phase 10 启用为可选功能（默认关闭），包含设置开关、WAV 写入、详情播放、删除与孤儿清理；详见 `phase10/README.md`。
 - 录音中的周期草稿若 App 崩溃会留下一条未完成便签（内容为最后一次已确认前缀），这是“避免全部丢失”的明确取舍；不会自动生成多条重复便签。

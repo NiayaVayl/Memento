@@ -162,10 +162,10 @@ Settings：RecognitionPreferences（auto/zh/en）+ DeleteAllNotesUseCase
 | ASR（Phase 3） | SenseVoice-Small Q8（257 MB，dynamic int8，SHA-256 见 `phase1/models/README.md`）；Kotlin fbank/LFR/CMVN + CTC + 滑窗合并；模型由 `.tools/models` 构建时打包（不入库） |
 | KSP | **2.2.21-2.0.5**（与 Kotlin 2.2.21 匹配；Room 注解处理） |
 | Room | **2.7.2**（`room-runtime`、`room-ktx`、`room-compiler`）；数据库 `memento.db` v1；schema 导出 `app/schemas/com.memento.data.database.AppDatabase/1.json` |
-| Release | **1.0.0**（versionCode 2）；R8 minify + resource shrink；debug keystore 本地验收签名；`app-release.apk` 285,580,186 bytes；模型 stored；无 INTERNET |
+| Release | **1.0.0**（versionCode 2）；R8 minify + resource shrink；debug keystore 本地验收签名；`app-release.apk` 285,584,338 bytes（Phase 10 重新构建，SHA-256 见 TEST_REPORT §20）；模型 stored；无 INTERNET |
 
 > 注意：Android Studio 2026.2.1 自带的 JBR 25 高于 Gradle 8.14.3 支持范围（17–24）。在 Android Studio 中打开项目时，请把 **Gradle JDK** 指向 JDK 17–24（推荐 21）；命令行构建验证使用 JDK 21。
 
 ## 8. 阶段门禁
 
-每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1–7 均已完成本环境可执行部分。Phase 8 补测将真实语料扩展到 30 中文 + 20 英文 FLEURS 并评估 90 个片段，同时完成线程 PSS/RTF 探测与主机麦克风回采试验（回采能收到真实声学输入但转录质量不可接受）。Phase 9 用 20 段 SEAME dev 自然句内中英混说与 6 段真实 crowd noise（40 段混合）评估：自然句内混说整体 CER 33.59%、英文 WER 61.63%，确认当前 SenseVoice-Small 单窗单语言模型无法可靠处理自然语码转换；真实噪声 10dB 下中文 CER 11.45%、英文 WER 13.84%，5dB 下 13.79%/18.61%。最终验收仍未关闭：物理 ARM64 真机、真人直接对麦克风语音、真实耗电与低内存设备验证，SenseVoice 许可证也需发布前复核。后续如继续，应仍坚持本地 TFLite/LiteRT 与 Room/SQLite 路线，不引入云端/系统识别或 ONNX 替代。
+每个阶段必须：检查代码 → 运行测试 → 执行 Gradle 构建 → 修复错误 → 更新文档 → Git 提交。Phase 1–7 均已完成本环境可执行部分。Phase 8 补测将真实语料扩展到 30 中文 + 20 英文 FLEURS 并评估 90 个片段，同时完成线程 PSS/RTF 探测与主机麦克风回采试验（回采能收到真实声学输入但转录质量不可接受）。Phase 9 用 20 段 SEAME dev 自然句内中英混说与 6 段真实 crowd noise（40 段混合）评估：自然句内混说整体 CER 33.59%、英文 WER 61.63%，确认当前 SenseVoice-Small 单窗单语言模型无法可靠处理自然语码转换；真实噪声 10dB 下中文 CER 11.45%、英文 WER 13.84%，5dB 下 13.79%/18.61%。Phase 10 关闭"可选原始录音保存"实现缺口：设置开关、`PcmWavWriter`（16kHz mono PCM16、周期回写头）、`audioPath` 随便签保存、详情页真实播放、删除/孤儿清理，并完成 JVM 92/92、联合仪器 31/31 与 Release 重新构建。最终验收仍未关闭：物理 ARM64 真机、真人直接对麦克风语音、真实耗电与低内存设备验证，SenseVoice 许可证也需发布前复核。后续如继续，应仍坚持本地 TFLite/LiteRT 与 Room/SQLite 路线，不引入云端/系统识别或 ONNX 替代。

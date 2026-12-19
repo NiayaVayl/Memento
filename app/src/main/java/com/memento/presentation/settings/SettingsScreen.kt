@@ -59,10 +59,12 @@ import com.memento.presentation.common.MementoTopBar
 @Composable
 fun SettingsScreen(
     language: RecognitionLanguage,
+    saveAudio: Boolean,
     modelBundled: Boolean,
     versionName: String,
     deleteState: DeleteAllUiState,
     onLanguageChange: (RecognitionLanguage) -> Unit,
+    onSaveAudioChange: (Boolean) -> Unit,
     onDeleteAll: () -> Unit,
     onConsumeDeleteState: () -> Unit,
     onBack: () -> Unit,
@@ -131,6 +133,17 @@ fun SettingsScreen(
                 SettingsRow(
                     title = stringResource(R.string.settings_recording_format_title),
                     description = stringResource(R.string.settings_recording_format_value),
+                )
+                RowDivider()
+                SettingsRow(
+                    title = stringResource(R.string.settings_save_audio_title),
+                    description = stringResource(R.string.settings_save_audio_desc),
+                    value = stringResource(
+                        if (saveAudio) R.string.settings_save_audio_on else R.string.settings_save_audio_off,
+                    ),
+                    valueColor = if (saveAudio) MementoColors.AccentDeep else MementoColors.SecondaryText,
+                    onClick = { onSaveAudioChange(!saveAudio) },
+                    modifier = Modifier.testTag(TestTags.SETTINGS_SAVE_AUDIO_ROW),
                 )
             }
             SettingsSection(title = stringResource(R.string.settings_section_privacy)) {

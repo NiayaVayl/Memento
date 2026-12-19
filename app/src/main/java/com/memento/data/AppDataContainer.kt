@@ -17,10 +17,13 @@ class AppDataContainer(context: Context) {
 
     val database: AppDatabase by lazy { AppDatabase.create(appContext) }
 
+    /** App-private directory that owns optional saved recordings (deleted with their notes). */
+    val audioDirectory: File by lazy { File(appContext.filesDir, AUDIO_DIRECTORY) }
+
     val noteRepository: NoteRepository by lazy {
         NoteRepositoryImpl(
             dao = database.noteDao(),
-            audioDirectory = File(appContext.filesDir, AUDIO_DIRECTORY),
+            audioDirectory = audioDirectory,
         )
     }
 

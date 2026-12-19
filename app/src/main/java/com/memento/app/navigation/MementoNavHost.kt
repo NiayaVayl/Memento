@@ -152,6 +152,7 @@ fun MementoNavHost(
                             application = application,
                             repository = dataContainer.noteRepository,
                             preferences = dataContainer.recognitionPreferences,
+                            audioDirectory = dataContainer.audioDirectory,
                         )
                     }
                 },
@@ -217,13 +218,16 @@ fun MementoNavHost(
                 },
             )
             val language by viewModel.language.collectAsStateWithLifecycle()
+            val saveAudio by viewModel.saveAudio.collectAsStateWithLifecycle()
             val deleteState by viewModel.deleteState.collectAsStateWithLifecycle()
             SettingsScreen(
                 language = language,
+                saveAudio = saveAudio,
                 modelBundled = viewModel.modelBundled,
                 versionName = viewModel.versionName,
                 deleteState = deleteState,
                 onLanguageChange = viewModel::setLanguage,
+                onSaveAudioChange = viewModel::setSaveAudio,
                 onDeleteAll = viewModel::deleteAllNotes,
                 onConsumeDeleteState = viewModel::consumeDeleteState,
                 onBack = { navController.popBackStack() },

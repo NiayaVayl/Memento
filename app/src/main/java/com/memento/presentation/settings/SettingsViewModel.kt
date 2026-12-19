@@ -30,6 +30,9 @@ class SettingsViewModel(
     private val _language = MutableStateFlow(preferences.getLanguage())
     val language: StateFlow<RecognitionLanguage> = _language.asStateFlow()
 
+    private val _saveAudio = MutableStateFlow(preferences.getSaveAudio())
+    val saveAudio: StateFlow<Boolean> = _saveAudio.asStateFlow()
+
     private val _deleteState = MutableStateFlow<DeleteAllUiState>(DeleteAllUiState.Idle)
     val deleteState: StateFlow<DeleteAllUiState> = _deleteState.asStateFlow()
 
@@ -42,6 +45,11 @@ class SettingsViewModel(
     fun setLanguage(language: RecognitionLanguage) {
         preferences.setLanguage(language)
         _language.value = language
+    }
+
+    fun setSaveAudio(enabled: Boolean) {
+        preferences.setSaveAudio(enabled)
+        _saveAudio.value = enabled
     }
 
     fun deleteAllNotes() {

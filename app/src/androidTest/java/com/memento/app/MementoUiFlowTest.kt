@@ -100,6 +100,85 @@ class MementoUiFlowTest {
     }
 
     @Test
+    fun saveAudioTogglePersists_andDetailShowsPlayableAudioForSavedNotes(): Unit = runBlocking {
+        val audioDirectory = java.io.File(context.filesDir, "audio").apply { mkdirs() }
+        val audioFile = java.io.File(audioDirectory, "ui-flow-test.wav").apply { delete() }
+        writeValidWav(audioFile)
+        val audioId = seed(
+            Note(
+                title = "带录音的便签",
+                content = "含原始录音的正文",
+                audioPath = audioFile.absolutePath,
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+                durationMs = 2_000L,
+            ),
+        ).single()
+        try {
+            launch()
+            composeRule.onNodeWithTag(TestTags.SETTINGS_BUTTON).performClick()
+            waitForTag(TestTags.SETTINGS_SCREEN)
+            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).assertIsDisplayed().performClick()
+            waitForText("已开启")
+            assertEquals(
+                true,
+                context.getSharedPreferences("memento_settings", 0).getBoolean("save_audio", false),
+            )
+            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).performClick()
+            waitForText("已关闭")
+            assertEquals(
+                false,
+                context.getSharedPreferences("memento_settings", 0).getBoolean("save_audio", true),
+            )
+
+            composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+            waitForTag(TestTags.HOME_SCREEN)
+            composeRule.onNodeWithTag(TestTags.noteItem(audioId)).performClick()
+            waitForTag(TestTags.NOTE_DETAIL_SCREEN)
+            waitForTag(TestTags.NOTE_AUDIO_ROW)
+            composeRule.onNodeWithTag(TestTags.NOTE_AUDIO_ROW).assertIsDisplayed()
+            composeRule.onNodeWithTag(TestTags.NOTE_AUDIO_BUTTON).assertIsDisplayed().performClick()
+            waitForText("停止播放")
+            composeRule.onNodeWithTag(TestTags.NOTE_AUDIO_BUTTON).performClick()
+            waitForText("播放录音")
+
+            // Deleting the note through the real UI also removes its managed WAV.
+            composeRule.onNodeWithTag(TestTags.NOTE_DELETE_BUTTON).performClick()
+            waitForTag(TestTags.NOTE_DELETE_CONFIRM)
+            composeRule.onNodeWithTag(TestTags.NOTE_DELETE_CONFIRM).performClick()
+            waitForTag(TestTags.HOME_SCREEN)
+            assertEquals(0, countRows())
+            assertEquals(false, audioFile.exists())
+        } finally {
+            audioFile.delete()
+        }
+    }
+
+    private fun writeValidWav(file: java.io.File) {
+        val samples = 3_200 // 0.2 s at 16 kHz
+        val dataBytes = samples * 2
+        val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray(Charsets.US_ASCII))
+        header.putInt(36 + dataBytes)
+        header.put("WAVE".toByteArray(Charsets.US_ASCII))
+        header.put("fmt ".toByteArray(Charsets.US_ASCII))
+        header.putInt(16)
+        header.putShort(1)
+        header.putShort(1)
+        header.putInt(16_000)
+        header.putInt(32_000)
+        header.putShort(2)
+        header.putShort(16)
+        header.put("data".toByteArray(Charsets.US_ASCII))
+        header.putInt(dataBytes)
+        val silence = ByteArray(dataBytes)
+        file.outputStream().use { out ->
+            out.write(header.array())
+            out.write(silence)
+        }
+    }
+
+    @Test
     fun homeHistoryAndSearchShowRealRows_andOpenDetail() {
         val now = System.currentTimeMillis()
         val (projectId, meetingId, oldId) = seed(

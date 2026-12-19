@@ -138,3 +138,10 @@
 - 真实环境噪声：`Phase9RealNoiseAndroidTest` **1/1，95.694 s**，40 段（10 zh + 10 en × 10dB/5dB，6 段真实 crowd noise）；zh10dB CER 11.45%、en10dB WER 13.84%、zh5dB CER 13.79%、en5dB WER 18.61%、mean RTF 0.2797。
 - 资产仅测试：assets/phase9（4.4MB）；test APK 23,246,405 bytes；Debug 298,362,836 bytes；Release 1.0.0 未重建（285,580,186 bytes，SHA-256 `a8d1e7f1…`）。JVM 86/86、Lint 0 errors/8 warnings。
 - 未关闭：物理 ARM64 真机、真人直接麦克风、真实耗电/发热/耳机/蓝牙/音频焦点、低内存设备、首次输出约 1s、Release debug-key 签名、SenseVoice 许可证复核；自然句内混说已确认为模型能力限制。
+
+**Phase 10 补测执行记录（2026-12-19）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §20 与 [phase10/README.md](../phase10/README.md)。
+- 可选原始录音保存：设置开关默认关闭；开启后 `filesDir/audio/recording_<ts>.wav`（16kHz mono PCM16）随录音同步写入、周期回写头、`audioPath` 入库、详情页 `MediaPlayer` 播放、删除便签/删除全部/孤儿清理。
+- 验证：JVM 92/92（新增 `PcmWavWriterTest` 3、`CleanupOrphanAudioUseCaseTest` 3）；`MementoUiFlowTest` 4/4；`RecordingPipelineAndroidTest` 12/12（含 5 个音频保存/恢复/重试用例）；`NoteDatabaseAndroidTest` 9/9；`MementoNavigationTest` 6/6；联合回归 31/31；`MementoRecordingUiAndroidTest` 单独 1/1；`SenseVoiceEngineAndroidTest` 1/1；`AudioRecorderAndroidTest` 1/1；Lint 0 errors/8 warnings。
+- 手动：Debug 真实录音 19.4s 生成 620,588 bytes 合法 WAV（`file`: WAV audio, LE, 16-bit, mono, 16000 Hz, PCM），详情可播放，删除后 DB 与 WAV 均清理；Release 开启开关后录音 13s 可显示并播放原始录音，无崩溃。
+- 产物：Release 285,584,338 bytes（SHA-256 `41af8f5f…`）、Debug 298,900,765 bytes、test 23,246,405 bytes。
+- 未关闭：物理 ARM64 真机/真人直接麦克风、真实耗电/低内存、首次输出约 1s、自然混说不可用、debug-key 签名、许可证复核；`MementoRecordingUiAndroidTest` 与其他 Compose 测试同进程时出现 idling 超时（单独通过）。

@@ -59,6 +59,7 @@
     <string name="recording_failure_processing_message">发生了本地处理错误，已保留已确认的文字。</string>
     <string name="recording_failure_detail">详情：%1$s</string>
     <string name="recording_retry_save">重试保存</string>
+    <string name="recording_audio_warning">原始录音写入失败：%1$s</string>
 
     <!-- History -->
     <string name="history_title">历史记录</string>
@@ -105,6 +106,15 @@
     <string name="settings_section_recording">录音</string>
     <string name="settings_recording_format_title">录音格式</string>
     <string name="settings_recording_format_value">16 kHz · 单声道 · PCM16</string>
+    <string name="settings_save_audio_title">保存原始录音</string>
+    <string name="settings_save_audio_desc">将录音 WAV 保留在 App 私有目录，删除便签时一并删除</string>
+    <string name="settings_save_audio_on">已开启</string>
+    <string name="settings_save_audio_off">已关闭</string>
+    <string name="note_audio_title">原始录音</string>
+    <string name="note_audio_play">播放录音</string>
+    <string name="note_audio_stop">停止播放</string>
+    <string name="note_audio_wav">WAV · 16 kHz</string>
+    <string name="note_audio_play_failed">无法播放原始录音</string>
     <string name="settings_section_privacy">隐私与数据</string>
     <string name="settings_delete_all_title">删除全部便签</string>
     <string name="settings_delete_all_desc">清除本机保存的所有文字记录，无法恢复。</string>
@@ -124,7 +134,7 @@
     <string name="settings_model_license_note">SenseVoice 模型遵循上游 FunASR MODEL_LICENSE，发布前需完成许可复核。</string>
     <string name="settings_section_about">关于</string>
     <string name="settings_version_title">版本</string>
-    <string name="settings_version_value">%1$s · Phase 5</string>
+    <string name="settings_version_value">%1$s</string>
     <string name="settings_privacy_title">隐私声明</string>
     <string name="settings_privacy_body">Memento 在设备本地完成录音、识别与存储；不申请网络权限，不上传语音或便签。</string>
 </resources>

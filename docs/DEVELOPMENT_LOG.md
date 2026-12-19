@@ -477,3 +477,40 @@
 
 - 物理 ARM64 真机、真人直接对麦克风的中文/英文演示、真实耗电/发热/耳机/蓝牙/来电/音频焦点、低内存设备 OOM 风险、首次输出约 1s、中文跨窗重复、Release APK debug-key 本地签名、SenseVoice 许可证复核仍未关闭。
 - 自然句内中英混说已确认不可用（模型能力限制），需在最终报告明确说明；未以更换模型/云端/系统识别规避。
+
+---
+
+## 2026-12-19 · Phase 10 可选原始录音保存（WAV）与验收收尾
+
+### 1. 内容
+
+- 设置页录音分区新增「保存原始录音」开关（默认关闭，`save_audio` 存 `memento_settings`）；`SettingsViewModel` 暴露 `saveAudio` StateFlow 与 `setSaveAudio`。
+- 新增 `speech/audio/PcmWavWriter.kt`（纯 Kotlin + `java.io.RandomAccessFile`）：流式写 16 kHz mono PCM16 WAV，44 字节 RIFF 头，`flushHeader()` 周期回写长度，`finish()` 空文件/失败自动删除，`abort()` 立即清理；JVM 可测。
+- `RecordingViewModel` 新增 `audioDirectory` 构造参数（生产 `dataContainer.audioDirectory` = `filesDir/audio`）：开关开启时每次录音创建 `recording_<ts>.wav`，`onChunk` 同步写入；`saveProgress`/`finish`/`retrySave` 带 `audioPath`；`audioWarning` 写入失败提示（录音页可见）；无确认文字中断不建便签并删 WAV；保存失败可重试时保留 WAV；清理部分文件；`onCleared` 中止未保存写入。
+- 新增 `domain/usecase/CleanupOrphanAudioUseCase.kt`：新录音开始且开关开启时，删除 `filesDir/audio` 中未被任何便签引用、且 canonical 父目录就是该目录的孤立文件（不动被引用文件、子目录、目录外文件）。
+- `NoteDetailScreen`：显示「原始录音 · WAV · 16 kHz」卡片与播放/停止按钮，`MediaPlayer` 真实播放，`DisposableEffect` 释放；文件缺失/播放失败 Toast。`NoteDetailUiState` 增加 `audioPath`。
+- `AppDataContainer` 暴露 `audioDirectory`；导航把 `audioDirectory` 注入 `RecordingViewModel`、`saveAudio` 注入 `SettingsScreen`。
+- 新增测试：JVM `PcmWavWriterTest`（3）、`CleanupOrphanAudioUseCaseTest`（3）；`MementoUiFlowTest` 新增 1 个 UI 流程；`RecordingPipelineAndroidTest` 新增 5 个（写出/删除清理、关闭不写、中断恢复+孤儿清理、无文字中断清理、保存失败重试保留同一 WAV）；测试偏好访问改 `targetContext` 并在 `@After` 重置。
+- 文档：`phase10/README.md`、`README.md`、`docs/TEST_REPORT.md` §20、`TEST_PLAN.md`、`CHANGELOG.md`、`DEVELOPMENT_LOG.md`、`ARCHITECTURE.md`、`DATABASE_SCHEMA.md`、`UI_DESIGN.md`；截图 5 张。
+
+### 2. 调试与问题
+
+- `compileDebugKotlin` 两处：`releaseRecorderAndQueue()` 中 `activeRecorder?.release()` 为 suspend，需要函数保持 `suspend`（中途误改回非 suspend）；`RecordingViewModel` 构造参数 `repository` 原为非 `private val`，新增 `CleanupOrphanAudioUseCase(repository, audioDirectory)` 后需改为 `private val`。
+- 尝试把 `mipmap-anydpi-v26` 移到 `mipmap-anydpi` 以消除 `ObsoleteSdkInt` lint 警告，但 AAPT 在清理旧资源后报 `resource mipmap/ic_launcher not found`（增量构建/资源合并异常），已立即回退到 `mipmap-anydpi-v26` 并重建成功；该警告保留。
+- 新 JVM 测试 `CleanupOrphanAudioUseCaseTest` 方法返回 `Result`/`Int` 被 JUnit 判为 `initializationError`（非 `Unit` 返回类型），给三个方法显式加 `: Unit = runBlocking` 后通过。
+- `retrySave()` 竞态：首次 `stopJob` 在 `performStop` 的 `finally` 中清理 WAV 前，用户重试可能在旧协程结束前执行 `autoSaver.finish`，读到已删除路径/仍失败；改为同步置 `Finishing`、在新协程中先 `previousStop?.join()` 再保存。修复后 `saveFailure_retryKeepsSameAudioPathAndSavedWav` 单独 21.9s 通过，联合回归 31/31 通过。
+- `saveFailure_retry...` 测试曾误用 `awaitPhase` 立即读回旧 `Error` 状态；改为 `uiState.first { it.phase == Saved }` 等待真实结果。
+- 联合测试顺序中 `MementoRecordingUiAndroidTest` 与 `SenseVoiceEngineAndroidTest`/`AudioRecorderAndroidTest` 同进程时出现 `ComposeNotIdleException`（Compose-Espresso link 空闲超时）；单独运行该测试 168.909s 通过。暂记录为已知测试进程问题，未改生产代码。
+- 手动 `run-as` 写 SharedPreferences 失败（heredoc 在 `run-as sh -c` 下不工作）；改为在 UI 设置页真实点击开关，确认 XML `save_audio=true` 后再录音。
+
+### 3. 验证结果
+
+- JVM **92/92**；`NoteDatabaseAndroidTest` 9/9；`MementoUiFlowTest` 4/4；`RecordingPipelineAndroidTest` 12/12（77.376s）；`MementoNavigationTest` 6/6；联合回归 **31/31**（182.902s）；`MementoRecordingUiAndroidTest` 单独 1/1（168.909s）；`SenseVoiceEngineAndroidTest` 1/1；`AudioRecorderAndroidTest` 1/1；Lint 0 errors / 8 warnings。
+- 手动 Debug：真实录音 19.4s → `files/audio/recording_1797666815808.wav` 620,588 bytes（`file`: WAV audio, LE, 16-bit, mono, 16000 Hz, PCM），DB `audioPath` 指向该文件；详情页点击播放变为“停止播放”；删除便签后 DB 与 WAV 均清除。
+- 手动 Release（R8）：开启开关真实录音 13s → 详情显示原始录音并可播放；无 `FATAL EXCEPTION`/类缺失；关闭开关不写 WAV。
+- 产物：Release 285,584,338 bytes（SHA-256 `41af8f5fa888233de3d8694c7d6db2981d0219a741a92b9f62f3363d734adf33`，debug key）；Debug 298,900,765 bytes；test APK 23,246,405 bytes。
+
+### 4. 未完成 / 最终验收缺口
+
+- 物理 ARM64 真机与真人直接对麦克风的中文/英文演示；真实耗电/发热、蓝牙/耳机/来电/音频焦点、低内存设备 OOM（PSS ~1.2–1.35GB）；首次输出约 1s（未达 P95≤500ms）；中文跨窗重复；自然句内中英混说不可用（模型限制）；Release debug-key 本地签名；SenseVoice 上游许可证复核。
+- `MementoRecordingUiAndroidTest` 与其他 Compose 测试同进程时的 idling 超时问题需在最终验收前拆分/隔离。
