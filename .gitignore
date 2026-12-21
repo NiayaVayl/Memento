@@ -21,8 +21,17 @@ captures/
 *.aab
 *.keystore
 *.jks
+keystore.properties
+*.hprof
 __pycache__/
 *.pyc
+.venv/
+venv/
+*.egg-info/
+
+# IDE / local editors
+.fleet/
+.vscode/
 
 # OS files
 .DS_Store
