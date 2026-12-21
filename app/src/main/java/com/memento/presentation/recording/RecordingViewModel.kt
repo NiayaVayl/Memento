@@ -30,7 +30,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -268,8 +269,11 @@ class RecordingViewModel(
      */
     private suspend fun autosaveLoop() {
         while (true) {
-            delay(AUTO_SAVE_INTERVAL_MS)
-            if (_uiState.value.phase != RecordingPhase.Recording) return
+            // Stop wakes a sleeping timer immediately, but never cancels an in-flight Room insert.
+            val stopped = withTimeoutOrNull(AUTO_SAVE_INTERVAL_MS) {
+                uiState.first { it.phase != RecordingPhase.Recording }
+            }
+            if (stopped != null || uiState.value.phase != RecordingPhase.Recording) return
             // Keep the partial WAV header valid so an interrupted draft is playable.
             audioWriter?.flushHeader()
             val snapshot = _uiState.value
