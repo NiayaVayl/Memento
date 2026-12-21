@@ -1,9 +1,6 @@
-# Memento · ASR 模型选型与验证报告（Phase 1）
+# 语音模型选型与实测记录
 
-- **阶段**：Phase 1 · ASR 模型验证
-- **日期**：2026-12-15
-- **结论状态**：**真实推理与 Android 互操作验证已完成；项目负责人已于 2026-12-15 确认采用方案 A：SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）。Phase 2 音频模块与 Phase 3 ASR 引擎均已实现；Phase 3 真实模型端到端测试通过（模拟器，两条真实中文片段归一化 CER 0%）。Phase 6 完成离线端到端集成；Phase 7 测得 300s 音频 RTF 0.3611、PSS 约 1.2–1.35GB、首次输出约 1s；Phase 8 扩展到 30 段真实中文（CER 7.60%）/20 段真实英文（WER 11.96%）；Phase 9 用 20 段 SEAME 自然句内中英混说真实录音测得整体 CER 33.59%、英文 WER 61.63%（确认单窗单语言模型无法可靠处理自然混说），并用 6 段真实 crowd noise 混合 40 段测得 10dB 中文 CER 11.45%/英文 WER 13.84%、5dB 13.79%/18.61%；Phase 10 启用可选原始录音保存（WAV）；Phase 11 验证可选早期首窗可把实时首字延迟从约 1.27–1.43 s 降至约 0.81–0.97 s 且不改变最终转写（默认关闭，P95 ≤ 500 ms 仍未达成）；Phase 12 修复流式跨窗重复 token（0.2s 边界去重），90 片段复测 zh base CER 6.41%、en base WER 10.68%，自然句内混说整体 CER 33.43%/英文 WER 61.63% 仍不可用。物理真机/真人直接麦克风演示/真实耗电与许可证验收仍未完成。风险按 §7、§12–16 持续跟踪。**
-- **原则**：没有凭模型名称、仓库说明或宣传直接下结论；下列所有“实测”数字都来自本仓库 `phase1/` 脚本或 Android 仪器测试的真实运行。
+2026 年 12 月的对照评测选定 SenseVoice-Small Q8。现行实现见[集成说明](MODEL_INTEGRATION.md)，实验环境与原始数据见[评测目录](../benchmarks/README.md)。下文保留各轮历史结果，最后一次流式去重回归见第 16 节。
 
 ## 1. 结论摘要
 
@@ -37,9 +34,9 @@
 | 项 | 值 |
 |---|---|
 | 桌面验证 | Windows 11（10.0.26200），Python 3.12.4，`ai-edge-litert==2.4.1`（XNNPACK CPU，4 线程），`tokenizers==0.23.3`，`kaldi-native-fbank==1.24.0`，`opencc-python-reimplemented==0.1.7` |
-| 模型文件 | 存于工作区 `.tools/models/`（git-ignored）；获取方式、字节数与 SHA-256 见 [`phase1/models/README.md`](../phase1/models/README.md) 与 [`phase1/fetch_models.py`](../phase1/fetch_models.py) |
+| 模型文件 | 存于工作区 `.tools/models/`（git-ignored）；获取方式、字节数与 SHA-256 见 [`benchmarks/models/README.md`](../benchmarks/models/README.md) 与 [`scripts/fetch_models.py`](../scripts/fetch_models.py) |
 | Android 验证 | AVD `memento_api36`，Android 16 / API 36 / x86_64，720×1280，4 核；LiteRT Android 2.1.6（`org.tensorflow.lite.Interpreter` 兼容 API + XNNPACK）；测试类 `Phase1TfliteCompatTest` |
-| 测试音频 | 11 段：5 段 FLEURS 普通话 + 3 段 FLEURS 英文 + JFK 英文演讲 + CosyVoice 中文 prompt + 1 段构造混合（中文真实录音 + 0.35 s 静音 + 英文真实录音）。来源与许可见 [`phase1/audio/SOURCES.md`](../phase1/audio/SOURCES.md) |
+| 测试音频 | 11 段：5 段 FLEURS 普通话 + 3 段 FLEURS 英文 + JFK 英文演讲 + CosyVoice 中文 prompt + 1 段构造混合（中文真实录音 + 0.35 s 静音 + 英文真实录音）。来源与许可见 [`benchmarks/audio/SOURCES.md`](../benchmarks/audio/SOURCES.md) |
 | 参考文本 | FLEURS 测试集参考转写、CosyVoice 官方示例 prompt、JFK 公开演讲文本；混合片段参考为两段参考文本的拼接；**不是自然语码转换** |
 | 预处理 | SenseVoice：`kaldi_native_fbank`（25/10 ms、Hamming、80 bins、dither 0、能量下限 0、snip_edges）+ 官方 `apply_lfr(7,6)` + `cmvn.json` 560 维 shift/scale；Whisper：16 kHz 单声道、30 s 零填充、80-bin Whisper log-mel（n_fft=400、hop=160、Slaney mel、log10 归一化） |
 | 解码 | Whisper：`encode`/`decode` 贪心，128-token 上下文、causal mask；SenseVoice：对 4 个 prompt 行 + 有效帧行做 argmax，去连续重复、去 blank（id 0），`tokens.txt` BPE/SentencePiece 还原 |
@@ -83,7 +80,7 @@
 
 - 来源：[DocWolle/whisper_tflite_models](https://huggingface.co/DocWolle/whisper_tflite_models)，`whisper-small-transcribe-translate.tflite` **248,684,440 B**；license MIT；上游 openai/whisper。
 - 接口：`serving_transcribe(input_features float32[1,80,3000] → sequences int32[1,451])`，整图包含 450 步生成循环；`serving_default` / `serving_translate` 同签名。无需语言/任务输入参数，模型自动预测语言（4 个 smoke 样本中英文均正确）。
-- 实测（仅 4 段 smoke，OpenCC `t2s` 评分；见 `phase1/results/whisper_small_smoke.md`）：JFK 英文 WER 0%；FLEURS en_01 WER 5.26%；CosyVoice 中文 CER 14.29%（“做得/做的”“哟/呦”）；FLEURS zh_01 CER 17.39%（“偏张” vs “篇章”，2 处共 4 字）；每段 2.45–3.36 s。输出为**繁体中文**，产品化需加 OpenCC 繁转简。
+- 实测（仅 4 段 smoke，OpenCC `t2s` 评分；见 `benchmarks/results/whisper_small_smoke.md`）：JFK 英文 WER 0%；FLEURS en_01 WER 5.26%；CosyVoice 中文 CER 14.29%（“做得/做的”“哟/呦”）；FLEURS zh_01 CER 17.39%（“偏张” vs “篇章”，2 处共 4 字）；每段 2.45–3.36 s。输出为**繁体中文**，产品化需加 OpenCC 繁转简。
 - 结论：比 Tiny/Base 中文好，但仍明显不如 SenseVoice，且更慢、更大；仅作对照，不推荐。
 
 #### C. SenseVoice-Small Q8 LiteRT（动态 INT8、CTC 分桶）— 已实测，推荐首选
@@ -129,7 +126,7 @@ interface AsrEngine {
 
 ## 5. 实测结果
 
-### 5.1 Whisper-Tiny / Base（`phase1/results/benchmark.md`，桌面）
+### 5.1 Whisper-Tiny / Base（`benchmarks/results/benchmark.md`，桌面）
 
 **自动语言模式**：
 
@@ -144,7 +141,7 @@ interface AsrEngine {
 - 模型加载与进程 RSS 增量（Python 进程）：Tiny 加载 120 ms、RSS +147.5 MB；Base 加载 167 ms、RSS +235.9 MB。
 - 备注：Base 在中文上并不比 Tiny 好（本次小样本中甚至略差）；两者中文均存在漏字/错字/数字与英文词识别错误。
 
-### 5.2 SenseVoice-Small Q8（`phase1/results/sensevoice_benchmark.md`，桌面）
+### 5.2 SenseVoice-Small Q8（`benchmarks/results/sensevoice_benchmark.md`，桌面）
 
 **自动语言模式，`withitn`**：
 
@@ -158,7 +155,7 @@ interface AsrEngine {
 - 资源：模型加载+分配 604 ms；进程 RSS 从 112.3 MB 升至 **1,326.2 MB（+1,213.9 MB）**；这是 Python/XNNPACK 进程级观测值，包含解释器与张量分配开销，并非 Android 最终内存；但提示 **Phase 3 必须做 Android 内存分析与可能的按桶/按需加载优化**。
 - 分桶命中：zh_01/02/03/05、en_01–03、JFK、mixed 使用 `sv_250`；zh_04 使用 `sv_500`（15.42 s）；CosyVoice 使用 `sv_63`。
 
-### 5.3 分窗模拟流式（`phase1/results/streaming_sim.md`，桌面）
+### 5.3 分窗模拟流式（`benchmarks/results/streaming_sim.md`，桌面）
 
 方法：1 s 步进（tick），每个 tick 对尾部窗口转写（SenseVoice 最多 3.7 s → `sv_63`；Whisper 5.0 s → 零填充到 30 s）；`output_time = 窗口可用时刻 + 实测计算时间`，假设按序处理；若总计算时间 > 音频时长（RTF_stream > 1），真实场景会产生积压，实际延迟会继续增长。`first_partial` 记录首个非空文本（SenseVoice 可能先是标点）。
 
@@ -189,7 +186,7 @@ interface AsrEngine {
 ### 5.5 Android 互操作验证（`Phase1TfliteCompatTest`）
 
 - 环境：AVD `memento_api36`（Android 16 / API 36 / x86_64，720×1280），LiteRT Android **2.1.6**（`com.google.ai.edge.litert:litert`；Phase 1 时仅 androidTest，Phase 3 起为正式 `implementation` 依赖），4 线程 XNNPACK；`Interpreter.runSignature` / `Interpreter`。
-- 输入：由 `phase1/make_android_vectors.py` 用桌面 LiteRT Python 2.4.1 生成的特征（SenseVoice `cosyvoice_zh` 的 58 帧 LFR 特征填充到 `sv_63`）与 Whisper-Tiny 的 JFK 80×3000 log-mel；期望 token 同样来自桌面 Python 2.4.1。
+- 输入：由 `benchmarks/make_android_vectors.py` 用桌面 LiteRT Python 2.4.1 生成的特征（SenseVoice `cosyvoice_zh` 的 58 帧 LFR 特征填充到 `sv_63`）与 Whisper-Tiny 的 JFK 80×3000 log-mel；期望 token 同样来自桌面 Python 2.4.1。
 - 结果（`adb -s emulator-5556 shell am instrument ...`）：
   - SenseVoice-Small Q8：`signature=sv_63`，模型加载 **4,578.6 ms**，单次推理 **564 ms**，得到 19 个 token，与桌面期望完全一致（前 8 个：`24884, 25001, 24993, 25016, 12111, 13305, 10153, 10076`）。
   - Whisper-Tiny INT8：加载 **302.0 ms**，`encode` **485 ms**，贪心 `decode` **2,374 ms**，24 个生成 token 与桌面完全一致。
@@ -219,7 +216,7 @@ interface AsrEngine {
 
 - “首字延迟”在本轮对非原生模型只能测量**窗口级输出**：SenseVoice 的 CTC 是一次性输出整段文本（不是逐 token 自回归），因此不存在内部 token 级 partial；Whisper 也是窗口完成后一次性输出。产品要求“识别文字逐步显示”将通过窗口级 partial/final 更新 + 前端平滑实现（Phase 3 任务），不伪造逐字流式。
 - Whisper 的 `RTF_clip` 对比对象是实际片段时长；由于模型固定计算 30 s 窗口，短片段 RTF 会被高估；`RTF_30s` 更接近连续处理 30 s 窗口的成本（见结果文件）。
-- “推荐”不等于“已满足所有约束”：正式进入 Phase 3 前请先确认 §1 的第 6 点。
+
 
 ## 7. 风险与差距（必须随选型一并确认）
 
@@ -237,13 +234,13 @@ interface AsrEngine {
 | 交付物 | 位置 |
 |---|---|
 | 本报告 | `docs/MODEL_REPORT.md` |
-| 模型获取说明 / 脚本 / 哈希与许可 | `phase1/models/README.md`、`phase1/fetch_models.py` |
-| 桌面推理 Demo 与预处理/解码实现 | `phase1/whisper_tflite.py`、`phase1/sensevoice_tflite.py` |
-| 评测脚本与结果 | `phase1/benchmark.py` → `phase1/results/benchmark.{json,md}`；`phase1/benchmark_sensevoice.py` → `phase1/results/sensevoice_benchmark.{json,md}`；`phase1/benchmark_whisper_small.py` → `phase1/results/whisper_small_smoke.{json,md}`；`phase1/streaming_sim.py` → `phase1/results/streaming_sim.{json,md}` |
-| 测试音频与清单/来源许可 | `phase1/audio/`（11 个 WAV、`manifest.json`、`SOURCES.md`） |
-| Android 兼容性测试向量与测试类 | `phase1/android_vectors/`、`phase1/make_android_vectors.py`、`app/src/androidTest/java/com/memento/app/asr/Phase1TfliteCompatTest.kt`、`phase1/android/push_vectors.sh` |
-| 复现说明 | `phase1/README.md` |
-| 模型文件（不提交） | 运行 `python phase1/fetch_models.py` 下载到 `.tools/models/`（已忽略）；哈希见 `phase1/models/README.md` |
+| 模型获取说明 / 脚本 / 哈希与许可 | `benchmarks/models/README.md`、`scripts/fetch_models.py` |
+| 桌面推理 Demo 与预处理/解码实现 | `benchmarks/whisper_tflite.py`、`benchmarks/sensevoice_tflite.py` |
+| 评测脚本与结果 | `benchmarks/benchmark.py` → `benchmarks/results/benchmark.{json,md}`；`benchmarks/benchmark_sensevoice.py` → `benchmarks/results/sensevoice_benchmark.{json,md}`；`benchmarks/benchmark_whisper_small.py` → `benchmarks/results/whisper_small_smoke.{json,md}`；`benchmarks/streaming_sim.py` → `benchmarks/results/streaming_sim.{json,md}` |
+| 测试音频与清单/来源许可 | `benchmarks/audio/`（11 个 WAV、`manifest.json`、`SOURCES.md`） |
+| Android 兼容性测试向量与测试类 | `benchmarks/android_vectors/`、`benchmarks/make_android_vectors.py`、`app/src/androidTest/java/com/memento/app/asr/Phase1TfliteCompatTest.kt`、`benchmarks/android/push_vectors.sh` |
+| 复现说明 | `benchmarks/README.md` |
+| 模型文件（不提交） | 运行 `python scripts/fetch_models.py --with-whisper` 下载到 `.tools/models/`（已忽略）；哈希见 `benchmarks/models/README.md` |
 
 ## 9. 许可证记录摘要
 
@@ -256,20 +253,15 @@ interface AsrEngine {
 | litert-community/Qwen3-ASR-0.6B | Apache-2.0 | 未下载/未实测 |
 | litert-community/nemotron-3.5-asr-streaming-0.6b | OpenMDW License Agreement 1.1 | 官方转换；社区 q4 版本为 NVIDIA Open Model License；均需复核 |
 | TensorFlowASR 代码 | Apache-2.0 | 无官方中文预训练权重 |
-| 测试音频 | 见 `phase1/audio/SOURCES.md` | FLEURS CC-BY-4.0；CosyVoice 样例仅内部验证；JFK 公开演讲；混合为拼接 |
+| 测试音频 | 见 `benchmarks/audio/SOURCES.md` | FLEURS CC-BY-4.0；CosyVoice 样例仅内部验证；JFK 公开演讲；混合为拼接 |
 
-## 10. 下一步
+## 10. 复现
 
-1. **已完成**：项目负责人确认采用方案 A（SenseVoice-Small Q8 LiteRT，分桶 CTC + 滑窗）。
-2. **已完成（模块）**：Phase 2 音频采集——`speech/audio` 提供 16 kHz 单声道 PCM16、`AudioRecord`、分块、5 s 环形缓冲、RMS/峰值/DBFS、权限检查与生命周期；JVM 单测通过，Android 模拟器真实 `AudioRecord` 冒烟通过（近静音，见 `docs/TEST_REPORT.md` §12）。物理麦克风语音内容、音频焦点/来电打断与权限引导 UI 留待 Phase 3/5/6。
-3. **已完成（Phase 3，2026-12-16）**：Android 端 kaldi fbank/LFR/CMVN 与 Python 参考对齐（最大绝对误差 1.94e-4 / 2.79e-5），SenseVoice LiteRT `sv_63` 推理、CTC 解码、滑窗稳定前缀合并（partial/final）、异常恢复、性能统计与模型 assets 打包均已实现；真实模型模拟器 E2E 两条中文片段归一化 CER 0%。详见 `docs/MODEL_INTEGRATION.md`、`phase3/README.md` 与 `docs/TEST_REPORT.md` §13。
-4. **待完成**：Phase 5/6 将引擎接到 `AudioRecorder`/录音页并做完整离线链路；发布前完成 SenseVoice 许可证复核、ARM64 真机性能/内存/长会话验证与更大规模真实语料评测。所有后续模型结论仍以真实推理与真实音频为依据；方案 B/C 仅在重新评估时启用。
-
-> 本报告所有“实测”数值均可由 `phase1/`、`phase3/` 脚本与 Android 测试复现；模型文件哈希固定于 `phase1/models/README.md`。Phase 3 已把 LiteRT 2.1.6 与 SenseVoice 模型接入正式 debug APK（模型由构建任务从 `.tools/models` 打包，不入库）；模型许可证仍需发布前复核，未修改任何云端/网络能力。
+模型、音频和向量生成步骤见[评测指南](../benchmarks/README.md)。应用仅打包 SenseVoice 和用于标题的 BGE，Whisper 属于独立对照实验。
 
 ## 11. Phase 3 实现更新（2026-12-16）
 
-- 完整实现与核查记录见 [`docs/MODEL_INTEGRATION.md`](MODEL_INTEGRATION.md)、[`phase3/README.md`](../phase3/README.md) 与 [`docs/TEST_REPORT.md`](TEST_REPORT.md) §13。
+- 完整实现与核查记录见 [`docs/MODEL_INTEGRATION.md`](MODEL_INTEGRATION.md) 与 [`docs/TEST_REPORT.md`](TEST_REPORT.md)。
 - 关键实测：Kotlin fbank vs Phase 1 Python 参考最大绝对误差 1.94e-4；LFR+CMVN 2.79e-5；`SenseVoiceEngineAndroidTest` 在 Android 16 x86_64 模拟器上 `OK (1 test)`（11.349 s），CosyVoice 3.48 s 片段 4 窗口、feature 142 ms、inference 1,392 ms、RTF 0.4408；FLEURS zh_01 10.38 s 片段 11 窗口、feature 348 ms、inference 3,548 ms、RTF 0.3753；两条片段最终文本对 Phase 1 参考的归一化 CER 均为 0%。
 - 本阶段使用真实 LiteRT `Interpreter.runSignature` 与真实模型文件，未使用模拟输出；模型缺失时返回 `MODEL_UNAVAILABLE`，推理异常保留 confirmed 文本。
 - 仍未完成：`AudioRecorder` → 引擎实时接线、录音页 UI、物理设备性能/内存/长时间会话、许可证复核与更大规模语料；完整仪器套件的导航测试仍有模拟器 `ActivityScenario`/ANR 稳定性问题（Phase 3 引擎测试单独运行通过）。
@@ -292,7 +284,7 @@ interface AsrEngine {
 
 ## 13. Phase 8 验收补测（Android 模拟器，2026-12-17）
 
-- **扩展真实语料**：通过 `phase8/fetch_fleurs_corpus.py`（hf-mirror 流式读取 FLEURS test tar）选取 2–11s 的 30 段中文（`cmn_hans_cn`）与 20 段英文（`en_us`）真实录音；统一转换为 16 kHz 单声道 PCM16，峰值归一化 0.9。只进入 test APK（最终 test APK 18,640,271 bytes），不进入 release。License CC-BY-4.0，署名见 assets/phase8/SOURCES.md。
+- **扩展真实语料**：通过 `benchmarks/fetch_fleurs_corpus.py`（hf-mirror 流式读取 FLEURS test tar）选取 2–11s 的 30 段中文（`cmn_hans_cn`）与 20 段英文（`en_us`）真实录音；统一转换为 16 kHz 单声道 PCM16，峰值归一化 0.9。只进入 test APK（最终 test APK 18,640,271 bytes），不进入 release。License CC-BY-4.0，署名见 assets/phase8/SOURCES.md。
 - **90 片段 Android 真实引擎评测**（`Phase8CorpusAndroidTest`，OK 1 test，263.192s；init 1,648ms，init PSS 1,354,440KB）：
   - 中文基础 30 段 CER **7.60%**；英文基础 20 段 WER **11.96%**。
   - 中文语速 6 段 CER 12.99%；英文语速 4 段 WER 8.12%。
@@ -308,7 +300,7 @@ interface AsrEngine {
 
 ### 14.1 自然句内中英混说（SEAME dev，真实录音）
 
-- 数据：`AudioLLMs/seame_dev_man`（SEAME dev split，Mandarin-English code-switching，Lyu et al., Interspeech 2010）；从 278MB parquet 中筛选出 20 段 2–8s、参考答案同时含中英文的自然句内混说录音（`phase9/fetch_seame.py`）；16 kHz mono PCM16，峰值归一化 0.9；仅 test assets。
+- 数据：`AudioLLMs/seame_dev_man`（SEAME dev split，Mandarin-English code-switching，Lyu et al., Interspeech 2010）；从 278MB parquet 中筛选出 20 段 2–8s、参考答案同时含中英文的自然句内混说录音（`benchmarks/fetch_seame.py`）；16 kHz mono PCM16，峰值归一化 0.9；仅 test assets。
 - 测试：`Phase9CodeSwitchAndroidTest`（OK 1 test，62.445s），真实 Android 流式引擎默认配置（auto）。
 - 结果：
   - 整体 CER（全字母数字）**33.59%**；中文部分 CER **41.76%**；英文部分 WER **61.63%**。

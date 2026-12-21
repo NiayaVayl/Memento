@@ -1,6 +1,6 @@
-# Memento · ASR 模型集成说明
+# 本地模型集成
 
-> 状态：**Phase 3 完成引擎；Phase 5 完成录音页与 `AudioRecorder` → 引擎 → 自动保存接线；Phase 6 完成离线端到端集成验证**。方案 A——SenseVoice-Small Q8 LiteRT（分桶 CTC + 滑窗）——已接入正式 `:app` 模块：LiteRT Android 2.1.6 是 `implementation` 运行时，模型通过构建期生成的 `assets/asr/` 打包，Kotlin 端实现完整的 fbank/LFR/CMVN → 推理 → CTC 解码 → 稳定前缀合并链路。录音页通过无丢弃 `onChunk` 回调队列驱动引擎、显示 confirmed/partial 与真实音量，并在停止时自动保存。Phase 6 在飞行模式下使用真实模型与生产 ViewModel/自动保存/Room 回归中文（CER 0.0）与英文（WER 5.26%）真实录音，并验证 AudioRecord/引擎中途失败自动保存已确认文字。物理 ARM64 设备上的性能/内存/长时会话、真实麦克风语音质量与许可证复核仍待 Phase 7/发布前完成。
+语音转写使用 SenseVoice-Small Q8 与 LiteRT。标题使用 BGE 与 ONNX Runtime。两个模型分别随 APK 打包，不需要手机联网下载。
 
 ## 1. 模型来源、版本、哈希、许可证与放置位置
 
@@ -8,8 +8,8 @@
 |---|---|
 | 模型 | SenseVoice-Small Q8 LiteRT（`Luigi/sensevoice-litert` 转换；上游 `FunAudioLLM/SenseVoiceSmall`） |
 | 文件 | `sensevoice_small_q8.tflite` 257,388,128 B；`tokens.txt` 315,894 B；`cmvn.json` 23,220 B |
-| SHA-256 | 模型 `555d53c6948d4c3ef22e45760690bc479d1402e2c4e23e4db54cc69160726a60`；tokens `f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`；cmvn `44e455d337799ff516dfb05137dc55ba020c0c3300c4e098856cf03b46c74f47`（完整表见 `phase1/models/README.md`） |
-| 来源与获取 | `python phase1/fetch_models.py` 下载到 `.tools/models/sensevoice-small/`（git-ignored） |
+| SHA-256 | 模型 `555d53c6948d4c3ef22e45760690bc479d1402e2c4e23e4db54cc69160726a60`；tokens `f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`；cmvn `44e455d337799ff516dfb05137dc55ba020c0c3300c4e098856cf03b46c74f47`（完整表见 `benchmarks/models/README.md`） |
+| 来源与获取 | `python scripts/fetch_models.py` 下载到 `.tools/models/sensevoice-small/`（git-ignored） |
 | APK 放置 | 构建时 Gradle `syncAsrAssets` 复制到 `app/build/generated/asrAssets/asr/`，再进入 APK `assets/asr/`；**不在 `app/src/main/assets` 入库** |
 | 运行时文件 | 首次使用复制到 `context.filesDir/asr/sensevoice_small_q8.tflite`（257 MB，一次复制，带版本标记）；tokens/cmvn 每次从 assets 读取 |
 | 许可证 | 转换仓库标注 Apache-2.0；**上游是 FunASR MODEL_LICENSE v1.1（自定义）**，要求署名/保留模型名并有使用条款；发布前仍需项目负责人/法务复核（MODEL_REPORT §7、§9） |
@@ -26,7 +26,7 @@
 
 ## 3. 输入预处理链路
 
-实现：`speech/preprocessing/KaldiFbank.kt` + `SenseVoiceFrontend.kt`，与 `phase1/sensevoice_tflite.py` 一致：
+实现：`speech/preprocessing/KaldiFbank.kt` + `SenseVoiceFrontend.kt`，与 `benchmarks/sensevoice_tflite.py` 一致：
 
 1. 输入：16 kHz、单声道、归一化 Float32（`AudioRecorder` 输出），内部乘 32768 还原 PCM16 量级。
 2. 帧：25 ms / 10 ms，`snip_edges=true`，帧数 = `1 + (samples - 400) / 160`（不足 400 samples 为 0 帧）；400 点 Hamming 窗（`0.54 - 0.46 cos(2πi/(N-1))`）。
@@ -95,18 +95,9 @@
 - `close()`：幂等；关闭 Interpreter、清空缓冲/合并器、进入 `Released`；之后 `initialize/startSession` 返回 `RELEASED`，`acceptAudio/finishSession` 返回当前结果（final）。
 - 测试覆盖：JVM 使用假 runner 验证初始化幂等、未初始化/无会话拒绝、窗口 tick、两段会话重置、推理失败保留 confirmed 并恢复、`MODEL_UNAVAILABLE`、关闭后拒绝；`SenseVoiceEngineAndroidTest` 在模拟器上使用真实模型连续运行两段。
 
-## 8. 实测性能（模拟器，非手机）
+## 8. 运行和性能
 
-设备：AVD `memento_api36`，Android 16 / API 36 / x86_64，2 GB，4 核；LiteRT 2.1.6，4 线程；debug APK 含模型；`SenseVoiceEngineAndroidTest` 实测 `OK (1 test)，11.349 s`（含模型从 assets 复制到内部存储、Interpreter 加载与两段识别）。
-
-| 片段 | 时长 | 窗口数 | 特征耗时 | 推理耗时 | RTF | 最终文本归一化 CER vs Phase 1 |
-|---|---:|---:|---:|---:|---:|---:|
-| cosyvoice_zh | 3.48 s | 4 | 142 ms | 1,392 ms | 0.4408 | 0%（“希望你以后能够做的比我还好哟。”） |
-| fleurs_zh_01 | 10.38 s | 11 | 348 ms | 3,548 ms | 0.3753 | 0% |
-
-- `windowCount` 包含末尾 final 窗口；统计不含模型复制/加载和音频 I/O；模拟器 x86_64 数据不代表 ARM64 手机。
-- Phase 1 主机 RSS 增量约 +1.2 GB（Python 进程观测）；Phase 3 尚未测 Android 峰值内存/长时间会话/功耗。模型加载无单独计时（E2E 总耗时 11.349 s；Phase 1 Phase1TfliteCompatTest 初次加载约 4.58 s）。
-- 完整导航 + 音频 + 引擎测试的联合仪器运行仍受模拟器 `ActivityScenario`/ANR 稳定性问题影响；Phase 3 引擎测试单独运行通过。
+语音引擎在后台处理音频块，使用滑窗更新转写。模拟器的实测延迟、内存和准确率见[模型报告](MODEL_REPORT.md)。
 
 ## 9. 模型不可用/错误处理
 
@@ -114,10 +105,11 @@
 - 推理/特征异常：保留 `confirmedText`、清空 `partialText`、发布 `AsrEngineState.Error`；`finishSession()` 仍能返回已确认部分，调用方可从新的 `startSession()` 重试。
 - 不申请 `INTERNET`；识别、特征、解码、模型加载全部本地完成。
 
-## 10. 剩余工作与限制
+## 10. 便签标题
 
-- Phase 5 已完成：`AudioRecorder.onChunk` → 无界队列 → `RecordingViewModel` 顺序喂给引擎；录音页展示 `confirmedText/partialText`、真实音量、错误与权限/设置引导；1.5 s 周期自动保存与停止最终保存已接入 Room（模拟器 force-stop 草稿恢复已验证）。
-- Phase 6 已完成：飞行模式下真实 SenseVoice 经生产 ViewModel/AudioRecorder/自动保存/Room 处理真实中文/英文 WAV（CER 0.0 / WER 5.26%）；AudioRecord 读取失败与引擎中途失败自动保存已确认文字；model-unavailable 不创建便签；真实 AudioRecord + UI 录制到详情链路通过。测试接缝仅替换 `AudioInput`，不伪造识别。
-- Phase 7 剩余：带真实麦克风语音的端到端质量验收（中文/英文/中英混合）、物理 ARM64 长时间会话/峰值内存/功耗、蓝牙/有线耳机与来电/音频焦点场景、固定大规模测试集、音频保存可选功能、Release APK。
-- 发布前：SenseVoice 上游许可证复核；ARM64 真机性能、峰值内存、功耗与长时间会话；VAD/滚动缓冲/窗口并行等优化；更全面的真实语料与自然中英语码转换评测。
-- 模型本身仍非原生流式，且单窗只选择一种语言；当前实现遵循 Phase 1 确认的滑窗路线和已记录风险。
+执行 python scripts/fetch_title_model.py 可获取量化的 BGE-small-zh-v1.5、词表和 ONNX Runtime Android 1.22.0。文件版本和哈希见[下载脚本](../scripts/fetch_title_model.py)。构建后模型和词表位于 APK 的 assets/title/。
+
+- 长便签打开或保存后，TitleSummarizer 等待 850 ms，取消同一便签过时的任务，串行执行后台推理。
+- BgeEncoder 对输入分词并归一化 512 维 CLS 向量。SemanticTitle 将全文按最多 192 个 UTF-16 单元分块，以段长加权形成文档向量。最多比较 32 个候选短语，同时考虑结论和主题提示。
+- 输出取自原文。中文候选最长 12 字，英文最长 24 个字符。无法生成候选或加载模型时保留规则标题。
+- 缓存和编辑冲突处理见[数据库说明](DATABASE_SCHEMA.md)。
