@@ -37,6 +37,17 @@ class KaldiFbankTest {
     }
 
     @Test
+    fun offsetWindowMatchesCopiedPcmExactly() {
+        val audio = readWav("phase3/cosyvoice_zh.wav")
+        val offset = 6_401
+        val count = 16_000
+        val copied = fbank.compute(audio.copyOfRange(offset, offset + count))
+        val direct = fbank.compute(audio, count, offset)
+        assertTrue(copied.values.contentEquals(direct.values))
+        assertTrue(runCatching { fbank.compute(audio, count, audio.size - count + 1) }.isFailure)
+    }
+
+    @Test
     fun zeroAndTooShortAudio_produceNoFrames() {
         assertEquals(0, fbank.compute(FloatArray(0)).frames)
         assertEquals(0, fbank.compute(FloatArray(399)).frames)

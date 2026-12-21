@@ -35,11 +35,25 @@ class SenseVoiceTranscriptAssembler(
     private val committed = ArrayList<DecodedToken>()
     private var committedUntilSec = INITIAL_CUTOFF
     private var previousWindow: TranscriptWindow? = null
+    private var settledLanguage: String? = null
 
     fun reset() {
         committed.clear()
+        settledLanguage = null
         committedUntilSec = INITIAL_CUTOFF
         previousWindow = null
+    }
+
+    /** A full quiet stride followed the last decode. Preserve its tail exactly once. */
+    fun settlePause(): RecognitionResult? {
+        val previous = previousWindow ?: return null
+        commitRange(previous, previous.windowEndSec)
+        settledLanguage = previous.detectedLanguage
+        previousWindow = null
+        return RecognitionResult(
+            confirmedText = decoder.render(committed),
+            detectedLanguage = previous.detectedLanguage,
+        )
     }
 
     fun currentConfirmedText(): String = decoder.render(committed)
@@ -73,7 +87,7 @@ class SenseVoiceTranscriptAssembler(
      */
     fun finish(finalWindow: TranscriptWindow?): RecognitionResult {
         val previous = previousWindow
-        val language = finalWindow?.detectedLanguage ?: previous?.detectedLanguage
+        val language = finalWindow?.detectedLanguage ?: previous?.detectedLanguage ?: settledLanguage
         if (finalWindow != null && finalWindow !== previous) {
             if (previous != null && finalWindow.windowStartSec > committedUntilSec) {
                 commitRange(previous, minOf(finalWindow.windowStartSec, previous.windowEndSec))

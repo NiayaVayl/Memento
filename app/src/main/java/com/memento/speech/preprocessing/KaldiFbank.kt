@@ -32,19 +32,21 @@ class KaldiFbank {
     private val power = DoubleArray(FFT_SIZE / 2 + 1)
 
     /**
-     * Extracts log-mel features from the first [count] samples of [samples].
+     * Extracts log-mel features from the [count] samples starting at [offset] in [samples].
      *
      * Returns a flattened row-major float array (frames × 80) plus the frame count. Fewer than
      * 25 ms of audio yields zero frames.
      */
-    fun compute(samples: FloatArray, count: Int = samples.size): FbankFeatures {
-        require(count in 0..samples.size) { "count=$count outside ${samples.size}" }
+    fun compute(samples: FloatArray, count: Int = samples.size, offset: Int = 0): FbankFeatures {
+        require(offset >= 0 && count >= 0 && offset <= samples.size - count) {
+            "offset=$offset count=$count outside ${samples.size}"
+        }
         val frames = if (count < FRAME_LENGTH) 0 else 1 + (count - FRAME_LENGTH) / FRAME_SHIFT
         if (frames == 0) return FbankFeatures(FloatArray(0), 0)
 
         val allFrames = FloatArray(frames * NUM_MEL_BINS)
         for (frameIndex in 0 until frames) {
-            extractFrame(samples, frameIndex * FRAME_SHIFT)
+            extractFrame(samples, offset + frameIndex * FRAME_SHIFT)
             fft.forwardReal(fftOutput, frame)
             computePower(fftOutput, power)
             applyMelFilters(power, allFrames, frameIndex * NUM_MEL_BINS)

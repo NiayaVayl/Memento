@@ -76,6 +76,10 @@ val syncAsrAssets = tasks.register<Sync>("syncAsrAssets") {
         include("sensevoice_small_q8.tflite", "tokens.txt", "cmvn.json")
         into("asr")
     }
+    from(rootProject.layout.projectDirectory.dir(".tools/models/silero-vad")) {
+        include("silero_vad_16k_op15.onnx")
+        into("asr")
+    }
     from(rootProject.layout.projectDirectory.dir(".tools/models/bge-small-zh")) {
         include("model_quantized.onnx", "vocab.txt")
         into("title")

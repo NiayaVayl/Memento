@@ -262,6 +262,66 @@ class SenseVoiceStreamingEngineTest {
     }
 
     @Test
+    fun silentTicksAndFinalRemainderNeverReachTheRunner() = runBlocking {
+        val runner = FakeRunner()
+        val engine = engine(runner)
+        engine.initialize().getOrThrow()
+        for (duration in listOf(.3, 1.0, 3.7, 9.25)) {
+            engine.startSession().getOrThrow()
+            val dc = FloatArray((duration * 16_000).toInt()) { 0.01f }
+            dc[100] = 0.9f // a single click should not open the gate
+            assertEquals("", feed(engine, dc, chunkSize = 317).text)
+            assertEquals("", engine.finishSession().text)
+            assertEquals(0, runner.calls)
+            assertEquals((duration * 1000).toLong(), engine.performance.value.audioProcessedMs)
+        }
+        engine.close()
+    }
+
+    @Test
+    fun failedDetectorFallsBackOnceAndRecordingContinues() = runBlocking {
+        val runner = FakeRunner()
+        var attempts = 0
+        val detector = object : VoiceDetector {
+            override fun reset() = Unit
+            override fun probability(frame: FloatArray): Float {
+                attempts++
+                throw UnsatisfiedLinkError("native detector unavailable")
+            }
+            override fun close() = error("native cleanup failed")
+        }
+        val engine = SenseVoiceStreamingEngine(environment(runner).copy(detectorFactory = { detector }))
+        engine.initialize().getOrThrow()
+        engine.startSession().getOrThrow()
+        assertEquals("", engine.acceptAudio(FloatArray(16_000)).text)
+        assertEquals("你", engine.acceptAudio(sine(1.0)).text)
+        assertEquals("你", engine.finishSession().text)
+        assertEquals(1, attempts)
+        assertEquals(1, runner.calls)
+        engine.close()
+    }
+
+    @Test
+    fun pausesKeepPreviousTextAndPermitNewSpeech() = runBlocking {
+        val runner = FakeRunner()
+        val engine = engine(runner)
+        engine.initialize().getOrThrow()
+        engine.startSession().getOrThrow()
+        val quiet = FloatArray(4 * 16_000)
+        val voice = sine(.45) + FloatArray(8_800)
+        assertEquals("你", engine.acceptAudio(quiet + voice + quiet).confirmedText)
+        assertEquals(1, runner.calls)
+        runner.tokenId = 4
+        assertEquals("你好", engine.acceptAudio(voice).text)
+        assertEquals("你好", engine.finishSession().text)
+        assertEquals(2, runner.calls)
+        engine.startSession().getOrThrow()
+        assertEquals("", engine.acceptAudio(quiet).text)
+        assertEquals("", engine.finishSession().text)
+        engine.close()
+    }
+
+    @Test
     fun modelUnavailable_isReportedAsModelUnavailable() = runBlocking {
         val engine = SenseVoiceStreamingEngine(
             SenseVoiceEngineEnvironment(

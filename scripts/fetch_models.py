@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Download the offline ASR model files into .tools/models/ (git-ignored).
 
-SenseVoice is bundled by the app. Whisper models are only used in benchmarks.
+SenseVoice and Silero VAD are bundled by the app. Whisper is only used in benchmarks.
 Usage (from repository root):
 
     python scripts/fetch_models.py                 # required files
     python scripts/fetch_models.py --with-whisper       # include Tiny/Base for comparisons
     python scripts/fetch_models.py --with-whisper-small # include all comparison models
 
-Uses hf-mirror.com by default (reliable in mainland China); set HF_ENDPOINT to override, e.g.
+Silero is fetched from GitHub. For Hugging Face files the default is hf-mirror.com; override via
 HF_ENDPOINT=https://huggingface.co. SHA-256 values pin the exact revisions this report measured;
 the script fails if a downloaded file does not match. Only Python standard library is needed.
 """
@@ -106,7 +106,7 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download(endpoint: str, repo: str, filename: str, destination: Path, expected_sha: str) -> bool:
+def download(url: str, destination: Path, expected_sha: str) -> bool:
     if destination.exists() and destination.stat().st_size > 0:
         if sha256(destination) == expected_sha:
             print(f"cached  {destination} ({destination.stat().st_size} bytes)")
@@ -115,7 +115,6 @@ def download(endpoint: str, repo: str, filename: str, destination: Path, expecte
         destination.unlink()
     destination.parent.mkdir(parents=True, exist_ok=True)
     part = destination.with_suffix(destination.suffix + ".part")
-    url = f"{endpoint}/{repo}/resolve/main/{filename}"
     for attempt in range(1, 4):
         try:
             print(f"GET {url} (attempt {attempt})", flush=True)
@@ -154,8 +153,14 @@ def main() -> int:
         items.extend(OPTIONAL_WHISPER_SMALL)
     failures = 0
     for repo, filename, relative, _, expected_sha in items:
-        if not download(endpoint, repo, filename, ROOT / relative, expected_sha):
+        if not download(f"{endpoint}/{repo}/resolve/main/{filename}", ROOT / relative, expected_sha):
             failures += 1
+    if not download(
+        "https://raw.githubusercontent.com/snakers4/silero-vad/v6.2/src/silero_vad/data/silero_vad_16k_op15.onnx",
+        ROOT / ".tools/models/silero-vad/silero_vad_16k_op15.onnx",
+        "7ed98ddbad84ccac4cd0aeb3099049280713df825c610a8ed34543318f1b2c49",
+    ):
+        failures += 1
     if failures:
         print(f"{failures} file(s) failed; see benchmarks/models/README.md for manual URLs.", file=sys.stderr)
         return 1

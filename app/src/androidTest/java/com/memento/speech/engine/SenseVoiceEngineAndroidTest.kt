@@ -88,6 +88,63 @@ class SenseVoiceEngineAndroidTest {
         assertEquals(AsrEngineState.Released, engine.state.value)
     }
 
+    @Test
+    fun silenceAndNoiseSkipAsr_butRealWoSurvives() = runBlocking {
+        assumeTrue(SenseVoiceAndroidRuntime.isModelBundled(targetContext))
+        assumeTrue(targetContext.assets.list("asr")!!.contains(SenseVoiceAndroidRuntime.VAD_FILE_NAME))
+        val engine = SenseVoiceAndroidRuntime.createEngine(targetContext, AsrEngineConfig(languageId = 3)).getOrThrow()
+        engine.initialize().getOrThrow()
+        try {
+            val random = kotlin.random.Random(47)
+            for (noise in listOf(false, true)) {
+                engine.startSession().getOrThrow()
+                repeat(521) {
+                    val chunk = FloatArray(320) { if (noise) (random.nextFloat() - .5f) * .04f else 0f }
+                    assertEquals("", engine.acceptAudio(chunk).text)
+                }
+                assertEquals("", engine.finishSession().text)
+                val stats = engine.performance.value
+                Log.i(tag, "noSpeech noise=$noise stats=$stats")
+                assertEquals(0, stats.windowCount)
+                assertEquals(11, stats.skippedSilentWindows)
+                assertEquals(10_420L, stats.audioProcessedMs)
+            }
+
+            // Real "我" from "...比我还好", surrounded by silence. Do not blacklist the word.
+            val original = readWav("phase3/cosyvoice_zh.wav")
+            val word = FloatArray(16_000)
+            original.copyInto(word, 6_400, 37_600, 41_440)
+            engine.startSession().getOrThrow()
+            val spoken = engine.acceptAudio(word)
+            Log.i(tag, "isolated word=${spoken.text}")
+            assertTrue("real word lost: ${spoken.text}", spoken.text.contains("我"))
+            engine.acceptAudio(FloatArray(16_000 * 5))
+            val result = engine.finishSession()
+            assertEquals(spoken.text, result.text)
+            assertEquals(spoken.detectedLanguage, result.detectedLanguage)
+            assertEquals(1, engine.performance.value.windowCount)
+            assertEquals(5, engine.performance.value.skippedSilentWindows)
+
+            engine.startSession().getOrThrow()
+            engine.acceptAudio(FloatArray(32_000))
+            engine.acceptAudio(FloatArray(original.size) { original[it] * 0.01f })
+            val quiet = engine.finishSession()
+            Log.i(tag, "quiet speech=${quiet.text}")
+            assertTrue("quiet speech lost", quiet.text.contains("希望"))
+
+            engine.startSession().getOrThrow()
+            engine.acceptAudio(word)
+            engine.acceptAudio(FloatArray(16_000 * 5))
+            engine.acceptAudio(original)
+            val resumed = engine.finishSession()
+            Log.i(tag, "resumed speech=${resumed.text}")
+            assertTrue(resumed.text, normalize(resumed.text).startsWith("我希望"))
+            assertTrue(resumed.text, resumed.text.contains("比我"))
+        } finally {
+            engine.close()
+        }
+    }
+
     private suspend fun runClip(
         engine: SenseVoiceStreamingEngine,
         audio: FloatArray,

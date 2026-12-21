@@ -111,6 +111,30 @@ class RecordingPipelineAndroidTest {
     }
 
     @Test
+    fun silentChineseRecording_hasNoPhantomTextAndKeepsOriginalAudio() = runBlocking {
+        assumeTrue(SenseVoiceAndroidRuntime.isModelBundled(targetContext))
+        preferences.setLanguage(RecognitionLanguage.ZH)
+        preferences.setSaveAudio(true)
+        val pcm = ShortArray(16_000 * 5 + 6_400)
+        val vm = createViewModel(fixtureRecorderFactory(pcm))
+        vm.startRecording()
+        val recording = awaitPhase(vm, 180_000, RecordingPhase.Recording, RecordingPhase.Error)
+        assertEquals(RecordingPhase.Recording, recording.phase)
+        withTimeout(30_000) { vm.uiState.first { it.elapsedMs >= 5_400L } }
+        val stop = System.nanoTime()
+        vm.stopRecording()
+        val finished = awaitPhase(vm, 60_000, RecordingPhase.Saved, RecordingPhase.Error)
+        Log.i(tag, "silent stop-to-save ms=${(System.nanoTime() - stop) / 1_000_000}")
+        assertEquals(RecordingPhase.Saved, finished.phase)
+        assertEquals("", finished.confirmedText)
+        assertEquals("", finished.partialText)
+        val note = repository.getNote(finished.savedNoteId!!)!!
+        assertEquals("", note.content)
+        assertEquals(5_400L, note.durationMs)
+        assertEquals(44L + pcm.size * 2L, java.io.File(note.audioPath!!).length())
+    }
+
+    @Test
     fun recordedChineseClip_runsThroughViewModelEngineAutoSaveAndRoomFlows() = runBlocking {
         assumeTrue(
             "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",

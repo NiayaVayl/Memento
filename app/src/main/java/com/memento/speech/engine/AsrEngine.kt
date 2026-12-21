@@ -71,8 +71,10 @@ data class AsrPerformanceStats(
     val audioProcessedMs: Long = 0,
     val featureMs: Long = 0,
     val inferenceMs: Long = 0,
+    val skippedSilentWindows: Int = 0,
+    val detectionMs: Long = 0,
 ) {
-    val computeMs: Long get() = featureMs + inferenceMs
+    val computeMs: Long get() = detectionMs + featureMs + inferenceMs
     val realTimeFactor: Double
         get() = if (audioProcessedMs > 0) computeMs.toDouble() / audioProcessedMs else 0.0
 }

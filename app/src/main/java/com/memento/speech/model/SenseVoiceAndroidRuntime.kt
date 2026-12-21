@@ -9,6 +9,7 @@ import com.memento.speech.engine.SenseVoiceStreamingEngine
 import com.memento.speech.inference.ModelUnavailableException
 import com.memento.speech.inference.SenseVoiceModelRunnerFactory
 import com.memento.speech.inference.TfliteSenseVoiceModelRunner
+import com.memento.speech.inference.SileroVoiceDetector
 import com.memento.speech.preprocessing.CmvnJsonParser
 import com.memento.speech.preprocessing.SenseVoiceFrontend
 import kotlinx.coroutines.CoroutineDispatcher
@@ -30,6 +31,7 @@ import java.io.IOException
 object SenseVoiceAndroidRuntime {
     const val ASSET_DIR = "asr"
     const val MODEL_FILE_NAME = "sensevoice_small_q8.tflite"
+    const val VAD_FILE_NAME = "silero_vad_16k_op15.onnx"
     const val TOKENS_FILE_NAME = "tokens.txt"
     const val CMVN_FILE_NAME = "cmvn.json"
     private const val MODEL_VERSION = "sensevoice-small-q8-v1"
@@ -86,6 +88,16 @@ object SenseVoiceAndroidRuntime {
                 },
                 frontend = SenseVoiceFrontend(cmvn),
                 decoder = SenseVoiceDecoder(tokens),
+                detectorFactory = {
+                    try {
+                        val bytes = assetContext.assets.open("$ASSET_DIR/$VAD_FILE_NAME").use { it.readBytes() }
+                        SileroVoiceDetector(bytes)
+                    } catch (_: Exception) {
+                        null // Missing/incompatible optional asset: the engine still checks signal level.
+                    } catch (_: LinkageError) {
+                        null
+                    }
+                },
             )
         }
     }

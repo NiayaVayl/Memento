@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 /**
  * Real local streaming engine for SenseVoice-Small Q8 (TFLite/LiteRT):
  *
- * AudioRecord-style normalized PCM chunks -> 1 s window ticks over the trailing 3.7 s ->
+ * Normalized PCM chunks -> voice detection -> 1 s window ticks over the trailing 3.7 s ->
  * Android/Kotlin fbank + LFR + CMVN -> LiteRT `sv_63` inference -> CTC decode ->
  * [SenseVoiceTranscriptAssembler] stable-prefix stitch -> StateFlow partial/final updates.
  *
@@ -42,6 +42,8 @@ class SenseVoiceStreamingEngine(
     override val performance: StateFlow<AsrPerformanceStats> = _performance.asStateFlow()
 
     private var runner: SenseVoiceModelRunner? = null
+    private var gate: SpeechGate? = null
+    private var earliestWindowStart = 0L
     private var released = false
     private var sessionActive = false
     private var sessionFailed = false
@@ -72,8 +74,10 @@ class SenseVoiceStreamingEngine(
         }
         _state.value = AsrEngineState.Initializing
         try {
-            val created = withContext(dispatcher) { environment.modelFactory.create() }
-            runner = created
+            withContext(dispatcher) {
+                runner = environment.modelFactory.create()
+                gate = SpeechGate(environment.detectorFactory?.invoke())
+            }
             _state.value = AsrEngineState.Ready
             Result.success(Unit)
         } catch (cancelled: CancellationException) {
@@ -142,7 +146,7 @@ class SenseVoiceStreamingEngine(
                     // Only the trailing window (plus any unprocessed audio) can be needed by the
                     // next/final window. Dropping older samples keeps memory bounded on long sessions
                     // while all timestamps remain absolute session positions.
-                    compactAudio(retainFromSample = maxOf(0L, end - config.windowSamples))
+                    compactAudio(retainFromSample = maxOf(earliestWindowStart, end - config.windowSamples))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -172,7 +176,7 @@ class SenseVoiceStreamingEngine(
                 val audioEndSample = audioStartSample + audioLength
                 val finalWindow: TranscriptWindow? = when {
                     audioLength == 0 || lastProcessedEndSample == audioEndSample -> null
-                    else -> decodeWindow(activeRunner, audioEndSample)
+                    else -> decodeWindow(activeRunner, audioEndSample, final = true)
                 }
                 assembler.finish(finalWindow)
             } catch (cancelled: CancellationException) {
@@ -208,25 +212,50 @@ class SenseVoiceStreamingEngine(
         assembler.reset()
         released = true
         _state.value = AsrEngineState.Released
-        if (active != null) {
-            withContext(dispatcher) {
-                runCatching { active.close() }
-            }
+        withContext(dispatcher) {
+            runCatching { gate?.close() }
+            gate = null
+            runCatching { active?.close() }
+            Unit
         }
     }
 
-    /** Decodes one trailing window ending at absolute [endSample]; returns null if too short. */
-    private fun decodeWindow(runner: SenseVoiceModelRunner, endSample: Long): TranscriptWindow? {
-        val startSample = maxOf(0L, endSample - config.windowSamples)
+    /** Analyze the fresh stride before extracting features for the overlapping window. */
+    private fun decodeWindow(
+        runner: SenseVoiceModelRunner,
+        endSample: Long,
+        final: Boolean = false,
+    ): TranscriptWindow? {
+        val detectionStart = System.nanoTime()
+        val needsDecode = checkNotNull(gate).needsDecode(
+            audio,
+            offset = (lastProcessedEndSample - audioStartSample).toInt(),
+            count = (endSample - lastProcessedEndSample).toInt(),
+            start = lastProcessedEndSample,
+            final = final,
+        )
+        val previous = _performance.value
+        _performance.value = previous.copy(
+            audioProcessedMs = endSample * 1_000L / config.sampleRateHz,
+            detectionMs = previous.detectionMs + (System.nanoTime() - detectionStart) / 1_000_000L,
+            skippedSilentWindows = previous.skippedSilentWindows + if (needsDecode) 0 else 1,
+        )
+        if (!needsDecode) {
+            if (!final) {
+                assembler.settlePause()?.let { _results.value = it }
+                // Keep 400 ms of pre-roll for a soft attack or a word crossing a tick boundary.
+                earliestWindowStart = maxOf(0L, endSample - config.sampleRateHz * 400L / 1_000)
+            }
+            return null
+        }
+        val startSample = maxOf(earliestWindowStart, endSample - config.windowSamples)
         val count = (endSample - startSample).toInt()
         if (count <= 0) return null
-        val segment = FloatArray(count)
         val offset = (startSample - audioStartSample).toInt()
-        audio.copyInto(segment, 0, offset, offset + count)
 
         val featureStart = System.nanoTime()
         val features = try {
-            environment.frontend.extract(segment, count)
+            environment.frontend.extract(audio, count, offset)
         } catch (error: Exception) {
             throw WindowFailure(AsrEngineError.FEATURE_EXTRACTION_FAILED, error.message, error)
         }
@@ -261,7 +290,6 @@ class SenseVoiceStreamingEngine(
             )
         }
         updatePerformance(
-            endSampleMs = endSample * 1_000L / config.sampleRateHz,
             featureMs = featureMs,
             inferenceMs = inferenceMs,
         )
@@ -273,11 +301,10 @@ class SenseVoiceStreamingEngine(
         )
     }
 
-    private fun updatePerformance(endSampleMs: Long, featureMs: Long, inferenceMs: Long) {
+    private fun updatePerformance(featureMs: Long, inferenceMs: Long) {
         val previous = _performance.value
         _performance.value = previous.copy(
             windowCount = previous.windowCount + 1,
-            audioProcessedMs = maxOf(previous.audioProcessedMs, endSampleMs),
             featureMs = previous.featureMs + featureMs,
             inferenceMs = previous.inferenceMs + inferenceMs,
         )
@@ -349,7 +376,8 @@ class SenseVoiceStreamingEngine(
     private fun resetSessionState() {
         assembler.reset()
         resetAudioBuffer()
-        audio = FloatArray(0)
+        earliestWindowStart = 0L
+        gate?.reset()
         nextWindowEndSample = if (config.earlyFirstWindowMs > 0) {
             config.earlyFirstWindowSamples.toLong()
         } else {

@@ -13,4 +13,5 @@ data class SenseVoiceEngineEnvironment(
     val modelFactory: SenseVoiceModelRunnerFactory,
     val frontend: SenseVoiceFrontend,
     val decoder: SenseVoiceDecoder,
+    val detectorFactory: (() -> VoiceDetector?)? = null,
 )

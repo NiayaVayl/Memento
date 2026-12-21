@@ -75,12 +75,12 @@ class SenseVoiceFrontend(
         fbank.compute(samples, count)
 
     /**
-     * Extracts LFR+CMVN features for the first [count] samples. Audio too short for one 25 ms
+     * Extracts LFR+CMVN features for the [count] samples starting at [offset]. Audio too short for one 25 ms
      * fbank frame returns zero frames instead of throwing; the engine treats that as silence/
      * too-short input.
      */
-    fun extract(samples: FloatArray, count: Int = samples.size): SenseVoiceFeatures {
-        val fbankFeatures = fbank.compute(samples, count)
+    fun extract(samples: FloatArray, count: Int = samples.size, offset: Int = 0): SenseVoiceFeatures {
+        val fbankFeatures = fbank.compute(samples, count, offset)
         if (fbankFeatures.frames == 0) {
             return SenseVoiceFeatures(FloatArray(0), 0, 0)
         }
