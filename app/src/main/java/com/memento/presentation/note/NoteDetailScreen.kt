@@ -64,6 +64,7 @@ import com.memento.core.designsystem.looseleaf.TapePlacement
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoTextStyles
+import com.memento.domain.usecase.NoteTitleGenerator
 import com.memento.presentation.common.EmptyState
 import com.memento.presentation.common.formatDuration
 import com.memento.presentation.common.formatFullDateTime
@@ -80,6 +81,9 @@ fun NoteDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val heading = remember(state.manualTitle, state.aiTitle, state.content) {
+        state.manualTitle ?: state.aiTitle ?: NoteTitleGenerator.automaticHeading(state.content)
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
@@ -140,8 +144,8 @@ fun NoteDetailScreen(
 
     fun copyNote() {
         val text = buildString {
-            if (state.title.isNotBlank()) {
-                append(state.title.trim())
+            if (!heading.isNullOrBlank()) {
+                append(heading.trim())
                 append("\n\n")
             }
             append(state.content)
@@ -278,11 +282,13 @@ fun NoteDetailScreen(
                             }
                         }
                     }
-                    PageField(
-                        state.title, viewModel::onTitleChange, stringResource(R.string.note_title_hint),
-                        MementoTextStyles.NoteTitle, Modifier.testTag(TestTags.NOTE_TITLE_FIELD), title = true,
-                    )
-                    LLSeparator(alpha = .5f)
+                    if (heading != null) {
+                        PageField(
+                            heading, viewModel::onTitleChange, stringResource(R.string.note_title_hint),
+                            MementoTextStyles.NoteTitle, Modifier.testTag(TestTags.NOTE_TITLE_FIELD), title = true,
+                        )
+                        LLSeparator(alpha = .5f)
+                    }
                     PageField(
                         state.content, viewModel::onContentChange, stringResource(R.string.note_content_hint),
                         MementoTextStyles.ReadingBody, Modifier.testTag(TestTags.NOTE_CONTENT_FIELD),

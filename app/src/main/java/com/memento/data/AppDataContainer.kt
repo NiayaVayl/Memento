@@ -4,6 +4,7 @@ import android.content.Context
 import com.memento.data.database.AppDatabase
 import com.memento.data.preferences.RecognitionPreferences
 import com.memento.data.repository.NoteRepositoryImpl
+import com.memento.data.title.TitleSummarizer
 import com.memento.domain.repository.NoteRepository
 import java.io.File
 
@@ -26,6 +27,8 @@ class AppDataContainer(context: Context) {
             audioDirectory = audioDirectory,
         )
     }
+
+    internal val titleSummarizer by lazy { TitleSummarizer(appContext.assets, database.noteDao()) }
 
     val recognitionPreferences: RecognitionPreferences by lazy {
         RecognitionPreferences(appContext)

@@ -51,6 +51,36 @@ class NoteDatabaseAndroidTest {
         database.close()
     }
 
+    @Test
+    fun versionOneNotesSurviveSummaryMigration() = runBlocking {
+        val name = "summary-migration-" + System.nanoTime() + ".db"
+        try {
+            context.openOrCreateDatabase(name, 0, null).use { db ->
+                db.execSQL("""CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    title TEXT NOT NULL, content TEXT NOT NULL, audioPath TEXT, createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL, duration INTEGER NOT NULL, language TEXT NOT NULL)""")
+                db.execSQL("CREATE INDEX index_notes_createdAt ON notes (createdAt)")
+                db.execSQL("CREATE INDEX index_notes_updatedAt ON notes (updatedAt)")
+                db.execSQL("INSERT INTO notes VALUES (1, '旧标题', '旧正文', 'voice.wav', 10, 20, 30, 'zh')")
+                db.version = 1
+            }
+            val migrated = AppDatabase.create(context, name)
+            try {
+                val row = migrated.noteDao().getById(1)!!
+                assertEquals("旧标题", row.title)
+                assertEquals("旧正文", row.content)
+                assertEquals("voice.wav", row.audioPath)
+                assertEquals(null, row.aiTitle)
+                assertEquals(1, migrated.noteDao().attachSummary(1, row.content, row.title, 20, "新主题"))
+                assertEquals(20L, migrated.noteDao().observeSearch("新主题").first().single().updatedAt)
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun note(
         title: String,
         content: String,

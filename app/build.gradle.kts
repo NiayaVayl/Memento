@@ -76,6 +76,10 @@ val syncAsrAssets = tasks.register<Sync>("syncAsrAssets") {
         include("sensevoice_small_q8.tflite", "tokens.txt", "cmvn.json")
         into("asr")
     }
+    from(rootProject.layout.projectDirectory.dir(".tools/models/bge-small-zh")) {
+        include("model_quantized.onnx", "vocab.txt")
+        into("title")
+    }
     into(layout.buildDirectory.dir("generated/asrAssets"))
     // Re-run when the fetched files appear/disappear or change.
     inputs.files(
@@ -125,6 +129,11 @@ dependencies {
     // Local ASR runtime (LiteRT Android). 2.1.6 is the newest release compatible with the
     // project's Kotlin 2.2.21 compiler; see docs/MODEL_REPORT.md §5.5.
     implementation(libs.litert)
+
+    // Allow the same pinned AAR to be provisioned offline alongside the title model.
+    val ort = rootProject.file(".tools/onnxruntime-android-1.22.0.aar")
+    if (ort.exists()) implementation(files(ort))
+    else implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
 
     // Phase 4 local note persistence (Room/SQLite).
     implementation(libs.androidx.room.runtime)

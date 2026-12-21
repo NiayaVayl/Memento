@@ -13,3 +13,6 @@
 # TFLite annotation types referenced by LiteRT consumer rules (present transitively in some
 # versions; harmless when absent).
 -dontwarn org.tensorflow.lite.**
+
+# ONNX Runtime uses JNI names for tensor and session classes.
+-keep class ai.onnxruntime.** { *; }

@@ -2,9 +2,11 @@ package com.memento.presentation.note
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.memento.domain.model.Note
 import com.memento.domain.repository.NoteRepository
 import com.memento.domain.usecase.DeleteNoteUseCase
 import com.memento.domain.usecase.EditNoteUseCase
+import com.memento.domain.usecase.NoteTitleGenerator
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +20,8 @@ import kotlinx.coroutines.sync.withLock
 data class NoteDetailUiState(
     val isLoading: Boolean = true,
     val notFound: Boolean = false,
-    val title: String = "",
+    val manualTitle: String? = null,
+    val aiTitle: String? = null,
     val content: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
@@ -43,12 +46,13 @@ class NoteDetailViewModel(
     private val repository: NoteRepository,
     private val editNoteUseCase: EditNoteUseCase,
     private val deleteNoteUseCase: DeleteNoteUseCase,
+    private val requestSummary: (Note) -> Unit,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(NoteDetailUiState())
     val uiState: StateFlow<NoteDetailUiState> = _uiState.asStateFlow()
 
     private var loaded = false
-    private var lastPersistedTitle = ""
+    private var lastPersistedTitle: String? = null
     private var lastPersistedContent = ""
     private var pendingSaveJob: Job? = null
     private val saveMutex = Mutex()
@@ -65,35 +69,21 @@ class NoteDetailViewModel(
                     return@collect
                 }
                 val currentlyPending = pendingSaveJob?.isActive == true || _uiState.value.isSaving
-                if (!loaded) {
+                if (!loaded || !currentlyPending) {
+                    if (!loaded) requestSummary(note)
                     loaded = true
-                    lastPersistedTitle = note.title
+                    lastPersistedTitle = NoteTitleGenerator.manualTitle(note.title, note.content)
                     lastPersistedContent = note.content
                     _uiState.value = NoteDetailUiState(
                         isLoading = false,
-                        notFound = false,
-                        title = note.title,
+                        manualTitle = lastPersistedTitle,
+                        aiTitle = note.aiTitle,
                         content = note.content,
                         createdAt = note.createdAt,
                         updatedAt = note.updatedAt,
                         durationMs = note.durationMs,
                         audioPath = note.audioPath,
                     )
-                } else if (!currentlyPending) {
-                    lastPersistedTitle = note.title
-                    lastPersistedContent = note.content
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            notFound = false,
-                            title = note.title,
-                            content = note.content,
-                            createdAt = note.createdAt,
-                            updatedAt = note.updatedAt,
-                            durationMs = note.durationMs,
-                            audioPath = note.audioPath,
-                        )
-                    }
                 } else {
                     _uiState.update {
                         it.copy(
@@ -110,13 +100,13 @@ class NoteDetailViewModel(
 
     fun onTitleChange(value: String) {
         if (!canEdit()) return
-        _uiState.update { it.copy(title = value, saveError = null) }
+        _uiState.update { it.copy(manualTitle = value, saveError = null) }
         scheduleSave()
     }
 
     fun onContentChange(value: String) {
         if (!canEdit()) return
-        _uiState.update { it.copy(content = value, saveError = null) }
+        _uiState.update { it.copy(content = value, aiTitle = null, saveError = null) }
         scheduleSave()
     }
 
@@ -134,25 +124,29 @@ class NoteDetailViewModel(
         saveMutex.withLock {
             if (!canEdit()) return@withLock
             val snapshot = _uiState.value
-            if (snapshot.title == lastPersistedTitle && snapshot.content == lastPersistedContent) {
+            if (snapshot.manualTitle == lastPersistedTitle && snapshot.content == lastPersistedContent) {
                 return@withLock
             }
             _uiState.update { it.copy(isSaving = true) }
             val result = editNoteUseCase.updateNote(
                 noteId = noteId,
                 content = snapshot.content,
-                title = snapshot.title.takeIf { it.isNotBlank() },
+                title = snapshot.manualTitle,
             )
             result.fold(
                 onSuccess = { saved ->
-                    lastPersistedTitle = saved.title
+                    requestSummary(saved)
+                    lastPersistedTitle = NoteTitleGenerator.manualTitle(saved.title, saved.content)
                     lastPersistedContent = saved.content
                     _uiState.update { current ->
                         current.copy(
                             isSaving = false,
                             saveError = null,
                             updatedAt = saved.updatedAt,
-                            title = if (current.title.isBlank()) saved.title else current.title,
+                            aiTitle = null,
+                            manualTitle = if (current.manualTitle == snapshot.manualTitle) {
+                                lastPersistedTitle
+                            } else current.manualTitle,
                         )
                     }
                 },

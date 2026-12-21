@@ -16,6 +16,14 @@ interface NoteDao {
     @Update
     suspend fun update(note: NoteEntity): Int
 
+    // Only attach a summary to the exact version read by the model. Never reorder the list.
+    @Query(
+        """UPDATE notes SET aiTitle = :summary
+           WHERE id = :id AND content = :content AND title = :title AND updatedAt = :updatedAt
+             AND aiTitle IS NULL""",
+    )
+    suspend fun attachSummary(id: Long, content: String, title: String, updatedAt: Long, summary: String): Int
+
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: Long): Int
 
@@ -49,6 +57,7 @@ interface NoteDao {
         SELECT * FROM notes
         WHERE :query = ''
            OR instr(lower(title), lower(:query)) > 0
+           OR instr(lower(aiTitle), lower(:query)) > 0
            OR instr(lower(content), lower(:query)) > 0
         ORDER BY updatedAt DESC, id DESC
         """,

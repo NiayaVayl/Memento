@@ -14,6 +14,7 @@ data class Note(
     val updatedAt: Long,
     val durationMs: Long,
     val language: String = DEFAULT_LANGUAGE,
+    val aiTitle: String? = null,
 ) {
     init {
         require(id >= 0L) { "id must be non-negative" }

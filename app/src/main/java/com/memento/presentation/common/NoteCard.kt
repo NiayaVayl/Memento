@@ -50,6 +50,7 @@ import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.domain.model.Note
+import com.memento.domain.usecase.NoteTitleGenerator
 
 /**
  * Paper note card used by Home, History and Search — a Looseleaf [Paper] sheet with stock cycling,
@@ -72,7 +73,10 @@ fun NoteCard(
         animationSpec = tween(durationMillis = 90, easing = MementoMotion.Standard),
         label = "note_card_sink",
     )
-    val title = note.title.ifBlank { stringResource(R.string.note_untitled) }
+    val title = remember(note.title, note.content, note.aiTitle) {
+        NoteTitleGenerator.manualTitle(note.title, note.content)
+            ?: note.aiTitle ?: NoteTitleGenerator.automaticHeading(note.content)
+    }
     val preview = remember(note.content, query) { searchPreview(note.content, query) }
     val stock = when ((note.id % 5).toInt()) {
         0 -> Stock.Card
@@ -111,14 +115,16 @@ fun NoteCard(
             ),
         ) {
             Text(
-                text = highlightMatches(title, query),
+                text = highlightMatches(title ?: preview.ifBlank { stringResource(R.string.note_untitled) }, query),
                 modifier = Modifier.padding(end = 28.dp),
-                style = MementoTextStyles.NoteTitle.copy(fontSize = 19.sp, lineHeight = 25.sp),
+                style = if (title == null) {
+                    MementoTextStyles.ReadingBody.copy(fontSize = 18.sp, lineHeight = 26.sp)
+                } else MementoTextStyles.NoteTitle.copy(fontSize = 19.sp, lineHeight = 25.sp),
                 color = LL.Ink,
-                maxLines = 2,
+                maxLines = if (title == null) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (preview.isNotEmpty()) {
+            if (title != null && preview.isNotEmpty()) {
                 Spacer(Modifier.height(MementoDimens.Space4))
                 Text(
                     text = highlightMatches(preview, query),

@@ -253,6 +253,7 @@ fun MementoNavHost(
                             noteId = noteId,
                             repository = dataContainer.noteRepository,
                             editNoteUseCase = EditNoteUseCase(dataContainer.noteRepository),
+                            requestSummary = dataContainer.titleSummarizer::request,
                             deleteNoteUseCase = DeleteNoteUseCase(dataContainer.noteRepository),
                         )
                     }

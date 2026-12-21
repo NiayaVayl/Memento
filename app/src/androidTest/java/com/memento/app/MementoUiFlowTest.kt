@@ -138,7 +138,7 @@ class MementoUiFlowTest {
             composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
             waitForTag(TestTags.HOME_SCREEN)
             composeRule.onNodeWithTag(TestTags.noteItem(audioId)).performClick()
-            waitForTag(TestTags.NOTE_DETAIL_SCREEN)
+            waitForTag(TestTags.NOTE_CONTENT_FIELD)
             waitForTag(TestTags.NOTE_AUDIO_ROW)
             composeRule.onNodeWithTag(TestTags.NOTE_AUDIO_ROW).assertIsDisplayed()
             composeRule.onNodeWithTag(TestTags.NOTE_AUDIO_BUTTON).assertIsDisplayed().performClick()
@@ -212,9 +212,97 @@ class MementoUiFlowTest {
         composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).performTextInput("api")
         waitForTag(TestTags.searchResult(meetingId))
         composeRule.onNodeWithTag(TestTags.searchResult(meetingId)).assertIsDisplayed().performClick()
-        waitForTag(TestTags.NOTE_DETAIL_SCREEN)
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
         composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertTextContains("Meeting Notes")
         composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).assertTextContains("Discuss the API design")
+    }
+
+    @Test
+    fun offlineSummaryRanksTopicsWithoutExplicitMarkers() {
+        val body = "下午去朋友家喝茶。周末露营需要防雨，帐篷要加防水布，下雨的露营装备得带齐，再准备一套干衣服。"
+        val id = seed(note("下午去朋友家喝茶", body)).single()
+        launch()
+        waitForTag(TestTags.noteItem(id))
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
+        val db = AppDatabase.create(context).also { verifier = it }
+        composeRule.waitUntil(30_000) { runBlocking { db.noteDao().getById(id)?.aiTitle != null } }
+        val title = runBlocking { db.noteDao().getById(id)!!.aiTitle!! }
+        assertTrue(title, title.contains("露营") && title.contains("雨"))
+        waitForText(title)
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.noteItem(id))
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).assertTextContains(title)
+    }
+
+    @Test
+    fun offlineSummaryFindsLateDecisionAndRespectsManualEdits() {
+        val content = "上午开会聊了很久。原本打算周五发布，测试时发现了几处闪退。大家最后决定新版推迟到下周一发布，这周先集中修复问题。"
+        val expected = "新版推迟到下周一发布"
+        val id = seed(note("上午开会聊了很久", content)).single()
+        launch()
+        waitForTag(TestTags.noteItem(id))
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
+        val db = AppDatabase.create(context).also { verifier = it }
+        composeRule.waitUntil(30_000) { runBlocking { db.noteDao().getById(id)?.aiTitle != null } }
+        val saved = runBlocking { db.noteDao().getById(id)!! }
+        assertEquals(expected, saved.aiTitle)
+        assertEquals(content, saved.content)
+        assertEquals(saved.createdAt, saved.updatedAt)
+        waitForText(expected)
+        composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).performTextReplacement("发布复盘")
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForText("发布复盘")
+        runBlocking {
+            val edited = db.noteDao().getById(id)!!
+            assertEquals(null, edited.aiTitle)
+            assertEquals(0, db.noteDao().attachSummary(id, content, saved.title, saved.updatedAt, expected))
+            assertEquals("发布复盘", db.noteDao().getById(id)!!.title)
+        }
+    }
+
+    @Test
+    fun automaticHeadingFollowsBodyLengthAcrossEdits() {
+        val short = "下班路上买一束向日葵。"
+        val long = "嗯，关于周末露营计划，周六早上八点在公园门口集合。记得带上帐篷和野餐垫，回程顺路去看日落。"
+        val now = System.currentTimeMillis()
+        val (id, longId) = seed(
+            note(short.dropLast(1), short, createdAt = now, durationMs = 5000),
+            note(long.substringBefore("。"), long, createdAt = now - 60000),
+        )
+        launch()
+        waitForTag(TestTags.noteItem(id))
+        composeRule.onNodeWithText(short.dropLast(1)).assertDoesNotExist()
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).assertTextContains(short).performClick()
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
+        val title = composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD)
+        val body = composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD)
+        title.assertDoesNotExist()
+        body.assertTextContains(short).performTextReplacement(long)
+        waitForTag(TestTags.NOTE_TITLE_FIELD)
+        title.assertTextContains("周末露营计划")
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+
+        waitForTag(TestTags.noteItem(id))
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).assertTextContains("周末露营计划").performClick()
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
+        body.performTextReplacement(short)
+        title.assertDoesNotExist()
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.HISTORY_BUTTON)
+        openHistory()
+        waitForTag(TestTags.historyNoteItem(longId))
+        composeRule.onNodeWithTag(TestTags.historyNoteItem(id)).assertTextContains(short)
+        composeRule.onNodeWithTag(TestTags.historyNoteItem(longId)).assertTextContains("周末露营计划")
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.SEARCH_BUTTON)
+        composeRule.onNodeWithTag(TestTags.SEARCH_BUTTON).performClick()
+        waitForTag(TestTags.SEARCH_FIELD)
+        composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).performTextInput("向日葵")
+        waitForTag(TestTags.searchResult(id))
+        composeRule.onNodeWithText(short.dropLast(1)).assertDoesNotExist()
+        composeRule.onNodeWithTag(TestTags.searchResult(id)).assertTextContains(short)
     }
 
     @Test
@@ -258,7 +346,7 @@ class MementoUiFlowTest {
         launch()
         waitForTag(TestTags.noteItem(id))
         composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
-        waitForTag(TestTags.NOTE_DETAIL_SCREEN)
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
 
         composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).performTextReplacement("编辑后的标题")
         composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).performTextReplacement("编辑后的正文内容。")
@@ -270,7 +358,7 @@ class MementoUiFlowTest {
 
         // The edited note is still one real row and can be reopened.
         composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
-        waitForTag(TestTags.NOTE_DETAIL_SCREEN)
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
         composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertTextContains("编辑后的标题")
         composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).assertTextContains("编辑后的正文内容。")
 

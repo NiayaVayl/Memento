@@ -72,9 +72,8 @@ class MementoRecordingUiAndroidTest {
         }
         composeRule.onNodeWithTag(TestTags.RECORDING_MIC_BUTTON).assertIsDisplayed().performClick()
         composeRule.waitUntil(180_000) {
-            composeRule.onAllNodesWithTag(TestTags.NOTE_DETAIL_SCREEN).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag(TestTags.NOTE_CONTENT_FIELD).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertIsDisplayed()
         composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).assertIsDisplayed()
     }
 }

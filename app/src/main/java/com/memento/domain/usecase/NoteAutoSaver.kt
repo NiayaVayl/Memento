@@ -111,6 +111,7 @@ class NoteAutoSaver(
                 }
                 val updated = existing.copy(
                     title = title,
+                    aiTitle = null,
                     content = content,
                     audioPath = audioPath ?: existing.audioPath,
                     updatedAt = timestamp,

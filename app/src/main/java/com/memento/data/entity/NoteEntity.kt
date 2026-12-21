@@ -23,4 +23,5 @@ data class NoteEntity(
     val updatedAt: Long,
     val duration: Long,
     val language: String = "auto",
+    val aiTitle: String? = null,
 )

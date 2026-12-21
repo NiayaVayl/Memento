@@ -12,6 +12,7 @@ internal fun NoteEntity.toDomain(): Note = Note(
     updatedAt = updatedAt,
     durationMs = duration,
     language = language,
+    aiTitle = aiTitle,
 )
 
 internal fun Note.toEntity(): NoteEntity = NoteEntity(
@@ -23,4 +24,5 @@ internal fun Note.toEntity(): NoteEntity = NoteEntity(
     updatedAt = updatedAt,
     duration = durationMs,
     language = language,
+    aiTitle = aiTitle,
 )

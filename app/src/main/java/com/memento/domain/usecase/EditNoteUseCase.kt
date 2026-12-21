@@ -21,6 +21,7 @@ class EditNoteUseCase(
             val resolvedTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: titleForContent(content)
             val updated = existing.copy(
                 title = resolvedTitle,
+                aiTitle = null,
                 content = content,
                 updatedAt = now(),
             )
