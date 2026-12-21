@@ -5,8 +5,8 @@
 
 Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优先的实时语音便签应用。中文普通话优先，兼顾英文；打开即说，识别文字逐步呈现，结束后自动保存为本地便签。
 
-> **当前状态：Phase 12 · 跨窗重复 token 修复；物理 ARM64 真机、真人直接麦克风、真实耗电与最终验收仍未关闭**  
-> Phase 0–7 已交付可构建工程、离线本地识别、Room 便签、完整 UI、异常恢复、离线集成验证与 **Release 1.0.0**；Phase 8 把真实语料扩到 30 中文 + 20 英文 FLEURS（90 片段）；Phase 9 补充 SEAME 20 段自然句内中英混说（确认自然混说不可用）与 6 段真实 crowd noise 40 段混合评估；Phase 10 启用可选原始录音保存（WAV）；Phase 11 验证可选早期首窗（默认关闭，实时首字 1.27–1.43s→0.81–0.97s，P95 ≤ 500ms 未达）；Phase 12 修复流式跨窗重复 token（`金金属`、`利利用`），90 片段复测 zh base CER **6.41%**、en base WER **10.68%**、en noise WER **14.08%**、mixed20 CER 6.67%/WER 13.31%；自然句内混说整体 CER 33.43%/英文 WER 61.63% 仍不可用。**仍未解决：物理 ARM64 真机直接语音、真人直接对麦克风演示、真实耗电/发热/蓝牙/音频焦点、低内存设备风险、首字延迟未达 ≤500ms、Release APK 为 debug-key 本地签名、SenseVoice 许可证复核。** 所有识别均为真实本地模型，不存在模拟识别或伪造便签。
+> **当前状态：Phase 14 · Looseleaf 手绘纸本 UI；物理 ARM64 真机、真人直接麦克风、真实耗电与最终验收仍未关闭**  
+> Phase 0–7 已交付可构建工程、离线本地识别、Room 便签、完整 UI、异常恢复、离线集成验证与 **Release 1.0.0**；Phase 8 把真实语料扩到 30 中文 + 20 英文 FLEURS（90 片段）；Phase 9 补充 SEAME 20 段自然句内中英混说（确认自然混说不可用）与 6 段真实 crowd noise 40 段混合评估；Phase 10 启用可选原始录音保存（WAV）；Phase 11 验证可选早期首窗（默认关闭，实时首字 1.27–1.43s→0.81–0.97s，P95 ≤ 500ms 未达）；Phase 12 修复流式跨窗重复 token（`金金属`、`利利用`），90 片段复测 zh base CER **6.41%**、en base WER **10.68%**；Phase 13 按 Refactoring UI 重构为「纸上留声」；Phase 14 按用户指定的 **Looseleaf** 手绘组件库推倒重来：鼠尾草绿桌面、纸张/便利贴、LXGW WenKai 手写楷体、手绘抖动墨线、胶带、荧光笔高亮、马克笔橙麦克风圆章，不改变业务逻辑/测试语义。**仍未解决：物理 ARM64 真机直接语音、真人直接对麦克风演示、真实耗电/发热/蓝牙/音频焦点、低内存设备风险、首字延迟未达 ≤500ms、Release APK 为 debug-key 本地签名、SenseVoice 许可证复核。** 所有识别均为真实本地模型，不存在模拟识别或伪造便签。
 
 ![Memento Phase 0 首页](docs/screenshots/phase0-home.png)
 
@@ -171,6 +171,31 @@ Memento 是一款基于 TensorFlow Lite / LiteRT 的 Android 原生、离线优�
 - **产物**：Release 重新构建 **285,584,338 bytes**，SHA-256 `2a0c750e11b5418726b9518d9b71ae0f82e872505952a6f567c63d7a936a0f24`（仍 debug key）；Debug 298,900,765 bytes；test 23,246,405 bytes。
 - 复现与细节见 [phase12/README.md](phase12/README.md)。
 - **仍未关闭**：物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、P95 ≤ 500ms 首字延迟（Phase 11 早期首窗默认关闭）、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核、`MementoRecordingUiAndroidTest` 同进程 idling 超时（单独通过）。
+
+## Phase 13 · UI 视觉重构（「纸上留声」）
+
+- **设计方向**：Memento 是一本随手记下灵感的私人纸本——象牙纸底 + 极淡暖光 + 确定性纸纹；近黑暖墨正文；铜色只作装饰与主控件；首页麦克风「印章」是全页唯一强焦点。
+- **参考**：`edisonmbli/refactoring-ui-skill`（Refactoring UI）按 Workflow C/D 审计；遵循其「现有设计系统优先」原则翻译为 Compose token，不引入 Tailwind、不改业务逻辑/导航/权限/测试语义。
+- **色板**：`Background #F5F0E6`、`Surface #FFFDF8`、`Beige #EDE4D5`、`PrimaryText #2C2924`、`SecondaryText #6B6357`（5.2:1）、`SecondaryTextDeep #575046`（7.0:1）、`AccentDeep #7B5C3E`（5.4:1）、`Error #A34E47`、`Success #4F7058`；`Accent #B08E6A` 仅装饰。
+- **系统化**：新增 `MementoElevation` 五档（Flat/Contact/Raised/Floating/Overlay）、4dp 步进 token（Space2、SmallCorner、RuleWidth、RecentCardWidth、InputHeight、PrimaryButtonHeight、ControlSize 等）与 `Index`/`Quote`/`Timer`/`NoteTitle`/`ReadingBody` 字体角色。
+- **新组件**：`Paper.kt`（`PaperBackground` / `paperSurface()` / `BronzeRule` / `EditorialLabel` / `ruledPaper` / `PaperDivider` / `SealDisc`）。
+- **页面**：首页重写为纸本封面（左侧编辑式页眉、「纸上留声」眉题 + 主问题 + 麦克风印章、带铜边索引卡、静默底栏）；二级页面顶栏左对齐 + 短铜线；`NoteCard` 索引卡；`EmptyState` 纸面化；录音稿/详情正文 17sp/29sp 横线纸；设置/搜索/历史标题加铜线并归位离散间距；字体子集重新生成（charset 357）。
+- **验证**：JVM **96/96**；Lint **0 errors / 8 warnings**；联合回归 **31/31**（64.778 s）；其余设备测试 **3/3**（27.253 s）；截图走查 Home/历史/详情/搜索/设置/录音页（`docs/screenshots/ui-redesign-*.png`）。
+- **产物**：Release 重新构建 **285,591,510 bytes**，SHA-256 `f7aa62951332dd24c36734d4a31dfde0ec5d31151874536fa5084abe832b0a46`（debug key）；Debug 298,901,557 bytes；test 23,246,405 bytes。
+- 细节与审计表见 [phase13/README.md](phase13/README.md)。
+- **仍未关闭**：物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、P95 ≤ 500ms 首字、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核；未做深色模式。
+
+## Phase 14 · Looseleaf 手绘纸本 UI
+
+- **背景**：用户对 Phase 13「纸上留声」不满意，指定参考 **Looseleaf**（<https://kevintngo.github.io/looseleaf/>，PickUI 收录，React 手绘版 shadcn/ui，MIT）并允许推倒重来。Memento 为原生 Compose，只取其设计系统（纸张 stock、墨线抖动、marker 填充、胶带、旋转、阴影），用 Compose Canvas 自行实现，不引入 Web 代码。
+- **意象**：桌面上的便签本——鼠尾草绿桌面 `#A8C8BB`→`#93B4A7` + 暗角 + 确定性纸纹；纸张 `#F8F5EE`/`#FBF6E9`/`#F8F2DE`/`#DCC8A3`/`#FBF8F1`；便利贴五色（黄/绿/橙/蓝/粉）+ 胶带 + 小角度倾斜；主墨 `#2A2420`（14.1:1）、软墨 `#4A423B`（9.0:1）、铅笔 `#5A554E`（6.8:1）；马克笔橙 `#DF6B3C`、橙褐字 `#A4502A`（5.1:1）、高亮 `#F8DC4C`、红毡 `#C2412D`、绿毡 `#3B7A4B`、蓝墨 `#2C4F9E`。
+- **字体**：**LXGW WenKai**（霞鹜文楷，SIL OFL 1.1）Regular/Medium 子集（161,508 / 161,480 B）用于静态界面文案；动态用户内容（便签标题/正文/录音稿）仍用系统 Sans；移除 Noto Serif SC。
+- **新组件**：`Sketch.kt`（`DeskBackground`、`deskSurface`、`SketchSheet`、`sketchSurface`、`sketchCircleSurface`、`TapeStrip`、`StickyNote`、`HighlightedText`、`SketchRule`、`SketchUnderline`、`ruledSheet`、`SketchDivider`、`SketchTag`）；抖动由确定性 `Random(seed)` 生成，不闪烁。
+- **页面**：Home 为绿色桌面 + 贴胶带黄色便利贴（标签/问题/手绘下划线/马克笔橙麦克风圆章）+ 五色便利贴横滑最近记录 + 纸片胶囊 dock；Recording 横线本录音稿 + 马克笔橙波形；NoteDetail 整页手绘纸片；Settings 分组纸片卡；Search 纸片搜索框；History/Search 手绘纸张卡。
+- **验证**：JVM **96/96**；Lint **0 errors / 8 warnings**；联合回归 **31/31**（77.007 s）；截图 `docs/screenshots/ui-sketch-*.png`（Home/历史/详情/设置/搜索/录音页）。
+- **产物**：Release 重新构建 **285,464,161 bytes**，SHA-256 `f947e2a697266b13f7688fffaff8732fe21394d1ac6f41e3e1b817379924ba11`（debug key）。
+- 细节与过程见 [phase14/README.md](phase14/README.md)。
+- **仍未关闭**：物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、P95 ≤ 500ms 首字、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核；未做深色模式。
 
 ## Phase 2 · 音频采集（AudioRecorder 模块完成）
 
@@ -438,6 +463,8 @@ Memento/
 ├── phase10/                                # Phase 10 可选原始录音保存（WAV）与验收收尾
 ├── phase11/                                # Phase 11 首字输出延迟诊断（早期首窗）
 ├── phase12/                                # Phase 12 跨窗重复 token 修复（流式拼装去重）
+├── phase13/                                # Phase 13 UI 视觉重构（「纸上留声」· Refactoring UI 约束）
+├── phase14/                                # Phase 14 Looseleaf 手绘纸本 UI（推翻 Phase 13）
 ├── app/schemas/                            # Room 导出 schema（v1，用于后续迁移）
 ├── scripts/
 │   ├── build.sh                            # Git Bash / MSYS2 构建入口
@@ -467,6 +494,8 @@ Memento/
 | [phase10/README.md](phase10/README.md) | Phase 10 可选原始录音保存（WAV）、详情播放、删除/孤儿清理与验证结果 |
 | [phase11/README.md](phase11/README.md) | Phase 11 首字输出延迟诊断（早期首窗）：实现、结果、限制与复现 |
 | [phase12/README.md](phase12/README.md) | Phase 12 跨窗重复 token 修复：定位、去重规则、复测与产物 |
+| [phase13/README.md](phase13/README.md) | Phase 13 UI 视觉重构（「纸上留声」）：设计方向、Refactoring UI 审计表、改动与验证 |
+| [phase14/README.md](phase14/README.md) | Phase 14 Looseleaf 手绘纸本 UI：推翻过程、设计系统、改动与验证 |
 | [docs/MODEL_INTEGRATION.md](docs/MODEL_INTEGRATION.md) | 模型集成说明（Phase 3 已按方案 A 实现：预处理/张量/解码/滑窗/错误/性能） |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | **Phase 4/5 数据库设计：notes 表、DAO/Repository 契约、自动保存/编辑/删除/历史/搜索、Phase 5 调度接线与验证记录** |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | 各阶段测试计划（含 Phase 5 执行记录） |
@@ -491,6 +520,8 @@ Memento/
 | Phase 10 | 可选原始录音保存与验收收尾（非原计划新增阶段） | ✅ 设置开关/WAV 写入/详情播放/删除与孤儿清理完成；JVM 92/92、联合仪器 31/31；真机/真人/耗电/许可证仍未关闭 |
 | Phase 11 | 首字输出延迟诊断（非原计划新增阶段） | ⚠️ 早期首窗默认关闭；实时首字 1.27–1.43s→0.81–0.97s，最终转写一致；P95 ≤ 500ms 仍未达成 |
 | Phase 12 | 跨窗重复 token 修复（非原计划新增阶段） | ✅ 边界重复 token 去重；zh base CER 6.41%、en base WER 10.68%；JVM 96/96、联合 31/31；Release 已重建 |
+| Phase 13 | UI 视觉重构（非原计划新增阶段） | ✅ 「纸上留声」纸纹/暖光/AA 色板/铜线/横线纸/索引卡；JVM 96/96、联合 31/31、设备测试 3/3；Release 已重建 |
+| Phase 14 | Looseleaf 手绘纸本 UI（非原计划新增阶段） | ✅ 桌面绿/纸张/便利贴/胶带/手绘墨线/荧光笔/LXGW WenKai；JVM 96/96、联合 31/31；Release 已重建 |
 
 **Phase 1 选型已确认（方案 A）；Phase 2–7 已完成真实测试与 Release 1.0.0。Phase 8 扩展语料至 30 中文/20 英文 FLEURS 并完成 90 片段评测；Phase 9 补测自然句内中英混说与真实环境噪声。结论：**自然句内中英混说在 SenseVoice-Small 上不可用（20 段 SEAME 整体 CER 33.59%、英文 WER 61.63%，17/20 部分输出中英文但错误严重）**；真实 crowd noise 下 10dB zh CER 11.45%/en WER 13.84%，5dB 13.79%/18.61%，可用但准确率下降。项目仍未满足最终验收的全部条件：缺少物理 ARM64 真机、真人直接对麦克风的中文/英文演示、真实耗电/低内存设备验证，且 SenseVoice 许可证仍需发布前复核、自然混说需在最终报告中明确为模型限制。详见 `phase9/README.md`、README 顶部与 `docs/TEST_REPORT.md` §19，不应宣称项目已完全通过最终验收。**
 

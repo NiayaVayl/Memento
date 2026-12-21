@@ -2,84 +2,83 @@ package com.memento.presentation.recording
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memento.app.R
 import com.memento.core.common.TestTags
+import com.memento.core.designsystem.component.Cassette
+import com.memento.core.designsystem.component.deskSurface
 import com.memento.core.designsystem.component.MementoPrimaryButton
+import com.memento.core.designsystem.component.VoiceKey
+import com.memento.core.designsystem.looseleaf.LL
+import com.memento.core.designsystem.looseleaf.Paper
+import com.memento.core.designsystem.looseleaf.RuleKind
+import com.memento.core.designsystem.looseleaf.ShadowKind
+import com.memento.core.designsystem.looseleaf.Stock
+import com.memento.core.designsystem.looseleaf.TapePlacement
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
-import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.core.designsystem.theme.MementoTextStyles
-import com.memento.presentation.common.MementoTopBar
 import com.memento.presentation.common.formatDuration
+import com.memento.presentation.common.MementoTopBar
 import com.memento.speech.audio.AudioPermission
 import kotlinx.coroutines.delay
 
@@ -96,7 +95,24 @@ fun RecordingScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // AudioRecord publishes from a worker. Keep snapshot writes on the Android UI thread.
+    val displayUpdates = remember(viewModel) {
+        // Group five 20 ms chunks per visual tick. Keep the complete RMS history
+        // in the emitted state, and deliver text, warnings and phase changes immediately.
+        viewModel.uiState.distinctUntilChangedBy { snapshot ->
+            snapshot.copy(elapsedMs = snapshot.elapsedMs / 100L, waveform = emptyList())
+        }
+    }
+    val live = displayUpdates.collectAsStateWithLifecycle(
+        initialValue = remember(viewModel) { viewModel.uiState.value },
+        context = Dispatchers.Main.immediate,
+    )
+    val state by remember(live) {
+        derivedStateOf {
+            val current = live.value
+            current.copy(elapsedMs = current.elapsedMs / 1000L * 1000L, waveform = emptyList())
+        }
+    }
     var hasPermission by remember { mutableStateOf(AudioPermission.hasPermission(context)) }
     var requestAttempted by rememberSaveable { mutableStateOf(false) }
 
@@ -160,7 +176,7 @@ fun RecordingScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MementoColors.Background)
+            .deskSurface()
             .systemBarsPadding()
             .testTag(TestTags.RECORDING_SCREEN),
     ) {
@@ -192,6 +208,7 @@ fun RecordingScreen(
                 }
                 RecordingBody(
                     state = state,
+                    live = live,
                     phase = effectivePhase,
                     onStop = { viewModel.stopRecording() },
                 )
@@ -203,102 +220,79 @@ fun RecordingScreen(
 @Composable
 private fun RecordingBody(
     state: RecordingUiState,
+    live: State<RecordingUiState>,
     phase: RecordingPhase,
     onStop: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = MementoDimens.ScreenHorizontal),
-    ) {
-        Spacer(Modifier.height(MementoDimens.Space8))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = statusLabel(phase),
-                style = MementoTextStyles.SectionTitle,
-                color = MementoColors.PrimaryText,
-                modifier = Modifier.testTag(TestTags.RECORDING_STATUS),
+    val recording = phase == RecordingPhase.Recording
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = MementoDimens.ScreenHorizontal)) {
+        val compact = maxHeight < 385.dp
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!compact) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Cassette(Modifier.weight(1f).height(78.dp), elapsedMs = { live.value.elapsedMs })
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                        Text(
+                            formatDuration(state.elapsedMs), style = MementoTextStyles.Timer.copy(fontSize = 32.sp),
+                            color = LL.Ink, modifier = Modifier.testTag(TestTags.RECORDING_TIMER),
+                        )
+                        Text(
+                            statusLabel(phase), style = MementoTextStyles.PoeticBody, color = LL.InkSoft,
+                            modifier = Modifier.testTag(TestTags.RECORDING_STATUS),
+                        )
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(statusLabel(phase), Modifier.testTag(TestTags.RECORDING_STATUS), color = LL.Ink)
+                    Text(formatDuration(state.elapsedMs), Modifier.testTag(TestTags.RECORDING_TIMER), color = LL.Ink)
+                }
+            }
+            WaveformBars(
+                levels = { live.value.waveform }, active = recording,
+                modifier = Modifier.fillMaxWidth().height(if (compact) 28.dp else 52.dp)
+                    .testTag(TestTags.RECORDING_WAVEFORM),
             )
-            Text(
-                text = formatDuration(state.elapsedMs),
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 34.sp,
-                    lineHeight = 40.sp,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = MementoColors.PrimaryText,
-                modifier = Modifier.testTag(TestTags.RECORDING_TIMER),
-            )
+            Spacer(Modifier.height(14.dp))
+            TranscriptCard(state, phase, Modifier.weight(1f).fillMaxWidth())
+            Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
+            if (recording) {
+                VoiceKey(
+                    stringResource(R.string.recording_hint_stop), "square", onStop,
+                    Modifier.testTag(TestTags.RECORDING_MIC_BUTTON),
+                )
+            } else {
+                Box(Modifier.height(50.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        color = MementoColors.AccentDeep, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
         }
-        Spacer(Modifier.height(MementoDimens.Space12))
-        WaveformBars(
-            levels = state.waveform,
-            active = phase == RecordingPhase.Recording || phase == RecordingPhase.Preparing,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(TestTags.RECORDING_WAVEFORM),
-        )
-        Spacer(Modifier.height(MementoDimens.Space20))
-        TranscriptCard(
-            state = state,
-            phase = phase,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        )
-        Spacer(Modifier.height(MementoDimens.Space20))
-        RecordingControl(phase = phase, onStop = onStop)
-        if (phase == RecordingPhase.Recording) {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = stringResource(R.string.recording_hint_stop),
-                style = MaterialTheme.typography.labelMedium,
-                color = MementoColors.SecondaryTextDeep,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Spacer(Modifier.height(MementoDimens.Space16))
     }
 }
 
 @Composable
 private fun WaveformBars(
-    levels: List<Float>,
+    levels: () -> List<Float>,
     active: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val description = stringResource(R.string.recording_waveform_description)
-    Row(
-        modifier = modifier
-            .height(56.dp)
-            .semantics { contentDescription = description },
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        levels.forEachIndexed { index, level ->
-            val clamped = level.coerceIn(0f, 1f)
-            val barHeight by animateDpAsState(
-                targetValue = 4.dp + 44.dp * clamped,
-                animationSpec = tween(durationMillis = 90, easing = MementoMotion.Standard),
-                label = "recording_wave_$index",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(barHeight)
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        MementoColors.Accent.copy(
-                            alpha = if (active) 0.35f + 0.55f * clamped else 0.25f,
-                        ),
-                    ),
+    Canvas(modifier.semantics { contentDescription = description }) {
+        val amplitudes = levels()
+        if (amplitudes.isEmpty()) return@Canvas
+        val step = size.width / amplitudes.size
+        val width = minOf(step * .58f, 5.dp.toPx())
+        val range = (size.height - width).coerceAtLeast(0f) * .46f
+        amplitudes.forEachIndexed { index, amplitude ->
+            val level = amplitude.coerceIn(0f, 1f)
+            val x = step * (index + .5f)
+            val half = maxOf(.5f, range * level)
+            drawLine(
+                MementoColors.Marker.copy(alpha = if (active) .52f + .48f * level else .3f),
+                Offset(x, center.y - half), Offset(x, center.y + half), width, StrokeCap.Round,
             )
         }
     }
@@ -318,46 +312,52 @@ private fun TranscriptCard(
         delay(24)
         scrollState.animateScrollTo(Int.MAX_VALUE)
     }
-    val shape = RoundedCornerShape(MementoDimens.CardCorner)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(MementoColors.Surface)
-            .border(1.dp, MementoColors.Divider, shape)
-            .verticalScroll(scrollState)
-            .padding(MementoDimens.Space20)
-            .testTag(TestTags.RECORDING_TRANSCRIPT),
+    Paper(
+        modifier = modifier.testTag(TestTags.RECORDING_TRANSCRIPT),
+        stock = Stock.Slip,
+        tape = TapePlacement.Top,
+        rules = RuleKind.Pad,
+        seed = "recording-transcript",
+        tilt = 0f,
+        shadow = ShadowKind.Pad,
     ) {
-        if (display.isEmpty()) {
-            Text(
-                text = stringResource(R.string.recording_placeholder),
-                style = MementoTextStyles.PoeticBody,
-                color = MementoColors.SecondaryTextDeep,
-            )
-        } else {
-            Text(
-                text = display,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 28.sp),
-                color = MementoColors.PrimaryText,
-            )
-        }
-        val warning = state.failure
-        if (warning != null && state.errorDetail != null) {
-            Spacer(Modifier.height(MementoDimens.Space16))
-            Text(
-                text = warningMessage(warning) + " " + state.errorDetail.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MementoColors.Error,
-            )
-        }
-        state.audioWarning?.let { detail ->
-            Spacer(Modifier.height(MementoDimens.Space16))
-            Text(
-                text = stringResource(R.string.recording_audio_warning, detail),
-                style = MaterialTheme.typography.bodySmall,
-                color = MementoColors.Error,
-                modifier = Modifier.testTag(TestTags.RECORDING_AUDIO_WARNING),
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(horizontal = MementoDimens.Space20, vertical = MementoDimens.Space16),
+        ) {
+            if (display.isEmpty()) {
+                Text(
+                    text = if (phase == RecordingPhase.Recording) stringResource(R.string.recording_placeholder) else statusLabel(phase),
+                    style = MementoTextStyles.PoeticBody,
+                    color = MementoColors.SecondaryTextDeep,
+                )
+            } else {
+                Text(
+                    text = display,
+                    style = MementoTextStyles.ReadingBody.copy(lineHeight = 30.sp),
+                    color = MementoColors.PrimaryText,
+                )
+            }
+            val warning = state.failure
+            if (warning != null && state.errorDetail != null) {
+                Spacer(Modifier.height(MementoDimens.Space16))
+                Text(
+                    text = warningMessage(warning) + " " + state.errorDetail.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MementoColors.Error,
+                )
+            }
+            state.audioWarning?.let { detail ->
+                Spacer(Modifier.height(MementoDimens.Space16))
+                Text(
+                    text = stringResource(R.string.recording_audio_warning, detail),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MementoColors.Error,
+                    modifier = Modifier.testTag(TestTags.RECORDING_AUDIO_WARNING),
+                )
+            }
         }
     }
 }
@@ -381,175 +381,63 @@ private fun Char.isAsciiWordChar(): Boolean =
     this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
 
 @Composable
-private fun RecordingControl(
-    phase: RecordingPhase,
-    onStop: () -> Unit,
-) {
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (phase) {
-            RecordingPhase.Recording -> {
-                val haptic = LocalHapticFeedback.current
-                val interactionSource = remember { MutableInteractionSource() }
-                val pressed by interactionSource.collectIsPressedAsState()
-                val scale by animateFloatAsState(
-                    targetValue = if (pressed) 0.94f else 1f,
-                    animationSpec = MementoMotion.PressSpring,
-                    label = "recording_stop_scale",
-                )
-                val stopDescription = stringResource(R.string.recording_hint_stop)
-                Box(
-                    modifier = Modifier
-                        .size(92.dp)
-                        .scale(scale)
-                        .shadow(
-                            elevation = 12.dp,
-                            shape = CircleShape,
-                            clip = false,
-                            ambientColor = MementoColors.AccentShade.copy(alpha = 0.3f),
-                            spotColor = MementoColors.AccentShade.copy(alpha = 0.4f),
-                        )
-                        .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    MementoColors.AccentLight,
-                                    MementoColors.AccentDeep,
-                                    MementoColors.AccentShade,
-                                ),
-                            ),
-                        )
-                        .border(1.dp, MementoColors.RimLight, CircleShape)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onStop()
-                            },
-                        )
-                        .semantics { contentDescription = stopDescription }
-                        .testTag(TestTags.RECORDING_MIC_BUTTON),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(MementoColors.OnAccent),
-                    )
-                }
-            }
-
-            RecordingPhase.Preparing,
-            RecordingPhase.Finishing -> Box(
-                modifier = Modifier
-                    .size(92.dp)
-                    .clip(CircleShape)
-                    .background(MementoColors.Beige.copy(alpha = 0.55f))
-                    .border(1.dp, MementoColors.Divider, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(
-                    color = MementoColors.AccentDeep,
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-
-            else -> Box(
-                modifier = Modifier
-                    .size(92.dp)
-                    .clip(CircleShape)
-                    .background(MementoColors.Beige.copy(alpha = 0.55f))
-                    .border(1.dp, MementoColors.Divider, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_mic),
-                    contentDescription = null,
-                    tint = MementoColors.SecondaryText,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun PermissionContent(
     requestAttempted: Boolean,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = MementoDimens.ScreenHorizontal,
-                end = MementoDimens.ScreenHorizontal,
-                bottom = MementoDimens.Space32,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    Box(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(96.dp)
-                .clip(CircleShape)
-                .background(MementoColors.Beige.copy(alpha = 0.55f))
-                .border(1.dp, MementoColors.Divider, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_mic),
-                contentDescription = null,
-                tint = MementoColors.AccentDeep,
-                modifier = Modifier.size(36.dp),
-            )
-        }
-        Spacer(Modifier.height(MementoDimens.Space24))
-        Text(
-            text = stringResource(R.string.recording_permission_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MementoColors.PrimaryText,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(MementoDimens.Space12))
-        Text(
-            text = stringResource(R.string.recording_permission_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MementoColors.SecondaryTextDeep,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(MementoDimens.Space24))
-        MementoPrimaryButton(
-            text = stringResource(R.string.recording_permission_allow),
-            onClick = onRequestPermission,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(TestTags.RECORDING_PERMISSION_GRANT),
-        )
-        if (requestAttempted) {
-            Spacer(Modifier.height(MementoDimens.Space16))
-            Text(
-                text = stringResource(R.string.recording_permission_denied_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MementoColors.SecondaryTextDeep,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(MementoDimens.Space4))
-            TextButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.testTag(TestTags.RECORDING_OPEN_SETTINGS),
+        Paper(Modifier.fillMaxWidth(), stock = Stock.Slip, seed = "permission", tape = TapePlacement.Top) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                Cassette(Modifier.fillMaxWidth().height(92.dp))
+                Spacer(Modifier.height(16.dp))
                 Text(
-                    text = stringResource(R.string.common_open_system_settings),
-                    color = MementoColors.AccentDeep,
+                    text = stringResource(R.string.recording_permission_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MementoColors.PrimaryText,
+                    textAlign = TextAlign.Center,
                 )
+                Spacer(Modifier.height(MementoDimens.Space12))
+                Text(
+                    text = stringResource(R.string.recording_permission_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MementoColors.SecondaryTextDeep,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(MementoDimens.Space24))
+                VoiceKey(
+                    icon = "mic",
+                    label = stringResource(R.string.recording_permission_allow),
+                    onClick = onRequestPermission,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(TestTags.RECORDING_PERMISSION_GRANT),
+                )
+                if (requestAttempted) {
+                    Spacer(Modifier.height(MementoDimens.Space16))
+                    Text(
+                        text = stringResource(R.string.recording_permission_denied_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MementoColors.SecondaryTextDeep,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(MementoDimens.Space4))
+                    TextButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag(TestTags.RECORDING_OPEN_SETTINGS),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.common_open_system_settings),
+                            color = MementoColors.AccentDeep,
+                        )
+                    }
+                }
             }
         }
     }

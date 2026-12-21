@@ -36,3 +36,13 @@ fun notePreview(content: String, maxCharacters: Int = 90): String {
     val end = normalized.offsetByCodePoints(0, maxCharacters.coerceAtMost(normalized.codePointCount(0, normalized.length)))
     return normalized.substring(0, end).trimEnd() + "…"
 }
+
+/** Keep a match near the front of the two-line preview, including in long recordings. */
+internal fun searchPreview(content: String, query: String?): String {
+    val needle = query?.trim().orEmpty()
+    if (needle.isEmpty()) return notePreview(content)
+    val index = content.indexOf(needle, ignoreCase = true)
+    if (index <= 0 || content.codePointCount(0, index) <= 18) return notePreview(content)
+    val start = content.offsetByCodePoints(index, -8)
+    return "…" + notePreview(content.substring(start))
+}

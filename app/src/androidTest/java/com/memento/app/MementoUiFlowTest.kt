@@ -2,14 +2,17 @@ package com.memento.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -20,6 +23,7 @@ import com.memento.domain.model.Note
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -211,6 +215,41 @@ class MementoUiFlowTest {
         waitForTag(TestTags.NOTE_DETAIL_SCREEN)
         composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertTextContains("Meeting Notes")
         composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).assertTextContains("Discuss the API design")
+    }
+
+    @Test
+    fun detailPaperFitsShortNotesAndScrollsForLongNotes() {
+        val title = "把今天散步时想到的几个小点子记下来"
+        val now = System.currentTimeMillis()
+        val (id, longId) = seed(
+            note(title, "明早再看。", createdAt = now),
+            note("长便签", "这是一条较长的便签。\n".repeat(60), createdAt = now - 1000L),
+        )
+        launch()
+        waitForTag(TestTags.noteItem(id))
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
+
+        val paper = composeRule.onNodeWithTag(TestTags.NOTE_PAPER)
+        val body = composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD)
+        val status = composeRule.onNodeWithTag(TestTags.NOTE_SAVE_STATUS)
+        val shortPaper = paper.getUnclippedBoundsInRoot()
+        val shortBody = body.getUnclippedBoundsInRoot()
+        assertTrue("One sentence should not reserve a whole page", shortBody.bottom - shortBody.top < 140.dp)
+        assertTrue(
+            "Paper should end just below the save status",
+            shortPaper.bottom - status.getUnclippedBoundsInRoot().bottom <= 24.dp,
+        )
+
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.HISTORY_BUTTON)
+        openHistory()
+        waitForTag(TestTags.historyNoteItem(longId))
+        composeRule.onNodeWithTag(TestTags.historyNoteItem(longId)).performScrollTo().performClick()
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
+        val longPaper = paper.getUnclippedBoundsInRoot()
+        assertTrue(longPaper.bottom - longPaper.top > shortPaper.bottom - shortPaper.top)
+        status.performScrollTo().assertIsDisplayed()
     }
 
     @Test

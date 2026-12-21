@@ -4,51 +4,56 @@ import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.memento.app.R
 import com.memento.core.common.TestTags
+import com.memento.core.designsystem.component.deskSurface
+import com.memento.core.designsystem.component.MarkerHeading
+import com.memento.core.designsystem.looseleaf.LL
+import com.memento.core.designsystem.looseleaf.LLAlertDialog
+import com.memento.core.designsystem.looseleaf.LLDialog
+import com.memento.core.designsystem.looseleaf.LLRadio
+import com.memento.core.designsystem.looseleaf.LLSwitch
+import com.memento.core.designsystem.looseleaf.Paper
+import com.memento.core.designsystem.looseleaf.ShadowKind
+import com.memento.core.designsystem.looseleaf.Stock
+import com.memento.core.designsystem.looseleaf.tiltFor
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoMotion
@@ -103,7 +108,7 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MementoColors.Background)
+            .deskSurface()
             .systemBarsPadding()
             .testTag(TestTags.SETTINGS_SCREEN),
     ) {
@@ -141,6 +146,7 @@ fun SettingsScreen(
                     value = stringResource(
                         if (saveAudio) R.string.settings_save_audio_on else R.string.settings_save_audio_off,
                     ),
+                    checked = saveAudio,
                     valueColor = if (saveAudio) MementoColors.AccentDeep else MementoColors.SecondaryText,
                     onClick = { onSaveAudioChange(!saveAudio) },
                     modifier = Modifier.testTag(TestTags.SETTINGS_SAVE_AUDIO_ROW),
@@ -201,10 +207,10 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.settings_privacy_title),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        style = MementoTextStyles.ButtonLabel,
                         color = MementoColors.PrimaryText,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(MementoDimens.Space8))
                     Text(
                         text = stringResource(R.string.settings_privacy_body),
                         style = MaterialTheme.typography.bodyMedium,
@@ -216,76 +222,53 @@ fun SettingsScreen(
     }
 
     if (showLanguageDialog) {
-        AlertDialog(
-            onDismissRequest = { showLanguageDialog = false },
-            modifier = Modifier.testTag(TestTags.SETTINGS_LANGUAGE_DIALOG),
-            containerColor = MementoColors.Surface,
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_language_dialog_title),
-                    style = MementoTextStyles.SectionTitle,
-                    color = MementoColors.PrimaryText,
-                )
-            },
-            text = {
-                Column {
-                    RecognitionLanguage.entries.forEach { option ->
-                        LanguageOption(
-                            language = option,
-                            selected = option == language,
-                            onClick = {
-                                onLanguageChange(option)
-                                showLanguageDialog = false
-                            },
-                        )
-                    }
+        LLDialog(
+            onDismiss = { showLanguageDialog = false },
+            dialogTestTag = TestTags.SETTINGS_LANGUAGE_DIALOG,
+            seed = "language-dialog",
+        ) {
+            Text(
+                text = stringResource(R.string.settings_language_dialog_title),
+                style = MementoTextStyles.SectionTitle,
+                color = LL.Ink,
+            )
+            Spacer(Modifier.height(MementoDimens.Space12))
+            Column {
+                RecognitionLanguage.entries.forEach { option ->
+                    LanguageOption(
+                        language = option,
+                        selected = option == language,
+                        onClick = {
+                            onLanguageChange(option)
+                            showLanguageDialog = false
+                        },
+                    )
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
+            }
+            Spacer(Modifier.height(MementoDimens.Space8))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { showLanguageDialog = false }) {
-                    Text(text = stringResource(R.string.common_cancel), color = MementoColors.SecondaryTextDeep)
+                    Text(text = stringResource(R.string.common_cancel), color = LL.InkSoft)
                 }
-            },
-        )
+            }
+        }
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            modifier = Modifier.testTag(TestTags.SETTINGS_DELETE_DIALOG),
-            containerColor = MementoColors.Surface,
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_delete_all_confirm_title),
-                    style = MementoTextStyles.SectionTitle,
-                    color = MementoColors.PrimaryText,
-                )
+        LLAlertDialog(
+            title = stringResource(R.string.settings_delete_all_confirm_title),
+            message = stringResource(R.string.settings_delete_all_confirm_message),
+            confirmText = stringResource(R.string.common_delete),
+            dismissText = stringResource(R.string.common_cancel),
+            onConfirm = {
+                showDeleteDialog = false
+                onDeleteAll()
             },
-            text = {
-                Text(
-                    text = stringResource(R.string.settings_delete_all_confirm_message),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MementoColors.SecondaryTextDeep,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDialog = false
-                        onDeleteAll()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MementoColors.Error),
-                    modifier = Modifier.testTag(TestTags.SETTINGS_DELETE_CONFIRM),
-                ) {
-                    Text(text = stringResource(R.string.common_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text(text = stringResource(R.string.common_cancel), color = MementoColors.SecondaryTextDeep)
-                }
-            },
+            onDismiss = { showDeleteDialog = false },
+            danger = true,
+            dialogTestTag = TestTags.SETTINGS_DELETE_DIALOG,
+            confirmTestTag = TestTags.SETTINGS_DELETE_CONFIRM,
+            seed = "delete-all-dialog",
         )
     }
 }
@@ -295,21 +278,17 @@ private fun SettingsSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(MementoDimens.Space8)) {
-        Text(
-            text = title,
-            style = MementoTextStyles.SectionTitle,
-            color = MementoColors.PrimaryText,
-            modifier = Modifier.padding(start = 4.dp),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(MementoDimens.CardCorner))
-                .background(MementoColors.Surface)
-                .border(1.dp, MementoColors.Divider, RoundedCornerShape(MementoDimens.CardCorner)),
-            content = { content() },
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(MementoDimens.Space12)) {
+        MarkerHeading(title, Modifier.padding(start = 4.dp))
+        Paper(
+            modifier = Modifier.fillMaxWidth(),
+            stock = Stock.Paper,
+            seed = "settings-$title",
+            tilt = tiltFor("settings-$title", 0.3f),
+            shadow = ShadowKind.Card,
+        ) {
+            Column(Modifier.fillMaxWidth()) { content() }
+        }
     }
 }
 
@@ -322,6 +301,7 @@ private fun SettingsRow(
     valueColor: Color = MementoColors.AccentDeep,
     valueOnNextLine: Boolean = false,
     onClick: (() -> Unit)? = null,
+    checked: Boolean? = null,
     destructive: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -336,7 +316,12 @@ private fun SettingsRow(
             .fillMaxWidth()
             .background(background)
             .then(
-                if (onClick != null) {
+                if (onClick != null && checked != null) {
+                    Modifier.toggleable(
+                        value = checked, interactionSource = interactionSource,
+                        indication = null, role = Role.Switch, onValueChange = { onClick() },
+                    )
+                } else if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = interactionSource,
                         indication = null,
@@ -353,7 +338,7 @@ private fun SettingsRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                style = MementoTextStyles.ButtonLabel,
                 color = if (destructive) MementoColors.Error else MementoColors.PrimaryText,
             )
             if (description != null) {
@@ -373,7 +358,13 @@ private fun SettingsRow(
                 )
             }
         }
-        if (value != null && !valueOnNextLine) {
+        if (checked != null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(start = 12.dp)) {
+                LLSwitch(checked, onCheckedChange = null)
+                Spacer(Modifier.height(4.dp))
+                Text(value.orEmpty(), style = MaterialTheme.typography.bodySmall, color = valueColor)
+            }
+        } else if (value != null && !valueOnNextLine) {
             Spacer(Modifier.size(MementoDimens.Space12))
             Text(
                 text = value,
@@ -413,33 +404,12 @@ private fun LanguageOption(
             .padding(vertical = MementoDimens.Space12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(18.dp)
-                .clip(CircleShape)
-                .then(
-                    if (selected) {
-                        Modifier.background(MementoColors.AccentDeep)
-                    } else {
-                        Modifier.border(1.dp, MementoColors.Divider, CircleShape)
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(MementoColors.OnAccent),
-                )
-            }
-        }
+        LLRadio(selected = selected, seed = "lang-${language.storageValue}")
         Spacer(Modifier.size(MementoDimens.Space12))
         Text(
             text = languageLabel(language),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MementoColors.PrimaryText,
+            style = MementoTextStyles.ReadingBody,
+            color = LL.Ink,
         )
     }
 }

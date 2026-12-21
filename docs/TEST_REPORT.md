@@ -843,3 +843,65 @@ Phase 5 新增 4 个：
 
 - Release 重新构建（含边界去重）：**285,584,338 bytes**，SHA-256 `2a0c750e11b5418726b9518d9b71ae0f82e872505952a6f567c63d7a936a0f24`（仍 debug key 本地验收签名）。
 - Debug APK 298,900,765 bytes；test APK 23,246,405 bytes。
+
+## 23. Phase 13 · UI 视觉重构（「纸上留声」· Refactoring UI 约束）（2026-12-21）
+
+### 23.1 范围与约束
+
+- 参考 `edisonmbli/refactoring-ui-skill`（SKILL.md 与 02/03/04/05/06/08/12/13/14 参考文件）按 Workflow C/D 审计并改写；遵循其"现有设计系统优先"原则，翻译为 Compose token，不引入 Tailwind、不改技术栈、不改任何业务逻辑/导航/权限/测试语义。
+- 设计方向：象牙纸 + 暖光 + 确定性纸纹；近黑暖墨正文；铜色只作装饰/主控件；二级页面左对齐编辑式标题 + 短铜线；录音稿与正文使用 29dp 横线纸；首页麦克风印章为唯一强焦点。
+
+### 23.2 主要改动
+
+| Lens | Rule | 改动 |
+|---|---|---|
+| Color | §5.6 | `SecondaryText` 3.14→5.21:1、`SecondaryTextDeep` 4.92→7.0:1、`AccentDeep` 4.16→5.37:1、`Error` 3.05→4.95:1、`Success` 3.0→4.88:1；`Background #F5F0E6`、`Surface #FFFDF8`、`Beige #EDE4D5`、`PrimaryText #2C2924` |
+| Hierarchy | §2.2 §2.8 | 三档字重（400/500/600）、三种文字色；首页唯一主行动为麦克风印章，搜索/历史/设置静默化 |
+| Layout | §3.6 §3.2 | 新增 Space2/SmallCorner/RuleWidth/RuleWidthBold/RecentCardWidth/InputHeight/PrimaryButtonHeight/ControlSize 等 token；离散值 2/6/10/18/52/92 归位；卡片内 8/12、卡片间 12、区块间 24/32 |
+| Typography | §4.3 §4.5 | 新增 `Index`/`Quote`/`Timer`/`NoteTitle`/`ReadingBody`；`TitleLarge` 22sp；正文 17sp/29sp 且限制在卡片内宽 |
+| Depth | §6.1 §6.2.1 | 新增 `MementoElevation` 五档（Flat/Contact/Raised/Floating/Overlay）；按钮/图标/印章/底栏/弹层各归其位；阴影全部向下 |
+| Finishing | §8.2 §8.3 §8.4 | `PaperBackground`/`paperSurface()` 纸纹与暖光；`BronzeRule`/`EditorialLabel` 短铜线；空状态改为纸面"印章 + 铜线 + 标题 + 一行说明"；最近便签与列表卡改为索引卡（铜色书签边、发丝线、无阴影） |
+
+- 新增 `core/designsystem/component/Paper.kt`（PaperBackground、paperSurface、BronzeRule、EditorialLabel、ruledPaper、PaperDivider、SealDisc）。
+- 修改：Color/Dimens/Type、MementoIconButton、MementoPrimaryButton、HomeScreen、MementoTopBar、NoteCard、EmptyState、RecordingScreen、NoteDetailScreen、SettingsScreen、SearchScreen、HistoryScreen、strings（`home_eyebrow`、`recording_eyebrow`）；字体子集重新生成（charset 357，约 192KB/档）。
+- 截图：`docs/screenshots/ui-redesign-{home,history,detail,search,search-empty,settings,recording}.png`。
+
+### 23.3 验证
+
+- JVM **96/96**；Lint **0 errors / 8 warnings**。
+- 联合仪器回归（Room + UI flow + Pipeline + Navigation）：**31/31**，64.778 s。
+- 其余设备测试（RecordingUi + SenseVoiceEngine + AudioRecorder）：**3/3**，27.253 s。
+- 截图走查：Home（空态/有便签）、历史、详情、搜索（空态/结果）、设置、录音页；示例便签为验证时临时写入本地 DB 的演示数据，已在验证后删除。
+- Release 重新构建：**285,591,510 bytes**，SHA-256 `f7aa62951332dd24c36734d4a31dfde0ec5d31151874536fa5084abe832b0a46`（仍为 debug key 本地验收签名）。
+- Debug APK **298,901,557 bytes**；test APK **23,246,405 bytes**。
+
+## 24. Phase 14 · Looseleaf 手绘纸本 UI（推翻 Phase 13 方案）（2026-12-21）
+
+### 24.1 过程
+
+- 用户对 Phase 13「纸上留声」不满意，指定参考 **Looseleaf**（<https://kevintngo.github.io/looseleaf/>，PickUI 收录）并允许推倒重来。
+- 期间先尝试了 PickUI 收录的深色玻璃路线（Glisse/Solid Glass/Fluid/Echo UI 等），做了一版未提交的「Obsidian Glass」；随后用户要求撤销并改选 Looseleaf。玻璃尝试已 `git stash`（`glass-attempt-phase14`），恢复 Phase 13 基线后整体重写为手绘纸本。
+- Looseleaf 是 React 组件库（123 个组件，MIT）；Memento 是原生 Compose，因此只取设计系统（纸张 stock、墨线抖动、marker 填充、胶带、旋转、阴影），用 Compose Canvas 实现，不引入 Web 代码、不改技术栈/业务/导航/权限/测试语义。
+
+### 24.2 视觉系统
+
+| 层 | 表达 |
+|---|---|
+| 桌面 | 鼠尾草绿 `#A8C8BB`→`#93B4A7` + 暗角 + 确定性纸纹（`DeskBackground`/`deskSurface()`） |
+| 纸张 | `#F8F5EE` / `#FBF6E9` / `#F8F2DE` / `#DCC8A3` / `#FBF8F1`；`SketchSheet` = 双层柔影 + 纸面渐变 + 左上柔光 + 手绘墨线 |
+| 便利贴 | 黄 `#F7E38A` / 绿 `#CFE6A8` / 橙 `#F7C08E` / 蓝 `#BCD8F0` / 粉 `#F6B8B0` + 胶带 + 小角度倾斜（`StickyNote`） |
+| 墨 | `#2A2420`（14.1:1）、`#4A423B`（9.0:1）、`#5A554E`（6.8:1） |
+| 强调 | 高亮黄 `#F8DC4C`、马克笔橙 `#DF6B3C`、橙褐字 `#A4502A`（5.1:1）、红毡 `#C2412D`、绿毡 `#3B7A4B`、蓝墨 `#2C4F9E` |
+| 字 | **LXGW WenKai**（SIL OFL 1.1）Regular/Medium 子集（161,508 / 161,480 B）用于静态界面文案；动态用户内容用系统 Sans |
+
+- 新增 `Sketch.kt`（取代 `Paper.kt`）：`DeskBackground`、`deskSurface`、`SketchSheet`、`sketchSurface`、`sketchCircleSurface`、`TapeStrip`、`StickyNote`、`HighlightedText`、`SketchRule`、`SketchUnderline`、`ruledSheet`、`SketchDivider`、`SketchTag`；抖动由确定性 `Random(seed)` 生成，不闪烁。
+- 重写：Color/Dimens/Type/Fonts/Theme、MementoIconButton、MementoPrimaryButton、MementoTopBar、NoteCard、EmptyState、HomeScreen；Recording/NoteDetail/Settings/Search/History 改用桌面背景、手绘纸片与便利贴。
+- `scripts/build_fonts.py` 改为构建 LXGW WenKai 子集并复制 OFL 许可证；移除 Noto Serif SC 字体与许可证。
+- 截图：`docs/screenshots/ui-sketch-{home,history,detail,settings,search,recording}.png`。
+
+### 24.3 验证
+
+- JVM **96/96**；Lint **0 errors / 8 warnings**。
+- 联合仪器回归（Room + UI flow + Pipeline + Navigation）：**31/31**，77.007 s。
+- 截图走查：Home（空态/有便签）、历史、详情、设置、搜索、录音页；示例便签为临时写入本地 DB 的演示数据，验证后已删除。
+- Release 重新构建：**285,464,161 bytes**，SHA-256 `f947e2a697266b13f7688fffaff8732fe21394d1ac6f41e3e1b817379924ba11`（仍为 debug key 本地验收签名）。

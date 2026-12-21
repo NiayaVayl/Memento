@@ -157,3 +157,9 @@
 - `Phase12DuplicateDiagnosticAndroidTest`：修复前 zh_02 “金金属”、zh_05 “利利用”；修复后重复消失（25.182 s）。
 - `Phase8CorpusAndroidTest`（90 片段）：zh base CER 6.41%（前 7.60%）、en base WER 10.68%（前 11.96%）；`Phase9CodeSwitch` 整体 CER 33.43%（前 33.59%）；`Phase9RealNoise` zh10dB 10.22%（前 11.45%）。
 - 联合回归 31/31；Lint 0 errors / 8 warnings。
+
+**Phase 14 补测执行记录（2026-12-21）**：详见 [docs/TEST_REPORT.md](TEST_REPORT.md) §24 与 [phase14/README.md](../phase14/README.md)。
+- 用户指定 Looseleaf 手绘组件库并允许推倒重来；先尝试的深色玻璃版（未提交）已 stash 为 `glass-attempt-phase14`，恢复 Phase 13 基线后整体重写为手绘纸本。
+- 验证：JVM **96/96**；Lint **0 errors / 8 warnings**；联合回归 **31/31**（77.007 s）；截图 `docs/screenshots/ui-sketch-*.png`。
+- 产物：Release **285,464,161 bytes**，SHA-256 `f947e2a6…`（debug key）。
+- 未关闭：物理 ARM64 真机/真人直接麦克风、真实耗电/低内存、P95 ≤ 500ms 首字、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核；未做深色模式。

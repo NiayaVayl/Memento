@@ -4,7 +4,6 @@
 
     <!-- Home -->
     <string name="home_greeting">此刻有什么想法？</string>
-    <string name="home_subtitle">轻触，记录你的灵感。</string>
     <string name="home_recent_title">最近记录</string>
     <string name="home_empty_recent">你的灵感将从这里开始。</string>
     <string name="home_date_format">%1$d月%2$d日 · %3$s</string>
@@ -42,11 +41,11 @@
     <string name="recording_status_finishing">正在整理文字…</string>
     <string name="recording_status_saved">已保存</string>
     <string name="recording_status_idle">准备开始</string>
-    <string name="recording_placeholder">轻触下方按钮开始说话。</string>
+    <string name="recording_placeholder">说点什么吧，文字会出现在这里。</string>
     <string name="recording_hint_stop">结束并保存</string>
     <string name="recording_waveform_description">实时音量波形</string>
     <string name="recording_permission_title">需要麦克风权限</string>
-    <string name="recording_permission_desc">Memento 只在本机识别语音，录音不会上传。请允许使用麦克风，让灵感可以直接说下来。</string>
+    <string name="recording_permission_desc">允许使用麦克风后，就可以说出你的想法。语音只在本机识别，不会上传。</string>
     <string name="recording_permission_allow">允许使用麦克风</string>
     <string name="recording_permission_denied_hint">如果没有弹出授权窗口，请到系统设置中开启 Memento 的麦克风权限。</string>
     <string name="recording_failure_model_title">离线识别模型不可用</string>
@@ -73,9 +72,9 @@
     <string name="search_title">搜索</string>
     <string name="search_hint">搜索标题与正文</string>
     <string name="search_prompt_title">搜索你的便签</string>
-    <string name="search_prompt_desc">输入关键词，查找标题或正文中的内容。</string>
+    <string name="search_prompt_desc">输入标题或正文里的关键词。</string>
     <string name="search_empty_title">没有找到匹配的便签</string>
-    <string name="search_empty_desc">试试其他关键词，或清空搜索重新开始。</string>
+    <string name="search_empty_desc">换个关键词再试试。</string>
     <string name="search_result_count">找到 %1$d 条便签</string>
 
     <!-- Note detail / edit -->

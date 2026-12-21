@@ -44,6 +44,7 @@ object TestTags {
 
     // Note detail
     const val NOTE_DETAIL_SCREEN = "note_detail_screen"
+    const val NOTE_PAPER = "note_paper"
     const val NOTE_TITLE_FIELD = "note_title_field"
     const val NOTE_CONTENT_FIELD = "note_content_field"
     const val NOTE_COPY_BUTTON = "note_copy_button"

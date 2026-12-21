@@ -1,27 +1,14 @@
 #!/usr/bin/env python3
-"""Build the bundled UI fonts for Memento.
+"""Build Memento's handwritten Chinese type and the archival Instrument Serif subset.
 
-Memento pairs two open-source (SIL OFL 1.1) typefaces:
-
-* Instrument Serif  -> the Latin wordmark ("Memento")
-* Noto Serif SC     -> editorial Chinese/Latin display type for greetings, dates and titles
-
-The full Noto Serif SC variable font is ~25 MB, far too heavy for a notes app. This script
-instantiates the weights we use (400 / 500 / 600) and subsets them to the characters that
-actually appear in ``res/values/strings.xml`` plus a safety set of ASCII and punctuation.
-Body copy stays on the system sans-serif family (Noto Sans CJK on Android), which needs no
-font asset and keeps dynamic user content fully covered.
-
-The script is deterministic and can be re-run whenever UI strings change:
-
-    python scripts/build_fonts.py
-
-Source files are cached under ``.scratch/fonts`` (git-ignored). Licenses are copied into
-``app/src/main/assets/licenses/`` and must ship with the app.
+Run python scripts/build_fonts.py after editing strings.xml. Xiaolai covers
+static labels, while Yozai ships unmodified for notes and transcriptions.
+The Kevin Sans wordmark files are already provided separately.
 """
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import sys
 import urllib.request
@@ -30,7 +17,6 @@ from pathlib import Path
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".scratch" / "fonts"
@@ -48,12 +34,19 @@ def with_mirrors(path: str) -> list[str]:
 
 
 SOURCES = {
-    "noto": {
-        "urls": with_mirrors("notoserifsc/NotoSerifSC%5Bwght%5D.ttf"),
-        "license_urls": with_mirrors("notoserifsc/OFL.txt"),
-        "font_name": "NotoSerifSC-VF.ttf",
-        "license_name": "NotoSerifSC-OFL.txt",
-        "min_font_size": 20_000_000,
+    "xiaolai": {
+        "urls": ["https://github.com/lxgw/kose-font/releases/download/v3.126/Xiaolai-Regular.ttf"],
+        "license_urls": ["https://raw.githubusercontent.com/lxgw/kose-font/v3.126/OFL.txt"],
+        "font_name": "Xiaolai-Regular.ttf",
+        "license_name": "Xiaolai-OFL.txt",
+        "sha256": "e2f68daf0e72777a8cf58bc83de1b98634b251e537ddbfca24b0ae50d1802da2",
+    },
+    "yozai": {
+        "urls": ["https://github.com/lxgw/yozai-font/releases/download/v0.868/Yozai-Medium.ttf"],
+        "license_urls": ["https://raw.githubusercontent.com/lxgw/yozai-font/v0.868/OFL.txt"],
+        "font_name": "Yozai-Medium.ttf",
+        "license_name": "Yozai-OFL.txt",
+        "sha256": "05f50f252b45197d0d6148a4abc3e37c7cd4cfdf03c955b57c25d53d924f835f",
     },
     "instrument": {
         "urls": with_mirrors("instrumentserif/InstrumentSerif-Regular.ttf"),
@@ -136,27 +129,31 @@ def subset_font(font: TTFont, text: str) -> TTFont:
     return font
 
 
-def build_noto(text: str) -> None:
-    source = CACHE / SOURCES["noto"]["font_name"]
-    download(SOURCES["noto"]["urls"], source, min_size=SOURCES["noto"]["min_font_size"])
-    targets = {
-        "regular": 400,
-        "medium": 500,
-        "semibold": 600,
-    }
-    for suffix, weight in targets.items():
-        font = TTFont(source)
-        font = instantiateVariableFont(font, {"wght": weight}, inplace=True, updateFontNames=True)
-        font = subset_font(font, text)
-        output = RES_FONT / f"noto_serif_sc_ui_{suffix}.ttf"
-        font.save(output)
-        print(f"wrote {output.relative_to(ROOT)} ({output.stat().st_size} bytes, wght={weight})")
+def build_handwriting(text: str) -> None:
+    for key, name in (("xiaolai", "xiaolai_ui.ttf"), ("yozai", "yozai_medium.ttf")):
+        info = SOURCES[key]
+        source = CACHE / info["font_name"]
+        download(info["urls"], source)
+        if hashlib.sha256(source.read_bytes()).hexdigest() != info["sha256"]:
+            raise ValueError(f"Unexpected font file: {source}")
+        output = RES_FONT / name
+        if key == "xiaolai":
+            with TTFont(source, recalcTimestamp=False) as font:
+                subset_font(font, text).save(output)
+        else:
+            shutil.copyfile(source, output)
+        with TTFont(output) as font:
+            cmap = font.getBestCmap()
+            missing = [c for c in text if c.isprintable() and ord(c) not in cmap]
+            if missing:
+                raise ValueError(f"{name} is missing {missing}")
+        print(f"wrote {output.relative_to(ROOT)} ({output.stat().st_size} bytes)")
 
 
 def build_instrument(text: str) -> None:
     source = CACHE / SOURCES["instrument"]["font_name"]
     download(SOURCES["instrument"]["urls"], source, min_size=SOURCES["instrument"]["min_font_size"])
-    font = subset_font(TTFont(source), text)
+    font = subset_font(TTFont(source, recalcTimestamp=False), text)
     output = RES_FONT / "instrument_serif_regular.ttf"
     font.save(output)
     print(f"wrote {output.relative_to(ROOT)} ({output.stat().st_size} bytes)")
@@ -164,17 +161,22 @@ def build_instrument(text: str) -> None:
 
 def copy_licenses() -> None:
     ASSET_LICENSES.mkdir(parents=True, exist_ok=True)
+    seen = set()
     for key, info in SOURCES.items():
-        destination = ASSET_LICENSES / info["license_name"]
-        download(info["license_urls"], CACHE / info["license_name"])
-        shutil.copyfile(CACHE / info["license_name"], destination)
+        name = info["license_name"]
+        if name in seen:
+            continue
+        seen.add(name)
+        destination = ASSET_LICENSES / name
+        download(info["license_urls"], CACHE / name)
+        shutil.copyfile(CACHE / name, destination)
         print(f"wrote {destination.relative_to(ROOT)}")
 
 
 def main() -> int:
     RES_FONT.mkdir(parents=True, exist_ok=True)
     text = collect_text()
-    build_noto(text)
+    build_handwriting(text)
     build_instrument(text)
     copy_licenses()
     return 0

@@ -1,6 +1,53 @@
 # Memento · UI/UX 设计规范（工程实现版）
 
+## 当前版本 · 磁带手帐
+
+首页保留一键录音。视觉参考 [Looseleaf](https://kevintngo.github.io/looseleaf/)，使用项目里的原生 Compose 组件。磁带和本子由 `Stationery.kt` 在本地绘制，字体与图标随 APK 打包。
+
+- **首页**　薄荷绿桌面（`#C7E1D8`）、暖白方格纸、金色胶带和珊瑚色录音键（`#FF8961`）。Kevin Sans 用于字标。按住录音键时磁带轻转，松手触发原录音流程。滚过主按钮后，左上角的本子变成录音快捷键。
+- **录音**　磁带转轴只在录音时连续转动。计时、音量波形和转写内容来自实际录音状态。高度不足时收起插画，优先留出停止键和转写区。
+- **最近记录、历史、搜索**　统一使用带彩色回形针的纸张卡片。关键词出现在长录音后段时，摘要从命中位置前八个 Unicode 码点附近开始。搜索结果用黄色高亮。
+- **详情**　标题过长时自动换行。纸张随内容增高，正文至少保留两行，自动保存提示下方留 20 dp。横线间距跟随正文字号。长便签或键盘弹出时，纸张内的内容可滚动。
+- **设置**　荧光笔标注分组，保留原始录音的开关整行可点。整行只向无障碍服务提供一个开关操作。
+
+### 手写字体
+
+- 首页问句、分组标题和按钮采用[小赖字体](https://github.com/lxgw/kose-font/releases/tag/v3.126)，按界面文案裁剪。首页问句使用 27 sp，分组标题使用 20 sp。
+- 便签标题、正文、转写、搜索输入和小字号说明使用[悠哉字体 Medium](https://github.com/lxgw/yozai-font/releases/tag/v0.868)。原始字体随应用离线提供，罕见字形由系统回退。正文为 18 sp，编辑区行距为 29 sp，录音区行距为 30 sp。计时器保留系统等宽数字。
+- 更新界面文案后，安装 Python 的 fontTools 并运行 `python scripts/build_fonts.py`，重新生成字库并检查字符覆盖。两套字体的 OFL 文件位于 `app/src/main/assets/licenses/`。
+
+### 模拟器预览
+
+以下为 360 × 640 dp 模拟器实测。列表和详情中的内容来自项目的 UI 测试数据，录音截图只展示采集状态。
+
+| 首页 | 录音 | 详情 |
+| --- | --- | --- |
+| ![首页](screenshots/ui-cassette-home.png) | ![录音](screenshots/ui-cassette-recording.png) | ![详情](screenshots/ui-cassette-detail.png) |
+
+[空白首页](screenshots/ui-cassette-empty.png) · [历史记录](screenshots/ui-cassette-history.png) · [搜索](screenshots/ui-cassette-search.png) · [设置](screenshots/ui-cassette-settings.png)
+
+## 过往设计记录
+
 > 来源：开发方案第 8–9 节设计系统与第 10–15 节页面需求。Phase 0 已实现设计系统、基础首页与占位页，并于 2026-12-15 完成一轮 UI 质感升级；Phase 5 已实现真实录音、详情/编辑、历史、搜索、设置页面并移除占位页。本文保留 Phase 0 设计基线，并在 §5.1 记录 Phase 5 的实际页面与状态。
+>
+> **Phase 14（2026-12-21）视觉系统已推翻重做为「Looseleaf 手绘纸本」**：该阶段视觉系统以本节与 `phase14/README.md` 为准；下方 Phase 13 与更早的历史规范仅作记录，如与本节冲突以本节为准。
+>
+> - **意象**：桌面上的便签本——鼠尾草绿桌面 + 纸张/便利贴 + 手写楷体 + 手绘抖动墨线 + 胶带 + 荧光笔高亮 + 马克笔橙。
+> - **色板**：桌面 `#A8C8BB`/`#93B4A7`；纸张 `#F8F5EE`/`#ECE6DA`/`#FBF6E9`/`#F8F2DE`/`#DCC8A3`/`#FBF8F1`；墨 `#2A2420`/`#4A423B`/`#5A554E`；马克笔 `#DF6B3C`、橙褐字 `#A4502A`、高亮 `#F8DC4C`、红毡 `#C2412D`、绿毡 `#3B7A4B`、蓝墨 `#2C4F9E`；便利贴黄/绿/橙/蓝/粉。
+> - **字体**：LXGW WenKai（SIL OFL 1.1）Regular/Medium 子集用于静态界面文案；动态用户内容用系统 Sans；Instrument Serif 仅用于字标/序号/引号。
+> - **组件**：`Sketch.kt`（DeskBackground/deskSurface/SketchSheet/sketchSurface/sketchCircleSurface/TapeStrip/StickyNote/HighlightedText/SketchRule/SketchUnderline/ruledSheet/SketchDivider/SketchTag）。
+> - **页面**：Home = 绿色桌面 + 贴胶带黄色便利贴 + 五色便利贴横滑最近记录 + 纸片 dock；Recording 横线本录音稿；NoteDetail 整页纸片；Settings 分组纸片卡；Search 纸片搜索框；History/Search 手绘纸张卡。
+> - **截图**：`docs/screenshots/ui-sketch-*.png`。
+>
+> **Phase 13（2026-12-21）视觉重构「纸上留声」**（已被 Phase 14 取代）：原纸纹/暖光/铜线方案记录如下，仅供对照。
+>
+> - **意象**：Memento 是一本随手记下灵感的私人纸本。纸（象牙底 + 暖光 + 确定性纸纹）、墨（近黑暖墨正文）、铜（仅装饰与主控件）三层。
+> - **色板**：`Background #F5F0E6`、`Surface #FFFDF8`、`SurfaceWarm #FAF6EE`、`Beige #EDE4D5`、`PrimaryText #2C2924`、`SecondaryText #6B6357`、`SecondaryTextDeep #575046`、`Accent #B08E6A`、`AccentDeep #7B5C3E`、`AccentShade #5A432D`、`Success #4F7058`、`Error #A34E47`、`Divider #E3DACB`；所有正文级配对 ≥ WCAG AA 4.5:1。
+> - **字体**：Instrument Serif（字标/序号/引号）、Noto Serif SC 子集 400/500/600（静态编辑文案：主问题、标题、日期）、系统 Sans（动态内容/正文/控件）；新增 `Index`/`Quote`/`Timer`/`NoteTitle`/`ReadingBody` 角色；正文 17sp/29sp。
+> - **版式**：二级页面顶栏左对齐标题 + 短铜线；卡片为索引卡（1dp 发丝线 + 左侧铜色书签边，无阴影）；首页麦克风印章为唯一强焦点；正文叠加 29dp 横线纸。
+> - **深度**：`MementoElevation` 五档（Flat/Contact/Raised/Floating/Overlay），光来自上方、阴影只向下。
+> - **新组件**：`Paper.kt`（PaperBackground、paperSurface、BronzeRule、EditorialLabel、ruledPaper、PaperDivider、SealDisc）。
+> - **截图**：`docs/screenshots/ui-redesign-*.png`。
 
 ## 1. 视觉方向
 

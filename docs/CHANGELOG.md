@@ -2,6 +2,52 @@
 
 本文件记录 Memento 每个阶段的用户可见变化、工程变更与重要修复。格式参考 Keep a Changelog。
 
+## [Unreleased] - 2026-12-21 · Phase 14 Looseleaf 手绘纸本 UI（推翻 Phase 13）
+
+### Changed
+
+- 视觉系统整体改为 Looseleaf 手绘风格（参考 <https://kevintngo.github.io/looseleaf/>）：鼠尾草绿桌面、纸张/便利贴、手写楷体、手绘抖动墨线、胶带、荧光笔高亮、马克笔橙强调。
+- 新色板：桌面 `#A8C8BB`/`#93B4A7`；纸张 `#F8F5EE`/`#ECE6DA`/`#FBF6E9`/`#F8F2DE`/`#DCC8A3`/`#FBF8F1`；墨 `#2A2420`/`#4A423B`/`#5A554E`；马克笔 `#DF6B3C`、橙褐字 `#A4502A`、高亮 `#F8DC4C`、红毡 `#C2412D`、绿毡 `#3B7A4B`、蓝墨 `#2C4F9E`；便利贴黄/绿/橙/蓝/粉。
+- 字体：新增 **LXGW WenKai**（SIL OFL 1.1）Regular/Medium 子集（161,508 / 161,480 B）用于静态界面文案；动态用户内容仍用系统 Sans；移除 Noto Serif SC 字体与许可证。
+- 新增 `Sketch.kt`（取代 `Paper.kt`）：`DeskBackground`、`deskSurface`、`SketchSheet`、`sketchSurface`、`sketchCircleSurface`、`TapeStrip`、`StickyNote`、`HighlightedText`、`SketchRule`、`SketchUnderline`、`ruledSheet`、`SketchDivider`、`SketchTag`；抖动确定性生成，不闪烁。
+- 重写：Color/Dimens/Type/Fonts/Theme、MementoIconButton、MementoPrimaryButton、MementoTopBar、NoteCard、EmptyState、HomeScreen；Recording/NoteDetail/Settings/Search/History 改用桌面背景、手绘纸片与便利贴。
+- Home：贴胶带黄色便利贴承载标签/问题/手绘下划线/马克笔橙麦克风圆章；最近记录为五色便利贴横滑卡；底部纸片胶囊 dock。
+- `scripts/build_fonts.py` 改为构建 LXGW WenKai 子集并复制 OFL 许可证。
+
+### Verification
+
+- JVM **96/96**；Lint **0 errors / 8 warnings**；联合回归 **31/31**（77.007 s）。
+- 截图：`docs/screenshots/ui-sketch-{home,history,detail,settings,search,recording}.png`。
+- Release 重新构建 **285,464,161 bytes**，SHA-256 `f947e2a697266b13f7688fffaff8732fe21394d1ac6f41e3e1b817379924ba11`（仍 debug key）。
+
+### Notes
+
+- 未提交的深色玻璃尝试已存为 stash `glass-attempt-phase14`；未引入 Looseleaf 的 React 组件代码，只取其设计系统。
+- 既有未关闭项不变：物理 ARM64 真机/真人直接麦克风、真实耗电/低内存、P95 ≤ 500ms 首字、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核；未做深色模式。
+
+## [Unreleased] - 2026-12-21 · Phase 13 UI 视觉重构（「纸上留声」· Refactoring UI 约束）
+
+### Changed
+
+- 新「纸与墨」色板：象牙纸 `#F5F0E6`、纸面 `#FFFDF8`、暖墨 `#2C2924`；次级文字提升至 WCAG AA（`SecondaryText #6B6357` 5.2:1、`SecondaryTextDeep #575046` 7.0:1）；`AccentDeep #7B5C3E` 5.4:1；`Error #A34E47`、`Success #4F7058` 均 ≥4.8:1。
+- 新增 `MementoElevation` 五档（Flat/Contact/Raised/Floating/Overlay）与 4dp 步进 token（Space2、SmallCorner、RuleWidth、RecentCardWidth、InputHeight、PrimaryButtonHeight、ControlSize 等）。
+- 新增字体角色 `Index`、`Quote`、`Timer`、`NoteTitle`、`ReadingBody`；`TitleLarge` 22sp；正文 17sp/29sp。
+- 新增 `Paper.kt`：`PaperBackground` / `paperSurface()`（象牙渐变 + 暖光 + 确定性纸纹）、`BronzeRule`、`EditorialLabel`、`ruledPaper`（横线纸）、`PaperDivider`、`SealDisc`。
+- 首页重写为纸本封面式布局：左侧编辑式页眉、居中「纸上留声」眉题 + 主问题 + 麦克风印章、带铜边的最近便签索引卡、静默底栏；新增 `home_eyebrow`、`recording_eyebrow` 文案。
+- 二级页面顶栏改为左对齐编辑式标题 + 短铜线；`NoteCard` 改为索引卡（铜色书签边、发丝线、无阴影）；`EmptyState` 改为纸面空态；录音页/详情页正文使用横线纸与 `ReadingBody`；设置/搜索/历史标题加铜线并归位离散间距。
+- 重新生成字体子集（charset 357，约 192KB/档）。
+
+### Verification
+
+- JVM **96/96**；Lint **0 errors / 8 warnings**；联合回归 **31/31**（64.778 s）；其余设备测试 **3/3**（27.253 s）。
+- 截图走查 Home / 历史 / 详情 / 搜索（空态与结果）/ 设置 / 录音页；截图见 `docs/screenshots/ui-redesign-*.png`。
+- Release 重新构建 **285,591,510 bytes**，SHA-256 `f7aa62951332dd24c36734d4a31dfde0ec5d31151874536fa5084abe832b0a46`（仍 debug key）；Debug 298,901,557 bytes；test 23,246,405 bytes。
+
+### Not yet closed
+
+- 未做深色模式；矮屏 hero 区略紧；录音页横线纸行距与 `ReadingBody` 绑定。
+- 既有未关闭项不变：物理 ARM64 真机/真人直接麦克风、真实耗电/低内存、P95 ≤ 500ms 首字、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核。
+
 ## [Unreleased] - 2026-12-19 · Phase 12 跨窗重复 token 修复（流式拼装去重）
 
 ### Fixed

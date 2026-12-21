@@ -5,33 +5,34 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
 /**
- * Memento currently ships a single, fixed warm-light theme. Dynamic color is intentionally
- * disabled so the product identity stays consistent across devices.
+ * Memento ships a single, fixed "sketchbook" light theme: sage desk, paper sheets, ink text and
+ * marker accents. Dynamic color is disabled so the hand-drawn identity stays consistent.
  */
-private val MementoLightColorScheme = lightColorScheme(
-    primary = MementoColors.AccentDeep,
+private val MementoSketchColorScheme = lightColorScheme(
+    primary = MementoColors.Accent,
     onPrimary = MementoColors.OnAccent,
-    primaryContainer = MementoColors.Beige,
-    onPrimaryContainer = MementoColors.PrimaryText,
-    secondary = MementoColors.Accent,
-    onSecondary = MementoColors.PrimaryText,
-    secondaryContainer = MementoColors.Beige,
-    onSecondaryContainer = MementoColors.PrimaryText,
-    background = MementoColors.Background,
-    onBackground = MementoColors.PrimaryText,
-    surface = MementoColors.Surface,
-    onSurface = MementoColors.PrimaryText,
-    surfaceVariant = MementoColors.Beige,
-    onSurfaceVariant = MementoColors.SecondaryTextDeep,
-    outline = MementoColors.Divider,
-    outlineVariant = MementoColors.Divider,
-    error = MementoColors.Error,
+    primaryContainer = MementoColors.StickyOrange,
+    onPrimaryContainer = MementoColors.Ink,
+    secondary = MementoColors.MarkerText,
+    onSecondary = MementoColors.Paper,
+    secondaryContainer = MementoColors.Kraft,
+    onSecondaryContainer = MementoColors.Ink,
+    background = MementoColors.Desk,
+    onBackground = MementoColors.Ink,
+    surface = MementoColors.Paper,
+    onSurface = MementoColors.Ink,
+    surfaceVariant = MementoColors.PaperShade,
+    onSurfaceVariant = MementoColors.InkSoft,
+    outline = MementoColors.PencilMark,
+    outlineVariant = MementoColors.PaperShade,
+    error = MementoColors.Red,
+    onError = MementoColors.Paper,
 )
 
 @Composable
 fun MementoTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = MementoLightColorScheme,
+        colorScheme = MementoSketchColorScheme,
         typography = MementoTypography,
         shapes = MementoShapes,
         content = content,

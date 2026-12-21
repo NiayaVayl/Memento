@@ -572,3 +572,66 @@
 ### 4. 未关闭
 
 - 物理 ARM64 真机/真人直接麦克风、真实耗电/发热/低内存、P95 ≤ 500ms 首字延迟（Phase 11 早期首窗默认关闭）、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核、`MementoRecordingUiAndroidTest` 同进程 idling 超时（单独通过）。
+
+---
+
+## 2026-12-21 · Phase 13 UI 视觉重构（「纸上留声」· Refactoring UI 约束）
+
+### 1. 内容
+
+- 获取并阅读 `edisonmbli/refactoring-ui-skill`（SKILL.md + 02/03/04/05/06/08/12/13/14 参考文件），按 Workflow C/D 做视觉审计；因项目是 Compose，按 skill 的"现有系统优先"原则翻译为 Compose token，不引入 Tailwind。
+- 新色板：Background #F5F0E6、Surface #FFFDF8、SurfaceWarm #FAF6EE、Beige #EDE4D5、PrimaryText #2C2924、SecondaryText #6B6357、SecondaryTextDeep #575046、Accent #B08E6A、AccentDeep #7B5C3E、AccentShade #5A432D、Success #4F7058、Error #A34E47、Divider #E3DACB。
+- 新尺寸/阴影 token：Space2、SmallCorner、RuleWidth、RuleWidthBold、RecentCardWidth、InputHeight、PrimaryButtonHeight、ControlSize、ControlSizeSmall；`MementoElevation` 五档。
+- 新字体角色：Index、Quote、Timer、NoteTitle、ReadingBody；TitleLarge 22sp；Display 系行高收敛。
+- 新增 `Paper.kt`（PaperBackground/paperSurface/BronzeRule/EditorialLabel/ruledPaper/PaperDivider/SealDisc）；Home 重写为纸本封面式布局；TopBar 左对齐 + 铜线；NoteCard 索引卡；EmptyState 纸面化；Recording/Detail 使用横线纸与 ReadingBody；Settings/Search/History 标题加铜线并归位离散值。
+- 重新生成字体子集（charset 357）。
+
+### 2. 调试与问题
+
+- 首页首次截图（`.scratch/ui1-home.png`）发现麦克风按钮被纵向拉伸成椭圆：hero Column 在有限高度内被挤压，`MicHaloSize` Box 未固定比例。改为 hero 区域 `verticalArrangement = Center` 并收紧间距（12/8/20）后恢复正圆（`.scratch/ui1-home2.png`）。
+- 占位文字原用 `SecondaryText.copy(alpha = 0.75f)`，在纸上对比度约 3.2:1；改为不带透明度的 `SecondaryText`（5.2:1），去掉"用透明度做灰"的写法。
+- `MementoTopBar` 重写后需保留 `TOP_BAR_TITLE`、`BACK_BUTTON` 等 testTag，避免导航/UI 测试失效；联合回归 31/31 验证通过。
+- 搜索页手动验证时先点击了页面标题而非输入框，输入未生效；改点输入框后正常（无代码问题）。
+
+### 3. 验证
+
+- JVM 96/96；Lint 0 errors / 8 warnings；联合回归 31/31（64.778 s）；其余设备测试 3/3（27.253 s）。
+- 手动截图：Home（空态/有便签）、历史、详情、搜索（空态/结果）、设置、录音页；演示便签验证后已删除。
+- Release 重新构建：285,591,510 bytes，SHA-256 `f7aa62951332dd24c36734d4a31dfde0ec5d31151874536fa5084abe832b0a46`（debug key）；Debug 298,901,557 bytes；test 23,246,405 bytes。
+
+### 4. 未完成 / 取舍
+
+- 未做深色模式（需单独"夜纸"色板）；矮屏（<640dp）hero 区略紧；录音页横线纸行距 29dp 与 ReadingBody 绑定，改字号需同步。
+- 既有未关闭项不变：物理 ARM64 真机/真人直接麦克风、真实耗电/低内存、P95 ≤ 500ms 首字、自然句内中英混说不可用、Release debug-key 签名、SenseVoice 许可证复核。
+
+---
+
+## 2026-12-21 · Phase 14 Looseleaf 手绘纸本 UI（推翻 Phase 13）
+
+### 1. 过程
+
+- 用户对 Phase 13「纸上留声」不满意，指定参考 Looseleaf（<https://kevintngo.github.io/looseleaf/>）并允许推倒重来。
+- 先按 PickUI 首页调研 61 个组件库，试做了一版未提交的「Obsidian Glass」深色玻璃 UI；用户随后要求撤销并改选 Looseleaf，玻璃尝试用 `git stash push -u` 保存为 `glass-attempt-phase14`，恢复 Phase 13 基线后整体重写为手绘纸本。
+- `git checkout --` 曾被安全网拦截（禁止丢弃未提交改动），改用 `git stash` 安全回退，未丢失工作。
+
+### 2. 实现
+
+- 色板：桌面 `#A8C8BB`/`#93B4A7`；纸张 `#F8F5EE`/`#ECE6DA`/`#FBF6E9`/`#F8F2DE`/`#DCC8A3`/`#FBF8F1`；墨 `#2A2420`/`#4A423B`/`#5A554E`；马克笔 `#DF6B3C`、橙褐字 `#A4502A`、高亮 `#F8DC4C`、红毡 `#C2412D`、绿毡 `#3B7A4B`、蓝墨 `#2C4F9E`；便利贴五色。
+- `Sketch.kt`：确定性抖动的手绘圆角矩形/圆形路径、双层柔影、纸面渐变、胶带、便利贴、荧光笔高亮、手绘下划线/横线本。
+- 字体：LXGW WenKai（SIL OFL 1.1）Regular/Medium 子集 161KB/档，用于静态界面文案；动态内容系统 Sans；`scripts/build_fonts.py` 改为构建 WenKai 并复制 OFL；移除 Noto Serif SC。
+- 页面：Home 改为绿色桌面 + 贴胶带黄色便利贴（标签/问题/下划线/马克笔橙麦克风圆章）+ 五色便利贴横滑最近记录 + 纸片胶囊 dock；Recording 横线本录音稿 + 马克笔橙波形；NoteDetail 整页手绘纸片；Settings 分组纸片卡；Search 纸片搜索框；History/Search 手绘纸张卡。
+- 截图：`docs/screenshots/ui-sketch-*.png`。
+
+### 3. 调试
+
+- 首页初版便利贴高度过大导致「最近记录」与便利贴重叠、麦克风圆章挤到 72dp；改为内容自适应高度、恢复 140dp 圆章。
+- `CaptureOrb` 的参数名 `size` 与 `DrawScope.size` 冲突导致 `minDimension` 解析错误，改名 `orbSize`。
+- 胶带初版在便利贴下层，改为在便利贴之后绘制以盖住上边缘。
+- `Sketch.kt` 的 `Modifier.composed` 触发 Lint `UnnecessaryComposedModifier`（2 条），改为普通扩展函数后回到 0 errors / 8 warnings。
+- 移除 Noto Serif SC 后重新生成字体子集并确认字体/许可证仅保留 Instrument Serif + LXGW WenKai。
+
+### 4. 验证
+
+- JVM 96/96；Lint 0 errors / 8 warnings；联合回归 31/31（77.007 s）。
+- 截图走查 Home/历史/详情/设置/搜索/录音页；示例便签验证后已删除。
+- Release 重新构建：285,464,161 bytes，SHA-256 `f947e2a697266b13f7688fffaff8732fe21394d1ac6f41e3e1b817379924ba11`（debug key）。
