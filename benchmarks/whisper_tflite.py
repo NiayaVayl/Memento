@@ -14,7 +14,7 @@ References (all Apache-2.0 unless noted):
   * LiteRT ASR sample: google-ai-edge/litert-samples/samples/litert/speech_recognition
   * OpenAI Whisper log-mel definition: openai/whisper (MIT)
 
-Dependencies: numpy, scipy, tokenizers, ai-edge-litert (see phase1/requirements.txt).
+Dependencies: numpy, scipy, tokenizers, ai-edge-litert (see benchmarks/requirements.txt).
 """
 
 from __future__ import annotations

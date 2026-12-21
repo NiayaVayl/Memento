@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Probe/download SEAME Mandarin-English code-switching dev shard from hf-mirror and extract a small set of clips.
 
-Usage: python phase9/fetch_seame.py [--count 20]
+Usage: python benchmarks/fetch_seame.py [--count 20]
 Writes selected clips (16 kHz mono PCM16, peak 0.9) + manifest.json to app/src/androidTest/assets/phase9.
 """
 from __future__ import annotations

@@ -65,7 +65,7 @@ data class SenseVoiceFeatures(
 
 /**
  * SenseVoice front end: fbank -> LFR(7,6) -> CMVN. Mirrors the reference implementation in
- * `phase1/sensevoice_tflite.py` and the official `utils/frontend.py`.
+ * `benchmarks/sensevoice_tflite.py` and the official `utils/frontend.py`.
  */
 class SenseVoiceFrontend(
     private val cmvn: CmvnData,

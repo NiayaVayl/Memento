@@ -38,7 +38,7 @@ class MementoRecordingUiAndroidTest {
     @Before
     fun setUp() {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         instrumentation.uiAutomation.grantRuntimePermission(

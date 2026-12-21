@@ -29,7 +29,7 @@ import java.nio.ByteOrder
  * directory because the instrumentation process has a different UID. The production path uses
  * the target app's files dir (same code, default arguments).
  *
- * Prerequisites: run `python phase1/fetch_models.py` and build/install the debug APK with model
+ * Prerequisites: run `python scripts/fetch_models.py` and build/install the debug APK with model
  * assets. When the model is not bundled the test is skipped rather than silently passing with a
  * fake model.
  */
@@ -44,7 +44,7 @@ class SenseVoiceEngineAndroidTest {
     @Test
     fun realModel_streamsChunksAndFinalizes_shortAndLongClips() = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled in the debug APK; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled in the debug APK; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         val expectations = JSONObject(assetText("phase3/expectations.json"))

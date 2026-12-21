@@ -21,7 +21,7 @@ import kotlin.system.measureTimeMillis
  * These tests load real TFLite models with the LiteRT Android Interpreter and compare token
  * output against the desktop LiteRT Python reference for identical precomputed inputs. Model
  * files are too large to bundle in the APK; push them to the target app's external files dir
- * with `phase1/android/push_vectors.sh` before running this class. When files are missing the
+ * with `benchmarks/android/push_vectors.sh` before running this class. When files are missing the
  * tests are skipped (AssumptionViolated) so the normal Phase 0 navigation suite is unaffected.
  *
  * This test is validation tooling only: it does not add ASR behaviour to the product UI.
@@ -49,7 +49,7 @@ class Phase1TfliteCompatTest {
         val featuresFile = File(dir, "sensevoice_sv63_features.bin")
         val metaFile = File(dir, "sensevoice_meta.json")
         assumeTrue(
-            "SenseVoice files not pushed; run phase1/android/push_vectors.sh",
+            "SenseVoice files not pushed; run benchmarks/android/push_vectors.sh",
             modelFile.exists() && featuresFile.exists() && metaFile.exists(),
         )
 
@@ -121,7 +121,7 @@ class Phase1TfliteCompatTest {
         val melFile = File(dir, "whisper_tiny_mel.bin")
         val metaFile = File(dir, "whisper_meta.json")
         assumeTrue(
-            "Whisper Tiny files not pushed; run phase1/android/push_vectors.sh",
+            "Whisper Tiny files not pushed; run benchmarks/android/push_vectors.sh",
             modelFile.exists() && melFile.exists() && metaFile.exists(),
         )
 

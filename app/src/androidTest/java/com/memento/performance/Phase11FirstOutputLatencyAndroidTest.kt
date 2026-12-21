@@ -60,7 +60,7 @@ class Phase11FirstOutputLatencyAndroidTest {
     @Test
     fun measureEarlyFirstWindowLatencyAndTranscriptStability(): Unit = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         val clips = selectClips()
@@ -124,7 +124,7 @@ class Phase11FirstOutputLatencyAndroidTest {
     @Test
     fun measureRealTimePacedFirstOutputLatency(): Unit = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         val clips = selectClips()

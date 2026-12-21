@@ -264,8 +264,8 @@ def transcribe_file(
     **kwargs,
 ) -> SenseVoiceResult:
     try:
-        from phase1.whisper_tflite import load_audio_16k
-    except ImportError:  # when run directly from the phase1 directory
+        from benchmarks.whisper_tflite import load_audio_16k
+    except ImportError:  # when run directly from the benchmarks directory
         from whisper_tflite import load_audio_16k
 
     audio, _ = load_audio_16k(path)

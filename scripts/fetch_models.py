@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Download the Phase 1 ASR model files into .tools/models/ (git-ignored).
+"""Download the offline ASR model files into .tools/models/ (git-ignored).
 
-The files are large (~375 MB total for Tiny/Base + SenseVoice-Small), so they are not committed.
+SenseVoice is bundled by the app. Whisper models are only used in benchmarks.
 Usage (from repository root):
 
-    python phase1/fetch_models.py                 # required files
-    python phase1/fetch_models.py --with-whisper-small   # optional extra candidate
+    python scripts/fetch_models.py                 # required files
+    python scripts/fetch_models.py --with-whisper       # include Tiny/Base for comparisons
+    python scripts/fetch_models.py --with-whisper-small # include all comparison models
 
 Uses hf-mirror.com by default (reliable in mainland China); set HF_ENDPOINT to override, e.g.
 HF_ENDPOINT=https://huggingface.co. SHA-256 values pin the exact revisions this report measured;
@@ -24,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-MODELS = [
+OPTIONAL_WHISPER = [
     (
         "litert-community/whisper-tiny",
         "whisper_tiny_30s_i8.tflite",
@@ -53,6 +54,9 @@ MODELS = [
         2_480_466,
         "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566",
     ),
+]
+
+MODELS = [
     (
         "Luigi/sensevoice-litert",
         "sensevoice_small_q8.tflite",
@@ -138,19 +142,24 @@ def download(endpoint: str, repo: str, filename: str, destination: Path, expecte
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--with-whisper", action="store_true", help="also fetch Whisper Tiny/Base")
     parser.add_argument("--with-whisper-small", action="store_true",
                         help="also fetch Whisper-Small (DocWolle) for the optional comparison")
     args = parser.parse_args()
     endpoint = os.environ.get("HF_ENDPOINT", "https://hf-mirror.com").rstrip("/")
-    items = list(MODELS) + (OPTIONAL_WHISPER_SMALL if args.with_whisper_small else [])
+    items = list(MODELS)
+    if args.with_whisper or args.with_whisper_small:
+        items.extend(OPTIONAL_WHISPER)
+    if args.with_whisper_small:
+        items.extend(OPTIONAL_WHISPER_SMALL)
     failures = 0
     for repo, filename, relative, _, expected_sha in items:
         if not download(endpoint, repo, filename, ROOT / relative, expected_sha):
             failures += 1
     if failures:
-        print(f"{failures} file(s) failed; see phase1/models/README.md for manual URLs.", file=sys.stderr)
+        print(f"{failures} file(s) failed; see benchmarks/models/README.md for manual URLs.", file=sys.stderr)
         return 1
-    print("all Phase 1 model files are present and checksum-verified.")
+    print("all selected model files are present and checksum-verified.")
     return 0
 
 

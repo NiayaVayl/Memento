@@ -1,15 +1,17 @@
-# Phase 1 模型文件获取说明
+# 语音评测模型与来源
 
-模型二进制体积较大（必选合计约 375 MB），不提交到 Git。运行以下命令即可下载并校验：
+仅构建应用时，运行 `python scripts/fetch_models.py` 即可准备 SenseVoice。另见 [FunASR 模型许可原文](FunASR_MODEL_LICENSE.txt)。
+
+模型二进制体积较大（语音识别约 257 MB，含 Tiny/Base 对照约 375 MB），不提交到 Git。运行以下命令即可下载并校验：
 
 ```bash
-python phase1/fetch_models.py                 # Whisper-Tiny、Whisper-Base、SenseVoice-Small
-python phase1/fetch_models.py --with-whisper-small   # 另含可选对照模型 Whisper-Small（DocWolle）
+python scripts/fetch_models.py --with-whisper       # Whisper-Tiny、Whisper-Base、SenseVoice-Small
+python scripts/fetch_models.py --with-whisper-small   # 另含可选对照模型 Whisper-Small（DocWolle）
 ```
 
 脚本默认使用 `https://hf-mirror.com`，可通过 `HF_ENDPOINT=https://huggingface.co` 切换上游；下载后按 SHA-256 校验，并写入 `.tools/models/`（已在 `.gitignore` 中忽略）。其余脚本（benchmark、streaming_sim、Android 兼容性测试）都从该目录读取模型。
 
-## 必选模型
+## 语音识别与对照模型
 
 | 文件（`.tools/models/` 下） | 来源 | 大小（bytes） | SHA-256 | 许可证 |
 |---|---|---:|---|---|

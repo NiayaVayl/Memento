@@ -20,7 +20,7 @@ import java.util.Locale
 /**
  * Phase 9: natural Mandarin-English code-switching evaluation on the real Android engine.
  *
- * Uses 20 dev clips from SEAME (AudioLLMs/seame_dev_man, extracted by phase9/fetch_seame.py) whose
+ * Uses 20 dev clips from SEAME (AudioLLMs/seame_dev_man, extracted by benchmarks/fetch_seame.py) whose
  * reference transcripts contain both Chinese and English in the same utterance. These are real
  * intra-sentence code-switching recordings, not concatenations.
  *
@@ -50,7 +50,7 @@ class Phase9CodeSwitchAndroidTest {
     @Test
     fun evaluateNaturalCodeSwitchingClips(): Unit = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         val clips = readManifest()

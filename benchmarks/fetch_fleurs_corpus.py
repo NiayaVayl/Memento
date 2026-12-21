@@ -6,7 +6,7 @@ The script streams each language's test.tar.gz and stops as soon as enough clips
 it does not download the full ~0.5 GB language archive.
 
 Usage:
-    python phase8/fetch_fleurs_corpus.py [--zh 30] [--en 20]
+    python benchmarks/fetch_fleurs_corpus.py [--zh 30] [--en 20]
 """
 from __future__ import annotations
 

@@ -99,7 +99,7 @@ object SenseVoiceAndroidRuntime {
         fun ensureModelFile(): File {
             if (!isModelBundled(assetContext)) {
                 throw ModelUnavailableException(
-                    "SenseVoice model assets are not bundled. Run `python phase1/fetch_models.py` " +
+                    "SenseVoice model assets are not bundled. Run `python scripts/fetch_models.py` " +
                         "and rebuild the app (expected asset: $ASSET_DIR/$MODEL_FILE_NAME).",
                 )
             }

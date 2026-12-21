@@ -7,8 +7,8 @@ The Android test receives:
   * Whisper-Tiny: precomputed 80x3000 log-mel for jfk_en.wav and the expected greedy token ids
     for forced-English decoding.
 
-Model binaries themselves are not committed; push them with phase1/android/push_vectors.sh.
-Outputs are written to phase1/android_vectors/.
+Model binaries themselves are not committed; push them with benchmarks/android/push_vectors.sh.
+Outputs are written to benchmarks/android_vectors/.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ from sensevoice_tflite import SenseVoiceTflite, LFR_N, BUCKETS
 from whisper_tflite import WhisperTflite, load_audio_16k, log_mel_spectrogram
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "phase1/android_vectors"
-AUDIO = ROOT / "phase1/audio"
+OUT = ROOT / "benchmarks/android_vectors"
+AUDIO = ROOT / "benchmarks/audio"
 
 
 def main() -> int:

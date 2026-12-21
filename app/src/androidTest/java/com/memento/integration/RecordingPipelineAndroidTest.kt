@@ -113,7 +113,7 @@ class RecordingPipelineAndroidTest {
     @Test
     fun recordedChineseClip_runsThroughViewModelEngineAutoSaveAndRoomFlows() = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         val audio = readWav("phase3/cosyvoice_zh.wav")
@@ -157,7 +157,7 @@ class RecordingPipelineAndroidTest {
     @Test
     fun recordedEnglishClip_runsThroughProductionPipeline() = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         val audio = readWav("phase6/fleurs_en_01.wav")
@@ -185,7 +185,7 @@ class RecordingPipelineAndroidTest {
     @Test
     fun audioReadFailure_recoversConfirmedTextIntoNoteInsteadOfLosingIt() = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         val audio = readWav("phase3/cosyvoice_zh.wav")
@@ -256,7 +256,7 @@ class RecordingPipelineAndroidTest {
     @Test
     fun realAudioRecord_productionRecorderPathRecordsAndSavesNote(): Unit = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         instrumentation.uiAutomation.grantRuntimePermission(
@@ -307,7 +307,7 @@ class RecordingPipelineAndroidTest {
     @Test
     fun saveAudioEnabled_writesPlayableWavAndDeletingNoteRemovesIt() = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         preferences.setSaveAudio(true)
@@ -342,7 +342,7 @@ class RecordingPipelineAndroidTest {
     @Test
     fun saveAudioDisabled_createsNoWavAndStoresNoAudioPath() = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         preferences.setSaveAudio(false)
@@ -364,7 +364,7 @@ class RecordingPipelineAndroidTest {
     @Test
     fun saveAudioEnabled_interruptionRecoveryKeepsTextAndAudio_andNextSessionCleansOrphans() = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         preferences.setSaveAudio(true)
@@ -420,7 +420,7 @@ class RecordingPipelineAndroidTest {
     @Test
     fun saveFailure_retryKeepsSameAudioPathAndSavedWav() = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         preferences.setSaveAudio(true)

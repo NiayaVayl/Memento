@@ -2,12 +2,12 @@
 """Benchmark Whisper Tiny/Base TFLite on real Mandarin / English / mixed speech.
 
 Usage (from repository root):
-    PYTHONPATH=.tools/py python phase1/benchmark.py
-    PYTHONPATH=.tools/py python phase1/benchmark.py --models tiny base --repeats 2
+    PYTHONPATH=.tools/py python benchmarks/benchmark.py
+    PYTHONPATH=.tools/py python benchmarks/benchmark.py --models tiny base --repeats 2
 
 Outputs:
-    phase1/results/benchmark.json  (all raw runs and transcripts)
-    phase1/results/benchmark.md    (human-readable tables)
+    benchmarks/results/benchmark.json  (all raw runs and transcripts)
+    benchmarks/results/benchmark.md    (human-readable tables)
 """
 
 from __future__ import annotations
@@ -157,8 +157,8 @@ def main() -> int:
     parser.add_argument("--models", nargs="+", default=["tiny", "base"], choices=list(MODELS))
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=2)
-    parser.add_argument("--audio-dir", default=str(ROOT / "phase1/audio"))
-    parser.add_argument("--out-dir", default=str(ROOT / "phase1/results"))
+    parser.add_argument("--audio-dir", default=str(ROOT / "benchmarks/audio"))
+    parser.add_argument("--out-dir", default=str(ROOT / "benchmarks/results"))
     args = parser.parse_args()
 
     audio_dir = Path(args.audio_dir)
@@ -332,7 +332,7 @@ def write_markdown(report: dict, path: Path) -> None:
         lines.append("|---|---|---|---|")
         refs = {r["id"]: None for r in model["runs"]}
         # Pull references from manifest for display.
-        manifest = json.loads((ROOT / "phase1/audio/manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads((ROOT / "benchmarks/audio/manifest.json").read_text(encoding="utf-8"))
         ref_map = {m["id"]: m["reference"] for m in manifest}
         for run in model["runs"]:
             ref = ref_map.get(run["id"], "")

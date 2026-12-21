@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generate Phase 3 feature/reference fixtures for the Android implementation.
 
-Run from the repository root after `python phase1/fetch_models.py`:
+Run from the repository root after `python scripts/fetch_models.py`:
 
-    PYTHONPATH=.tools/py python phase3/make_fixtures.py
+    PYTHONPATH=.tools/py python benchmarks/make_fixtures.py
 
 Writes (all committed, small):
   app/src/test/resources/phase3/cosyvoice_zh.wav
@@ -32,10 +32,10 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from phase1.whisper_tflite import load_audio_16k  # noqa: E402
-from phase1.sensevoice_tflite import apply_lfr, kaldi_fbank  # noqa: E402
+from benchmarks.whisper_tflite import load_audio_16k  # noqa: E402
+from benchmarks.sensevoice_tflite import apply_lfr, kaldi_fbank  # noqa: E402
 
-AUDIO = ROOT / "phase1/audio"
+AUDIO = ROOT / "benchmarks/audio"
 TEST_RES = ROOT / "app/src/test/resources/phase3"
 ANDROID_ASSETS = ROOT / "app/src/androidTest/assets/phase3"
 MODEL_DIR = ROOT / ".tools/models/sensevoice-small"
@@ -84,7 +84,7 @@ def main() -> int:
 
     # Android end-to-end audio/expectation fixtures.
     expectations = {}
-    benchmark = json.loads((ROOT / "phase1/results/sensevoice_benchmark.json").read_text(encoding="utf-8"))
+    benchmark = json.loads((ROOT / "benchmarks/results/sensevoice_benchmark.json").read_text(encoding="utf-8"))
     runs = {(r["id"], r["mode"]): r for r in benchmark["runs"]}
     manifest = {m["id"]: m for m in json.loads((AUDIO / "manifest.json").read_text(encoding="utf-8"))}
     for clip_id in E2E_CLIPS:

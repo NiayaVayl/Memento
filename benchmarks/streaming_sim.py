@@ -12,8 +12,8 @@ For each streaming tick (end time t, 1 s stride) we transcribe the trailing wind
 output time = window availability time + compute time (assuming ticks are processed in order and
 the device keeps up).
 
-Usage:  PYTHONPATH=.tools/py python phase1/streaming_sim.py
-Output: phase1/results/streaming_sim.json / .md
+Usage:  PYTHONPATH=.tools/py python benchmarks/streaming_sim.py
+Output: benchmarks/results/streaming_sim.json / .md
 """
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ from whisper_tflite import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-AUDIO_DIR = ROOT / "phase1/audio"
-OUT_DIR = ROOT / "phase1/results"
+AUDIO_DIR = ROOT / "benchmarks/audio"
+OUT_DIR = ROOT / "benchmarks/results"
 STRIDE_S = 1.0
 SENSEVOICE_MAX_WINDOW_S = 3.7
 SENSEVOICE_BUCKETS = [63, 125, 250, 500]

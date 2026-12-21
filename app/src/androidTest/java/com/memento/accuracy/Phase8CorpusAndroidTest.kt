@@ -28,7 +28,7 @@ import kotlin.math.sqrt
 /**
  * Phase 8 larger real-speech evaluation (Phase 7 follow-up):
  *   - 30 Chinese + 20 English real FLEURS test clips (CC-BY-4.0, 2–11s each), fetched by
- *     phase8/fetch_fleurs_corpus.py; test-only assets under assets/phase8.
+ *     benchmarks/fetch_fleurs_corpus.py; test-only assets under assets/phase8.
  *   - 10 speed variants (0.85x/1.15x) and 10 white-noise variants (10dB/5dB) derived from 5
  *     selected real clips.
  *   - 20 constructed sequential mixed pairs (Chinese clip + 0.35s silence + English clip).
@@ -65,7 +65,7 @@ class Phase8CorpusAndroidTest {
     @Test
     fun evaluateLargerFleursSetAndConstructedMixedPairs(): Unit = runBlocking {
         assumeTrue(
-            "SenseVoice model assets are not bundled; run phase1/fetch_models.py and rebuild",
+            "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         val clips = readManifest()

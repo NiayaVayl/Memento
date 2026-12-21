@@ -68,7 +68,7 @@ android {
 
 /**
  * Copies the Phase 1-validated SenseVoice model files into generated assets. The 257 MB model is
- * intentionally not committed; run `python phase1/fetch_models.py` before building to bundle it.
+ * intentionally not committed; run `python scripts/fetch_models.py` before building to bundle it.
  * If the files are absent this task is a no-op and the APK is built without ASR assets.
  */
 val syncAsrAssets = tasks.register<Sync>("syncAsrAssets") {

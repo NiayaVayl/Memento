@@ -19,7 +19,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = ROOT / ".scratch" / "fonts"
+CACHE = ROOT / ".tools" / "fonts"
 RES_FONT = ROOT / "app" / "src" / "main" / "res" / "font"
 ASSET_LICENSES = ROOT / "app" / "src" / "main" / "assets" / "licenses"
 STRINGS = ROOT / "app" / "src" / "main" / "res" / "values" / "strings.xml"

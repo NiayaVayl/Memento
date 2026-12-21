@@ -2,7 +2,7 @@
 """Benchmark SenseVoice-Small Q8 LiteRT on the Phase 1 real-speech manifest.
 
 Usage (from repository root):
-    PYTHONPATH=.tools/py python phase1/benchmark_sensevoice.py
+    PYTHONPATH=.tools/py python benchmarks/benchmark_sensevoice.py
 """
 
 from __future__ import annotations
@@ -92,8 +92,8 @@ def evaluate(reference: str, language: str, hypothesis: str) -> dict:
 def main() -> int:
     threads = 4
     repeats = 2
-    audio_dir = ROOT / "phase1/audio"
-    out_dir = ROOT / "phase1/results"
+    audio_dir = ROOT / "benchmarks/audio"
+    out_dir = ROOT / "benchmarks/results"
     manifest = json.loads((audio_dir / "manifest.json").read_text(encoding="utf-8"))
 
     clips = []

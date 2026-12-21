@@ -9,7 +9,7 @@ import kotlin.math.sin
 
 /**
  * Pure Kotlin port of the Phase 1 reference front end (`kaldi_native_fbank` 1.24.0), configured
- * exactly like `phase1/sensevoice_tflite.py`: 16 kHz, 25/10 ms, Hamming window, 80 mel bins,
+ * exactly like `benchmarks/sensevoice_tflite.py`: 16 kHz, 25/10 ms, Hamming window, 80 mel bins,
  * 20 Hz–8 kHz, dither 0, snip_edges, pre-emphasis 0.97, DC removal, power spectrum, natural-log
  * fbank with a `max(value, FLT_EPSILON)` floor.
  *
