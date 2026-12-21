@@ -1,6 +1,6 @@
 # 本地模型集成
 
-语音转写使用 SenseVoice-Small Q8 与 LiteRT。标题使用 BGE 与 ONNX Runtime。两个模型分别随 APK 打包，不需要手机联网下载。
+人声检测使用 Silero VAD，语音转写使用 SenseVoice-Small Q8 与 LiteRT。Silero 与标题模型 BGE 共用 ONNX Runtime。三个模型随 APK 打包，全程离线运行。
 
 ## 1. 模型来源、版本、哈希、许可证与放置位置
 
@@ -14,7 +14,7 @@
 | 运行时文件 | 首次使用复制到 `context.filesDir/asr/sensevoice_small_q8.tflite`（257 MB，一次复制，带版本标记）；tokens/cmvn 每次从 assets 读取 |
 | 许可证 | 转换仓库标注 Apache-2.0；**上游是 FunASR MODEL_LICENSE v1.1（自定义）**，要求署名/保留模型名并有使用条款；发布前仍需项目负责人/法务复核（MODEL_REPORT §7、§9） |
 
-带模型的 debug APK 约 **298 MB**；未下载模型时构建仍可完成，但 APK 无 `assets/asr/`，引擎在准备阶段返回 `MODEL_UNAVAILABLE`（不会伪造识别）。
+缺少 SenseVoice 必需文件时仍可构建，语音引擎会在准备阶段返回 `MODEL_UNAVAILABLE`。
 
 ## 2. 打包方式与运行时依赖
 
@@ -71,19 +71,14 @@
 - 文本渲染：`▁`→空格，移除特殊标签与 `<unk>/<s></s>`，压缩空白，移除 CJK 字符之间以及 CJK 字符/标点与空格之间的空格（中文与英文相邻时不保留空格，与 Phase 1 Python `merge_cjk_spaces` 一致；英文单词间保留空格）。
 - `RecognitionResult(confirmedText, partialText, isFinal, detectedLanguage)`；`text` 在 confirmed 与 partial 均为 ASCII 字母数字边界时补一个空格，其余直接拼接。
 
-## 6. 流式状态机与防重复拼接
+## 6. 人声检测与流式拼接
 
-`SenseVoiceStreamingEngine` + `SenseVoiceTranscriptAssembler`：
+[Silero VAD v6.2](https://github.com/snakers4/silero-vad/tree/v6.2) 采用 MIT 许可。运行 `python scripts/fetch_models.py` 下载并校验 16 kHz 模型，构建时打包为 `assets/asr/silero_vad_16k_op15.onnx`。许可见 `assets/licenses/Silero-VAD-MIT.txt`。
 
-- 配置（`AsrEngineConfig`）：16 kHz；`windowDurationMs=3700`；`strideDurationMs=1000`；`rightContextGuardMs=700`；要求 `window > stride + guard` 以保证无缺口；输入会话音频先完整累计在内存中（当前实现）。
-- 状态：`Uninitialized → Initializing → Ready → Listening → Ready`；异常 → `Error(code,message)`；`close()` → `Released`（终态）。
-- 实时调用：`startSession()` 重置音频缓冲、结果、性能；`acceptAudio(samples)` 追加 20 ms 级分块，当累计长度跨过 1 s tick 时取尾部 `min(3.7 s, 已有音频)` 窗口执行推理；返回/更新 `results` StateFlow；`finishSession()` 处理剩余尾部并返回 final。
-- token 时间：解码器相对时间 + 窗口绝对起点（秒）。`rightContextGuard` 下：
-  - 仅当新窗口结束 > 3.7 s（进入滑动阶段）时，从**前一个窗口**提交 `start ≤ 前窗 end − 0.7 s` 的 token；
-  - 提交截止时间单调递增，已提交 token 不再重写；下一个 tick 从上个窗口提交下一个 1 s 区间，因此不会重复拼接；
-  - `partialText` = 最新窗口时间戳 > 当前提交截止的 token 渲染；短音频（<3.7 s）在 finish 前不提交，只在 finish 时一次性提交最终窗口，避免短片段被多个短窗口过早固化；
-  - `finishSession`：若最后一个常规窗口正好结束于音频末尾，直接提交该窗口剩余 token；否则执行一个结束于音频末尾的最终窗口，并用前一个窗口补齐 `[提交截止, 最终窗口起点)` 的间隙，然后提交最终窗口剩余 token；异常时只把最后一次 `confirmedText` 作为 final 返回并清除 partial。
-- 没有原生模型状态，没有 VAD；静音 tick 仍会推理；音频按会话保留在内存中（16 kHz float32 ≈ 64 KB/s，长录音的内存优化留待后续）。
+- `SpeechGate` 只检查新增采样。每帧 512 点（32 ms），保留 64 点上下文和模型状态。连续两帧概率 ≥ 0.70 时开始识别，进入语音后以 0.35 为维持阈值。会话间清空状态。检测器不可用时退回去直流分量后的 RMS 检查（阈值 0.002），此时抑制底噪的能力较弱。
+- `SenseVoiceStreamingEngine` 默认每秒检查一次，取最近至多 3.7 秒的音频直接计算特征。末字距上一窗口末尾不足 320 ms 时允许补一次识别。持续静音会跳过特征提取和转写，保留 400 ms 起音缓冲。录音文件独立写入，静音部分照常保留。
+- `SenseVoiceTranscriptAssembler` 按绝对时间拼接。进入滑窗后，逐步确认前一窗口中距末尾至少 700 ms 的词元。遇到静音则一次性确认前一窗剩余内容，恢复说话时继续追加。停止时只处理尚未检查的音频，静音尾段不会触发空窗重识别。
+- `AsrPerformanceStats` 分别记录实际转写窗口数、跳过的静音窗口数和检测耗时。实时率按检测、特征和推理总耗时除以完整音频时长计算。
 
 ## 7. 加载、异常处理、释放与多段会话
 
@@ -92,7 +87,7 @@
 - `startSession()`：未初始化 `NOT_INITIALIZED`；已有会话 `SESSION_ACTIVE`；成功进入 `Listening` 并重置结果/统计。
 - `acceptAudio()`：无会话时设置 `Error` 并返回当前结果；模型/特征异常时保留 `confirmedText`、清空 `partialText`、设置 `Error(INFERENCE_FAILED/FEATURE_EXTRACTION_FAILED)` 并停止本会话处理；`finishSession()` 返回只含已确认文本的 final；之后可以 `startSession()` 重新开始。
 - `finishSession()`：正常完成时重置音频缓冲、assembler 与 `Listening` 状态，保留最终结果与性能统计；`startSession()` 才清空统计/结果。
-- `close()`：幂等；关闭 Interpreter、清空缓冲/合并器、进入 `Released`；之后 `initialize/startSession` 返回 `RELEASED`，`acceptAudio/finishSession` 返回当前结果（final）。
+- `close()`：幂等；关闭 Interpreter 和人声检测器、清空缓冲/合并器、进入 `Released`；之后 `initialize/startSession` 返回 `RELEASED`，`acceptAudio/finishSession` 返回当前结果（final）。
 - 测试覆盖：JVM 使用假 runner 验证初始化幂等、未初始化/无会话拒绝、窗口 tick、两段会话重置、推理失败保留 confirmed 并恢复、`MODEL_UNAVAILABLE`、关闭后拒绝；`SenseVoiceEngineAndroidTest` 在模拟器上使用真实模型连续运行两段。
 
 ## 8. 运行和性能

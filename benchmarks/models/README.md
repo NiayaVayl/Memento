@@ -1,6 +1,6 @@
 # 语音评测模型与来源
 
-仅构建应用时，运行 `python scripts/fetch_models.py` 即可准备 SenseVoice。另见 [FunASR 模型许可原文](FunASR_MODEL_LICENSE.txt)。
+仅构建应用时，运行 `python scripts/fetch_models.py` 即可准备 SenseVoice 和 [Silero VAD v6.2](https://raw.githubusercontent.com/snakers4/silero-vad/v6.2/src/silero_vad/data/silero_vad_16k_op15.onnx)（保存在 `.tools/models/silero-vad/`）。另见 [FunASR 模型许可原文](FunASR_MODEL_LICENSE.txt)。
 
 模型二进制体积较大（语音识别约 257 MB，含 Tiny/Base 对照约 375 MB），不提交到 Git。运行以下命令即可下载并校验：
 
