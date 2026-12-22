@@ -39,6 +39,10 @@ import com.memento.speech.engine.AsrPerformanceStats
 import com.memento.speech.engine.RecognitionResult
 import com.memento.speech.inference.ModelUnavailableException
 import com.memento.speech.model.SenseVoiceAndroidRuntime
+import kotlinx.coroutines.CompletableDeferred
+import com.memento.domain.usecase.RecoverRecordings
+import com.memento.speech.audio.RecordingDraft
+import com.memento.speech.audio.PcmWavWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -386,7 +390,7 @@ class RecordingPipelineAndroidTest {
     }
 
     @Test
-    fun saveAudioEnabled_interruptionRecoveryKeepsTextAndAudio_andNextSessionCleansOrphans() = runBlocking {
+    fun saveAudioEnabled_interruptionRecoveryKeepsTextAndAudio_andLeavesUnmarkedFilesAlone() = runBlocking {
         assumeTrue(
             "SenseVoice model assets are not bundled; run scripts/fetch_models.py and rebuild",
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
@@ -406,8 +410,7 @@ class RecordingPipelineAndroidTest {
             RecordingPhase.Saved,
             finished.phase,
         )
-        // The dead session's orphan file was cleaned up when this session started.
-        assertFalse("orphan WAV from a killed session should be cleaned", orphanFromKilledSession.exists())
+        assertTrue("unmarked audio should not be deleted", orphanFromKilledSession.exists())
         val note = repository.getNote(finished.savedNoteId!!)!!
         val savedAudio = java.io.File(note.audioPath!!)
         assertTrue("recovered note should keep its WAV", savedAudio.isFile)
@@ -422,7 +425,7 @@ class RecordingPipelineAndroidTest {
     }
 
     @Test
-    fun interruptionWithoutConfirmedText_deletesPartialAudioAndCreatesNoNote() = runBlocking {
+    fun interruptionWithoutConfirmedText_preservesOptInAudio() = runBlocking {
         val engine = FailingEngine(failImmediately = true)
         preferences.setSaveAudio(true)
         val shortAudio = FloatArray(3_200) { 0.1f } // 100 ms of real-ish input before failure
@@ -432,13 +435,125 @@ class RecordingPipelineAndroidTest {
         )
         vm.startRecording()
         val failed = awaitPhase(vm, 60_000, RecordingPhase.Error, RecordingPhase.Saved)
-        assertEquals("expected an error when nothing was confirmed", RecordingPhase.Error, failed.phase)
-        assertEquals(0, repository.observeNotes().first().size)
-        val remaining = testAudioDirectory.listFiles().orEmpty().toList()
-        assertTrue(
-            "no partial WAV should remain after an empty interrupted session: $remaining",
-            remaining.isEmpty(),
+        assertEquals(RecordingPhase.Saved, failed.phase)
+        assertTrue(failed.interrupted)
+        val note = repository.observeNotes().first().single()
+        assertEquals("", note.content)
+        assertEquals(RecoverRecordings.RECOVERED_TITLE, note.title)
+        assertTrue(java.io.File(note.audioPath!!).length() > 44)
+        assertTrue(testAudioDirectory.listFiles().orEmpty().none { it.name.endsWith(".pending") })
+    }
+
+    @Test
+    fun interruptionWithoutAudioOptIn_doesNotWriteFilesOrEmptyNote() = runBlocking {
+        val vm = createViewModel(
+            fixtureRecorderFactory(ShortArray(3_200)),
+            engineFactory = { _, _ -> Result.success(FailingEngine(failImmediately = true)) },
         )
+        vm.startRecording()
+        val result = awaitPhase(vm, 30_000, RecordingPhase.Error, RecordingPhase.Saved)
+        assertEquals(RecordingPhase.Error, result.phase)
+        assertTrue(repository.observeNotes().first().isEmpty())
+        assertTrue(testAudioDirectory.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun stopDuringModelLoading_preservesFirstWordAndDrainsQueue() = runBlocking {
+        assumeTrue(SenseVoiceAndroidRuntime.isModelBundled(targetContext))
+        val gate = CompletableDeferred<Unit>()
+        val pcm = readWav("phase3/cosyvoice_zh.wav")
+        val duration = pcm.size * 1_000L / SAMPLE_RATE
+        val vm = createViewModel(fixtureRecorderFactory(pcm), engineFactory = { context, config ->
+            gate.await()
+            SenseVoiceAndroidRuntime.createEngine(context, config)
+        })
+        vm.startRecording()
+        val capturing = withTimeout(10_000) {
+            vm.uiState.first { it.phase == RecordingPhase.Recording && it.elapsedMs >= duration }
+        }
+        assertTrue(capturing.preparingTranscript)
+        vm.stopRecording()
+        awaitPhase(vm, 5_000, RecordingPhase.Finishing)
+        gate.complete(Unit)
+        val done = awaitPhase(vm, 90_000, RecordingPhase.Saved, RecordingPhase.Error)
+        assertEquals(RecordingPhase.Saved, done.phase)
+        val note = repository.observeNotes().first().single()
+        assertTrue(note.content, note.content.startsWith("希望"))
+        assertEquals(duration, note.durationMs)
+        assertTrue(testAudioDirectory.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun pauseAndResume_preserveTwoSegmentsInOneNoteWithoutDeadAir() = runBlocking {
+        assumeTrue(SenseVoiceAndroidRuntime.isModelBundled(targetContext))
+        preferences.setSaveAudio(true)
+        preferences.setLanguage(RecognitionLanguage.ZH)
+        val pcm = readWav("phase3/cosyvoice_zh.wav")
+        // The factory returns a new source on resume, so the same clip is spoken twice.
+        val vm = createViewModel(fixtureRecorderFactory(pcm))
+        val duration = pcm.size * 1_000L / SAMPLE_RATE
+        vm.startRecording()
+        withTimeout(30_000) { vm.uiState.first { it.phase == RecordingPhase.Recording && it.elapsedMs >= duration } }
+        vm.togglePause()
+        val first = withTimeout(90_000) { vm.uiState.first { it.paused && it.confirmedText.isNotBlank() } }
+        assertEquals(duration, first.elapsedMs)
+        assertTrue(first.confirmedText.startsWith("希望"))
+        vm.togglePause()
+        withTimeout(30_000) { vm.uiState.first { !it.paused && it.elapsedMs >= duration * 2 } }
+        vm.togglePause()
+        withTimeout(30_000) { vm.uiState.first { it.paused } }
+        vm.stopRecording()
+        val saved = awaitPhase(vm, 90_000, RecordingPhase.Saved, RecordingPhase.Error)
+        assertEquals(RecordingPhase.Saved, saved.phase)
+        assertFalse(saved.interrupted)
+        val note = repository.observeNotes().first().single()
+        assertEquals(listOf(first.confirmedText, first.confirmedText), note.content.lines())
+        assertEquals(duration * 2, note.durationMs)
+        assertEquals(44L + 4L * pcm.size, java.io.File(note.audioPath!!).length())
+    }
+
+    @Test
+    fun boundedBacklog_stopsAndKeepsAudioWhenModelIsBlocked() = runBlocking {
+        preferences.setSaveAudio(true)
+        val gate = CompletableDeferred<Unit>()
+        val vm = createViewModel(fixtureRecorderFactory(ShortArray(32 * SAMPLE_RATE)), engineFactory = { _, _ ->
+            gate.await()
+            Result.failure(ModelUnavailableException("blocked model"))
+        })
+        vm.startRecording()
+        awaitPhase(vm, 20_000, RecordingPhase.Finishing)
+        gate.complete(Unit)
+        val done = awaitPhase(vm, 30_000, RecordingPhase.Saved, RecordingPhase.Error)
+        assertEquals(RecordingPhase.Saved, done.phase)
+        assertTrue(done.interrupted)
+        val note = repository.observeNotes().first().single()
+        assertTrue(note.durationMs in 30_000L..32_000L)
+        assertEquals(44L + note.durationMs * 32, java.io.File(note.audioPath!!).length())
+    }
+
+    @Test
+    fun restartRestoresRoomDraftAndRepairsUnflushedTailOnlyOnce() = runBlocking {
+        val pending = RecordingDraft.begin(testAudioDirectory, "zh")
+        val writer = PcmWavWriter(pending.file)
+        writer.open()
+        writer.write(FloatArray(16_000))
+        writer.finish()
+        val id = repository.insertNote(
+            Note(title = "手动标题", content = "已保存文字", audioPath = writer.path,
+                createdAt = 100L, updatedAt = 200L, durationMs = 1000),
+        )
+        pending.file.appendBytes(ByteArray(16000))
+        pending.release()
+        val recover = RecoverRecordings(repository, testAudioDirectory)
+        assertEquals(id, recover().latestId)
+        assertEquals(null, recover().latestId)
+        val note = repository.observeNotes().first().single()
+        assertEquals(1500L, note.durationMs)
+        assertEquals("手动标题", note.title)
+        assertEquals("已保存文字", note.content)
+        assertEquals(48000, ByteBuffer.wrap(pending.file.readBytes()).order(ByteOrder.LITTLE_ENDIAN).getInt(40))
+        assertTrue(repository.deleteNote(id))
+        assertFalse(pending.file.exists())
     }
 
     @Test
@@ -461,7 +576,7 @@ class RecordingPipelineAndroidTest {
         assertEquals(RecordingPhase.Error, failed.phase)
         assertEquals(RecordingFailure.SaveFailed, failed.failure)
         assertTrue("save failure must offer retry", failed.canRetrySave)
-        val beforeRetry = testAudioDirectory.listFiles().orEmpty().filter { it.isFile }
+        val beforeRetry = testAudioDirectory.listFiles().orEmpty().filter { it.isFile && it.extension == "wav" }
         assertEquals("WAV must be retained for retry save", 1, beforeRetry.size)
         val wavSize = beforeRetry.single().length()
 

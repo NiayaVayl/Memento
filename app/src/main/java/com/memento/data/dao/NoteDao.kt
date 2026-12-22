@@ -36,6 +36,9 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
     fun observeById(id: Long): Flow<NoteEntity?>
 
+    @Query("SELECT * FROM notes WHERE audioPath = :path LIMIT 1")
+    suspend fun findRecording(path: String): NoteEntity?
+
     /** All notes newest-created first (History order). */
     @Query("SELECT * FROM notes ORDER BY createdAt DESC, id DESC")
     fun observeAll(): Flow<List<NoteEntity>>

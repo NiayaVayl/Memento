@@ -6,6 +6,7 @@ package com.memento.core.common
  */
 object TestTags {
     const val HOME_SCREEN = "home_screen"
+    const val THEME_BUTTON = "theme_button"
     const val MIC_BUTTON = "mic_button"
     const val SEARCH_BUTTON = "search_button"
     const val SETTINGS_BUTTON = "settings_button"
@@ -18,6 +19,8 @@ object TestTags {
     const val RECORDING_SCREEN = "recording_screen"
     const val RECORDING_STATUS = "recording_status"
     const val RECORDING_TIMER = "recording_timer"
+    const val RECORDING_PAUSE = "recording_pause"
+    const val RECORDING_LATEST = "recording_latest"
     const val RECORDING_MIC_BUTTON = "recording_mic_button"
     const val RECORDING_TRANSCRIPT = "recording_transcript"
     const val RECORDING_WAVEFORM = "recording_waveform"

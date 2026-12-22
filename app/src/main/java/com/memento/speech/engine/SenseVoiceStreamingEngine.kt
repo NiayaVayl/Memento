@@ -238,6 +238,7 @@ class SenseVoiceStreamingEngine(
         _performance.value = previous.copy(
             audioProcessedMs = endSample * 1_000L / config.sampleRateHz,
             detectionMs = previous.detectionMs + (System.nanoTime() - detectionStart) / 1_000_000L,
+            speechDetected = gate?.speechDetected == true,
             skippedSilentWindows = previous.skippedSilentWindows + if (needsDecode) 0 else 1,
         )
         if (!needsDecode) {

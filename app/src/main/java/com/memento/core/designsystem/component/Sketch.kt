@@ -60,6 +60,7 @@ fun DeskBackground(
 }
 
 /** Modifier form of the desk background for screens that own their root layout. */
+@Composable
 fun Modifier.deskSurface(): Modifier = this.desk()
 
 /**
@@ -89,6 +90,7 @@ fun SketchSheet(
 }
 
 /** Maps the palette colours screens already pass to the closest Looseleaf stock. */
+@Composable
 private fun stockOf(color: Color): Stock = when (color) {
     MementoColors.Card -> Stock.Card
     MementoColors.Slip, MementoColors.Photo -> Stock.Slip
@@ -103,6 +105,7 @@ private fun stockOf(color: Color): Stock = when (color) {
 }
 
 /** Modifier form of [SketchSheet] for buttons, input frames and small surfaces. */
+@Composable
 fun Modifier.sketchSurface(
     fill: Color = MementoColors.Paper,
     shade: Color = MementoColors.PaperShade,
@@ -112,6 +115,7 @@ fun Modifier.sketchSurface(
     outlineAlpha: Float = 0.55f,
     shadow: Boolean = true,
 ): Modifier {
+    val colors = MementoColors
     val fillColor = fill
     val outline = outlined
     val outlineA = outlineAlpha
@@ -119,7 +123,7 @@ fun Modifier.sketchSurface(
         val w = size.width / density
         val h = size.height / density
         val r = corner.value
-        val ink = Ink("surface|$seed|$w|$h", calm = false)
+        val ink = Ink("surface|$seed|$w|$h", dark = colors.dark)
         val body = com.memento.core.designsystem.looseleaf.Geo.roundRectPoly(1.5f, 1.5f, w - 3f, h - 3f, r)
         ink.poly(body, fillColor, 0.97f, BlendMode.SrcOver)
         if (outline) ink.box(0f, 0f, w, h, "ink", corner = r, o = StrokeOpts(alpha = outlineA))
@@ -130,17 +134,19 @@ fun Modifier.sketchSurface(
 }
 
 /** Circular paper disc used by the capture orb and small badges. */
+@Composable
 fun Modifier.sketchCircleSurface(
     fill: Color = MementoColors.Paper,
     shade: Color = MementoColors.PaperShade,
     seed: Int = 7,
     shadow: Boolean = true,
 ): Modifier {
+    val colors = MementoColors
     val fillColor = fill
     return this.drawWithCache {
         val d = size.minDimension / density
         val c = d / 2f
-        val ink = Ink("circle|$seed|$d", calm = false)
+        val ink = Ink("circle|$seed|$d", dark = colors.dark)
         val disc = List(24) { i ->
             val a = (i / 24f) * 2f * Math.PI.toFloat()
             com.memento.core.designsystem.looseleaf.Pt(c + kotlin.math.cos(a) * (c - 1f), c + kotlin.math.sin(a) * (c - 1f))
@@ -154,12 +160,14 @@ fun Modifier.sketchCircleSurface(
 }
 
 /** Marker-filled hand-drawn circle (Looseleaf table dot + ink loop). */
+@Composable
 fun Modifier.inkCircle(fill: Color, seed: String): Modifier {
+    val colors = MementoColors
     val fillColor = fill
     return this.drawWithCache {
         val d = size.minDimension / density
         val c = d / 2f
-        val ink = Ink("ink-circle|$seed|$d", calm = false)
+        val ink = Ink("ink-circle|$seed|$d", dark = colors.dark)
         val disc = List(24) { i ->
             val a = (i / 24f) * 2f * Math.PI.toFloat()
             com.memento.core.designsystem.looseleaf.Pt(c + kotlin.math.cos(a) * (c - 1.5f), c + kotlin.math.sin(a) * (c - 1.5f))
@@ -213,11 +221,12 @@ fun HighlightedText(
     style: androidx.compose.ui.text.TextStyle = MementoTextStyles.Greeting,
     textColor: Color = MementoColors.Ink,
 ) {
+    val colors = MementoColors
     Box(
         modifier = modifier.drawWithCache {
             val w = size.width / density
             val h = size.height / density
-            val ink = Ink("highlight|$text", calm = false)
+            val ink = Ink("highlight|$text", dark = colors.dark)
             ink.highlight(2f, h * 0.12f, w - 4f, h * 0.76f, k = 1f)
             onDrawBehind {
                 scale(density, density, pivot = Offset.Zero) { drawInk(ink) }
@@ -236,13 +245,14 @@ fun SketchRule(
     alpha: Float = 0.25f,
     seed: Int = 3,
 ) {
+    val colors = MementoColors
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(2.dp)
             .drawWithCache {
                 val w = size.width / density
-                val ink = Ink("rule|$seed", calm = false)
+                val ink = Ink("rule|$seed", dark = colors.dark)
                 val rng = ink.next("rule")
                 val pts = ArrayList<com.memento.core.designsystem.looseleaf.Pt>()
                 for (i in 0..18) pts.add(com.memento.core.designsystem.looseleaf.Pt(w * i / 18f, 1f + rng.gauss(0f, 0.35f)))
@@ -266,17 +276,18 @@ fun SketchUnderline(
     seed: Int = 5,
     kind: String = "single",
 ) {
+    val colors = MementoColors
     Box(
         modifier = modifier
             .size(width = width, height = 8.dp)
             .drawWithCache {
                 val w = size.width / density
-                val ink = Ink("underline|$seed", calm = false)
+                val ink = Ink("underline|$seed", dark = colors.dark)
                 val pen = when (color) {
-                    MementoColors.Red, MementoColors.Error -> "red.fine"
-                    MementoColors.Green, MementoColors.Success -> "greenfelt.fine"
-                    MementoColors.Marker, MementoColors.Accent -> "terracotta.fine"
-                    MementoColors.BlueInk -> "blue.fine"
+                    colors.Red, colors.Error -> "red.fine"
+                    colors.Green, colors.Success -> "greenfelt.fine"
+                    colors.Marker, colors.Accent -> "terracotta.fine"
+                    colors.BlueInk -> "blue.fine"
                     else -> "ink.fine"
                 }
                 if (kind == "wavy") {
@@ -293,6 +304,7 @@ fun SketchUnderline(
 }
 
 /** Faint ruled lines for transcript / note text (kept for custom text surfaces). */
+@Composable
 fun Modifier.ruledSheet(
     lineSpacing: Dp = 29.dp,
     color: Color = MementoColors.Ink.copy(alpha = 0.07f),
@@ -313,13 +325,14 @@ fun SketchDivider(
     color: Color = MementoColors.Ink,
     alpha: Float = 0.14f,
 ) {
+    val colors = MementoColors
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(2.dp)
             .drawWithCache {
                 val w = size.width / density
-                val ink = Ink("divider|20261221", calm = false)
+                val ink = Ink("divider|20261221", dark = colors.dark)
                 val rng = ink.next("line")
                 val pts = ArrayList<com.memento.core.designsystem.looseleaf.Pt>()
                 for (i in 0..18) pts.add(com.memento.core.designsystem.looseleaf.Pt(w * i / 18f, 1f + rng.gauss(0f, 0.35f)))

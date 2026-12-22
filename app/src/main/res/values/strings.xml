@@ -36,12 +36,12 @@
 
     <!-- Recording -->
     <string name="recording_title">实时录音</string>
-    <string name="recording_status_preparing">正在准备离线识别…</string>
+    <string name="recording_status_preparing">正在准备…</string>
     <string name="recording_status_listening">正在聆听</string>
     <string name="recording_status_finishing">正在整理文字…</string>
     <string name="recording_status_saved">已保存</string>
     <string name="recording_status_idle">准备开始</string>
-    <string name="recording_placeholder">说点什么吧，文字会出现在这里。</string>
+    <string name="recording_placeholder">说点什么吧，我在听。</string>
     <string name="recording_hint_stop">结束并保存</string>
     <string name="recording_waveform_description">实时音量波形</string>
     <string name="recording_permission_title">需要麦克风权限</string>
@@ -94,6 +94,12 @@
     <string name="note_delete_description">删除便签</string>
 
     <!-- Settings -->
+    <string name="theme_title">外观</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_switch_dark">切换到深色模式</string>
+    <string name="theme_switch_light">切换到浅色模式</string>
     <string name="settings_title">设置</string>
     <string name="settings_section_recognition">识别</string>
     <string name="settings_language_title">识别语言</string>
@@ -136,4 +142,15 @@
     <string name="settings_version_value">%1$s</string>
     <string name="settings_privacy_title">隐私声明</string>
     <string name="settings_privacy_body">Memento 在设备本地完成录音、识别与存储；不申请网络权限，不上传语音或便签。</string>
+    <string name="recording_buffering">录音中 · 加载中</string>
+    <string name="recording_interrupted_saved">录音中断，已保存录到的内容</string>
+    <string name="home_recovered_audio">已找回中断的录音，点此查看 →</string>
+    <string name="home_recovery_failed">部分录音暂时无法恢复，已保留原文件。</string>
+    <string name="home_recovery_dismiss">知道了</string>
+    <string name="recording_pause">暂停</string>
+    <string name="recording_continue">继续</string>
+    <string name="recording_status_paused">已暂停</string>
+    <string name="recording_status_speech">正在转写</string>
+    <string name="recording_latest">回到最新 ↓</string>
+    <string name="recording_paused_hint">想好了，就继续说吧。</string>
 </resources>

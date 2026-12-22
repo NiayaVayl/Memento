@@ -1,5 +1,14 @@
 package com.memento.presentation.recording
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextLayoutResult
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -65,6 +74,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.memento.app.R
 import com.memento.core.common.TestTags
 import com.memento.core.designsystem.component.Cassette
+import com.memento.core.designsystem.component.PaperFlight
 import com.memento.core.designsystem.component.deskSurface
 import com.memento.core.designsystem.component.MementoPrimaryButton
 import com.memento.core.designsystem.component.VoiceKey
@@ -80,7 +90,6 @@ import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.presentation.common.formatDuration
 import com.memento.presentation.common.MementoTopBar
 import com.memento.speech.audio.AudioPermission
-import kotlinx.coroutines.delay
 
 /**
  * Real recording screen. It requests/verifies RECORD_AUDIO, then drives the local AudioRecord ->
@@ -93,8 +102,15 @@ fun RecordingScreen(
     onBack: () -> Unit,
     onSaved: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    cassetteMotion: Modifier = Modifier,
+    paperMotion: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val originalSession = rememberSaveable { viewModel.sessionKey }
+    if (originalSession != viewModel.sessionKey) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
     // AudioRecord publishes from a worker. Keep snapshot writes on the Android UI thread.
     val displayUpdates = remember(viewModel) {
         // Group five 20 ms chunks per visual tick. Keep the complete RMS history
@@ -148,16 +164,23 @@ fun RecordingScreen(
         }
     }
 
+    var returnHome by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.phase, state.savedNoteId) {
         val savedId = state.savedNoteId
         if (state.phase == RecordingPhase.Saved && savedId != null) {
-            onSaved(savedId)
+            if (state.interrupted) {
+                android.widget.Toast.makeText(context, R.string.recording_interrupted_saved, android.widget.Toast.LENGTH_LONG).show()
+            }
+            if (returnHome) onBack() else onSaved(savedId)
         }
     }
 
     fun handleBack() {
         when (state.phase) {
-            RecordingPhase.Recording -> viewModel.stopRecording()
+            RecordingPhase.Recording -> {
+                returnHome = true
+                viewModel.stopRecording()
+            }
             RecordingPhase.Finishing -> Unit
             else -> onBack()
         }
@@ -211,6 +234,9 @@ fun RecordingScreen(
                     live = live,
                     phase = effectivePhase,
                     onStop = { viewModel.stopRecording() },
+                    onPause = viewModel::togglePause,
+                    cassetteMotion = cassetteMotion,
+                    paperMotion = paperMotion,
                 )
             }
         }
@@ -223,53 +249,101 @@ private fun RecordingBody(
     live: State<RecordingUiState>,
     phase: RecordingPhase,
     onStop: () -> Unit,
+    onPause: () -> Unit,
+    modifier: Modifier = Modifier,
+    cassetteMotion: Modifier = Modifier,
+    paperMotion: Modifier = Modifier,
 ) {
     val recording = phase == RecordingPhase.Recording
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = MementoDimens.ScreenHorizontal)) {
-        val compact = maxHeight < 385.dp
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!compact) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Cassette(Modifier.weight(1f).height(78.dp), elapsedMs = { live.value.elapsedMs })
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+    val active = recording && !state.paused
+    val status = when {
+        !recording -> statusLabel(phase)
+        state.paused -> stringResource(R.string.recording_status_paused)
+        state.preparingTranscript -> stringResource(R.string.recording_buffering)
+        state.speechDetected -> stringResource(R.string.recording_status_speech)
+        else -> statusLabel(phase)
+    }
+    BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 20.dp), contentAlignment = Alignment.TopCenter) {
+        val compact = maxHeight < 380.dp
+        val cassetteHeight = if (maxHeight < 475.dp) 70.dp else 91.dp
+        Column(Modifier.widthIn(max = 560.dp).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (!compact) {
+                    Cassette(
+                        Modifier.weight(1.15f).then(cassetteMotion).height(cassetteHeight),
+                        recording = active, paused = state.paused,
+                        level = { live.value.waveform.lastOrNull() ?: 0f },
+                    )
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (!compact) {
                         Text(
-                            formatDuration(state.elapsedMs), style = MementoTextStyles.Timer.copy(fontSize = 32.sp),
-                            color = LL.Ink, modifier = Modifier.testTag(TestTags.RECORDING_TIMER),
+                            formatDuration(state.elapsedMs),
+                            style = MementoTextStyles.Timer.copy(
+                                fontSize = if (state.elapsedMs >= 3_600_000) 23.sp else 35.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+                            ),
+                            color = LL.Ink, maxLines = 1, modifier = Modifier.testTag(TestTags.RECORDING_TIMER),
                         )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusLight(active)
+                        Spacer(Modifier.width(7.dp))
                         Text(
-                            statusLabel(phase), style = MementoTextStyles.PoeticBody, color = LL.InkSoft,
-                            modifier = Modifier.testTag(TestTags.RECORDING_STATUS),
+                            status, style = MementoTextStyles.HeroSubtitle,
+                            color = LL.InkSoft, modifier = Modifier.testTag(TestTags.RECORDING_STATUS),
                         )
                     }
                 }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(statusLabel(phase), Modifier.testTag(TestTags.RECORDING_STATUS), color = LL.Ink)
+                if (compact) {
                     Text(formatDuration(state.elapsedMs), Modifier.testTag(TestTags.RECORDING_TIMER), color = LL.Ink)
                 }
             }
             WaveformBars(
-                levels = { live.value.waveform }, active = recording,
-                modifier = Modifier.fillMaxWidth().height(if (compact) 28.dp else 52.dp)
+                levels = { live.value.waveform }, active = active,
+                modifier = Modifier.fillMaxWidth().height(if (compact) 22.dp else 48.dp)
                     .testTag(TestTags.RECORDING_WAVEFORM),
             )
-            Spacer(Modifier.height(14.dp))
-            TranscriptCard(state, phase, Modifier.weight(1f).fillMaxWidth())
-            Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
+            Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
+            TranscriptCard(state, phase, Modifier.weight(1f).fillMaxWidth().then(paperMotion))
+            Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
             if (recording) {
-                VoiceKey(
-                    stringResource(R.string.recording_hint_stop), "square", onStop,
-                    Modifier.testTag(TestTags.RECORDING_MIC_BUTTON),
-                )
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(13.dp),
+                ) {
+                    VoiceKey(
+                        stringResource(if (state.paused) R.string.recording_continue else R.string.recording_pause),
+                        if (state.paused) "play" else "pause", onPause,
+                        Modifier.weight(1f).fillMaxHeight().testTag(TestTags.RECORDING_PAUSE),
+                        secondary = true, enabled = !state.changingCapture,
+                    )
+                    VoiceKey(
+                        stringResource(R.string.recording_hint_stop), "square", onStop,
+                        Modifier.weight(1.55f).fillMaxHeight().testTag(TestTags.RECORDING_MIC_BUTTON),
+                    )
+                }
             } else {
-                Box(Modifier.height(50.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.height(52.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
                         color = MementoColors.AccentDeep, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp),
                     )
                 }
             }
-            Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
+            Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
         }
+    }
+}
+
+@Composable
+private fun StatusLight(active: Boolean) {
+    val beat = rememberInfiniteTransition(label = "record_light").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(920), RepeatMode.Reverse), label = "pulse",
+    )
+    val color = if (active) Color(0xFFE25439) else LL.PencilText
+    Canvas(Modifier.size(12.dp)) {
+        if (active) drawCircle(color.copy(.22f * beat.value), size.width * .50f)
+        drawCircle(color, size.width * .29f)
     }
 }
 
@@ -280,43 +354,81 @@ private fun WaveformBars(
     modifier: Modifier = Modifier,
 ) {
     val description = stringResource(R.string.recording_waveform_description)
+    val phase = rememberInfiniteTransition(label = "listening").animateFloat(
+        0f, 6.2831855f, infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "baseline",
+    )
+    // Interpolate consecutive 100 ms UI samples in the draw pass. Height always comes from PCM.
+    val blend = remember { Animatable(1f) }
+    val current = levels()
+    var previous by remember { mutableStateOf(current) }
+    var target by remember { mutableStateOf(current) }
+    LaunchedEffect(current) {
+        previous = target
+        target = current
+        blend.snapTo(0f)
+        blend.animateTo(1f, tween(95, easing = LinearEasing))
+    }
+    val ink = if (active) LL.Wave else LL.PencilText
     Canvas(modifier.semantics { contentDescription = description }) {
-        val amplitudes = levels()
-        if (amplitudes.isEmpty()) return@Canvas
-        val step = size.width / amplitudes.size
-        val width = minOf(step * .58f, 5.dp.toPx())
-        val range = (size.height - width).coerceAtLeast(0f) * .46f
-        amplitudes.forEachIndexed { index, amplitude ->
-            val level = amplitude.coerceIn(0f, 1f)
+        if (target.isEmpty()) return@Canvas
+        val step = size.width / target.size
+        val nib = minOf(step * .52f, 4.dp.toPx())
+        val range = (size.height - nib) * .45f
+        val pulse = if (active) phase.value else 0f
+        target.forEachIndexed { index, amplitude ->
+            val prior = previous.getOrNull(index) ?: amplitude
+            val level = (prior + (amplitude - prior) * blend.value).coerceIn(0f, 1f)
             val x = step * (index + .5f)
-            val half = maxOf(.5f, range * level)
+            val half = maxOf(.3f, range * level)
+            val shimmer = if (active) .13f * kotlin.math.cos(pulse - index * .26f) else 0f
+            val tint = androidx.compose.ui.graphics.lerp(ink, Color(0xFFE2603B), level)
             drawLine(
-                MementoColors.Marker.copy(alpha = if (active) .52f + .48f * level else .3f),
-                Offset(x, center.y - half), Offset(x, center.y + half), width, StrokeCap.Round,
+                tint.copy(alpha = (.56f + shimmer + level * .55f).coerceIn(0f, 1f)),
+                Offset(x, center.y - half), Offset(x, center.y + half), nib, StrokeCap.Round,
             )
         }
     }
 }
 
 @Composable
-private fun TranscriptCard(
+internal fun TranscriptCard(
     state: RecordingUiState,
     phase: RecordingPhase,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
-    val display = remember(state.confirmedText, state.partialText) {
-        buildRecordingDisplay(state.confirmedText, state.partialText)
+    val accent = MementoColors.AccentDeep
+    val display = remember(state.confirmedText, state.partialText, accent) {
+        buildRecordingDisplay(state.confirmedText, state.partialText, accent)
     }
-    LaunchedEffect(state.confirmedText, state.partialText) {
-        delay(24)
-        scrollState.animateScrollTo(Int.MAX_VALUE)
+    val ink = remember { Animatable(0f) }
+    var previousCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var inkFrom by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(state.confirmedText) {
+        val count = state.confirmedText.length
+        inkFrom = previousCount.coerceAtMost(count)
+        previousCount = count
+        if (count > inkFrom) {
+            ink.snapTo(1f)
+            ink.animateTo(0f, tween(640))
+        }
+    }
+    val dragging by scrollState.interactionSource.collectIsDraggedAsState()
+    var following by remember { mutableStateOf(true) }
+    LaunchedEffect(dragging, scrollState.canScrollForward) {
+        if (dragging) following = false
+        else if (!scrollState.canScrollForward) following = true
+    }
+    LaunchedEffect(scrollState.maxValue, following) {
+        if (following && !dragging && scrollState.maxValue != Int.MAX_VALUE) {
+            scrollState.animateScrollTo(scrollState.maxValue, tween(210))
+        }
     }
     Paper(
         modifier = modifier.testTag(TestTags.RECORDING_TRANSCRIPT),
         stock = Stock.Slip,
         tape = TapePlacement.Top,
-        rules = RuleKind.Pad,
+        rules = RuleKind.None,
         seed = "recording-transcript",
         tilt = 0f,
         shadow = ShadowKind.Pad,
@@ -324,18 +436,53 @@ private fun TranscriptCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .drawBehind {
+                    val start = 17.dp.toPx()
+                    drawLine(Color(0x38D06A56), Offset(start, 0f), Offset(start, size.height), 1.dp.toPx())
+                    val pitch = 30.sp.toPx()
+                    var y = 20.dp.toPx() + pitch - scrollState.value % pitch
+                    while (y < size.height) {
+                        drawLine(Color(0x43688C9F), Offset(0f, y), Offset(size.width, y), .7.dp.toPx())
+                        y += pitch
+                    }
+                }
                 .verticalScroll(scrollState)
-                .padding(horizontal = MementoDimens.Space20, vertical = MementoDimens.Space16),
+                .padding(start = 27.dp, end = 14.dp, top = 20.dp, bottom = 24.dp),
         ) {
             if (display.isEmpty()) {
                 Text(
-                    text = if (phase == RecordingPhase.Recording) stringResource(R.string.recording_placeholder) else statusLabel(phase),
-                    style = MementoTextStyles.PoeticBody,
+                    text = when {
+                        state.paused -> stringResource(R.string.recording_paused_hint)
+                        phase == RecordingPhase.Recording -> stringResource(R.string.recording_placeholder)
+                        else -> statusLabel(phase)
+                    },
+                    style = MementoTextStyles.PoeticBody.copy(lineHeight = 30.sp),
                     color = MementoColors.SecondaryTextDeep,
                 )
             } else {
+                var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                val pulse = rememberInfiniteTransition(label = "writing").animateFloat(
+                    .24f, 1f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "ink",
+                )
                 Text(
                     text = display,
+                    onTextLayout = { layout = it },
+                    modifier = Modifier.drawBehind {
+                        val text = layout
+                        val confirmed = state.confirmedText.length
+                        if (ink.value > 0f && text != null && confirmed > inkFrom &&
+                            text.layoutInput.text.length >= confirmed
+                        ) {
+                            drawPath(text.getPathForRange(inkFrom, confirmed), Color(0xFFFFD762).copy(.29f * ink.value))
+                        }
+                        if (!state.paused && phase == RecordingPhase.Recording && text != null) {
+                            val end = text.getCursorRect(text.layoutInput.text.length)
+                            val x = end.left + 2.dp.toPx()
+                            drawLine(accent.copy(alpha = pulse.value),
+                                Offset(x, end.top + end.height * .22f),
+                                Offset(x, end.bottom - end.height * .22f), 2.dp.toPx(), StrokeCap.Round)
+                        }
+                    },
                     style = MementoTextStyles.ReadingBody.copy(lineHeight = 30.sp),
                     color = MementoColors.PrimaryText,
                 )
@@ -359,10 +506,37 @@ private fun TranscriptCard(
                 )
             }
         }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = display.isEmpty() && state.audioWarning == null && state.failure == null,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            enter = androidx.compose.animation.fadeIn(tween(360)),
+            exit = androidx.compose.animation.fadeOut(tween(190)) +
+                androidx.compose.animation.slideOutHorizontally(tween(230)) { it / 4 },
+        ) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (maxHeight >= 152.dp) {
+                    PaperFlight(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp)
+                            .width(164.dp).height(70.dp),
+                        paused = state.paused,
+                    )
+                }
+            }
+        }
+        if (!following && scrollState.canScrollForward) {
+            TextButton(
+                onClick = { following = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                    .background(Color(0xFFFFDF86), RoundedCornerShape(20.dp))
+                    .testTag(TestTags.RECORDING_LATEST),
+            ) {
+                Text(stringResource(R.string.recording_latest), color = LL.OnAccent, style = MementoTextStyles.ButtonLabel)
+            }
+        }
     }
 }
 
-private fun buildRecordingDisplay(confirmed: String, partial: String): AnnotatedString {
+private fun buildRecordingDisplay(confirmed: String, partial: String, accent: Color): AnnotatedString {
     if (confirmed.isEmpty() && partial.isEmpty()) return AnnotatedString("")
     return buildAnnotatedString {
         append(confirmed)
@@ -370,7 +544,7 @@ private fun buildRecordingDisplay(confirmed: String, partial: String): Annotated
             if (confirmed.isNotEmpty() && confirmed.last().isAsciiWordChar() && partial.first().isAsciiWordChar()) {
                 append(" ")
             }
-            withStyle(SpanStyle(color = MementoColors.AccentDeep)) {
+            withStyle(SpanStyle(color = accent)) {
                 append(partial)
             }
         }
@@ -476,7 +650,7 @@ private fun RecordingFailureContent(
                     .padding(MementoDimens.Space20),
             ) {
                 Text(
-                    text = buildRecordingDisplay(state.confirmedText, state.partialText),
+                    text = buildRecordingDisplay(state.confirmedText, state.partialText, MementoColors.AccentDeep),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MementoColors.PrimaryText,
                 )

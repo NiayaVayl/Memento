@@ -46,9 +46,9 @@ class PcmWavWriter(
         try {
             file.parentFile?.let { parent -> if (!parent.isDirectory) parent.mkdirs() }
             val handle = RandomAccessFile(file, "rw")
+            output = handle
             handle.setLength(0L)
             handle.write(buildHeader(dataBytes = 0L))
-            output = handle
         } catch (error: Throwable) {
             failed = error
             runCatching { output?.close() }
@@ -92,7 +92,7 @@ class PcmWavWriter(
 
     /**
      * Finalizes the file. Returns true when a non-empty WAV was written; empty/aborted output is
-     * deleted. A writer that already failed cannot be recovered and deletes its partial file.
+     * deleted. Keep partial PCM on I/O failure so a pending recording can be recovered.
      */
     @Synchronized
     fun finish(): Boolean {
@@ -114,7 +114,6 @@ class PcmWavWriter(
         } catch (error: Throwable) {
             failed = error
             runCatching { handle.close() }
-            runCatching { file.delete() }
             false
         }
     }
@@ -135,7 +134,6 @@ class PcmWavWriter(
         output = null
         closed = true
         runCatching { handle?.close() }
-        runCatching { if (file.exists()) file.delete() }
     }
 
     private fun patchHeader(handle: RandomAccessFile, dataSize: Long) {
@@ -189,6 +187,22 @@ class PcmWavWriter(
         ((value shr 16) and 0xff).toByte(),
         ((value shr 24) and 0xff).toByte(),
     )
+
+    /** Repair only our own fixed-format mono files. A killed write may leave one half-sample. */
+    fun repairDurationMs(): Long {
+        check(output == null && file.isFile)
+        RandomAccessFile(file, "rw").use { handle ->
+            val bytes = (handle.length() - HEADER_BYTES) / BYTES_PER_SAMPLE * BYTES_PER_SAMPLE
+            require(bytes in 2L..(Int.MAX_VALUE - HEADER_BYTES).toLong())
+            val expected = buildHeader(0L)
+            val actual = ByteArray(HEADER_BYTES)
+            handle.readFully(actual)
+            require(actual.indices.all { it in 4..7 || it in 40..43 || actual[it] == expected[it] })
+            handle.setLength(HEADER_BYTES + bytes)
+            patchHeader(handle, bytes)
+            return bytes * 1000L / (sampleRateHz * BYTES_PER_SAMPLE)
+        }
+    }
 
     companion object {
         const val HEADER_BYTES = 44

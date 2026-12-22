@@ -390,22 +390,22 @@ data class PenSpec(
     val smear: Float = 0f,
 )
 
-object Pens {
-    private val ink = Color(0xFF2A2420)
-    private val inkSoft = Color(0xFF4A423B)
-    private val pencil = Color(0xFF5A554E)
-    private val pencilMark = Color(0xFF8E887F)
-    private val red = Color(0xFFC2412D)
-    private val green = Color(0xFF3B7A4B)
-    private val marker = Color(0xFFDF6B3C)
-    private val hi = Color(0xFFF8DC4C)
-    private val blue = Color(0xFF2C4F9E)
-    private val orangeText = Color(0xFFA4502A)
-    private val focus = Color(0xFF2C4F9E)
-    private val lemon = Color(0xFFFBD63A)
-    private val grass = Color(0xFF5DB85C)
-    private val sky = Color(0xFF4AA8E8)
-    private val tomato = Color(0xFFE8483A)
+internal val dayPens = Pens(com.memento.core.designsystem.theme.DayPalette)
+private val nightPens = Pens(com.memento.core.designsystem.theme.NightPalette)
+
+internal class Pens(colors: com.memento.core.designsystem.theme.PaperPalette) {
+    private val ink = colors.Ink
+    private val pencil = colors.PencilText
+    private val red = colors.Red
+    private val green = colors.Green
+    private val marker = colors.Marker
+    private val hi = colors.Hi
+    private val blue = colors.BlueInk
+    private val focus = colors.Focus
+    private val lemon = colors.Lemon
+    private val grass = colors.Grass
+    private val sky = colors.Sky
+    private val tomato = colors.Tomato
 
     private fun felt(color: Color, w: Float = 1.7f, alpha: Float = 0.92f, amp: Float = 0.8f, wl: Float = 80f, tr: Float = 0.16f, halo: Float = 0.14f, bleed: Float = 1.05f, core: Float = 0.36f, skip: Float = 0.3f, swell: Float = 0.4f, dir: Float = 0.06f) = PenSpec(
         kind = PenKind.Felt, color = color, w = w, alpha = alpha, wobAmp = amp, wobWl = wl, wobTr = tr,
@@ -999,7 +999,8 @@ internal fun roughPoly(poly: List<Pt>, rng: Rng, amt: Float = 0.8f, step: Float 
 // Ink builder (port of src/lib/ink/builder.ts)
 // ---------------------------------------------------------------------------------------------
 
-class Ink(val seed: String, val calm: Boolean = false) {
+class Ink(val seed: String, val calm: Boolean = false, dark: Boolean = false) {
+    internal val pens = if (dark) nightPens else dayPens
     private val rng: Rng = Rng.make(seed)
     /** Exposed for ports (icons/art) that fork their own named RNGs from the root seed. */
     internal val rootRng: Rng get() = rng
@@ -1012,7 +1013,7 @@ class Ink(val seed: String, val calm: Boolean = false) {
     fun next(name: String): Rng = rng.fork("$name:${count++}")
 
     fun stroke(pts: List<Pt>, penName: String, o: StrokeOpts = StrokeOpts()) {
-        val p0 = Pens.get(penName)
+        val p0 = pens.get(penName)
         val p = p0.copy(bleed = p0.bleed * (if (calm) 0.7f else 1f))
         val r = next("s")
         val jr = r.fork("jit")
@@ -1042,7 +1043,7 @@ class Ink(val seed: String, val calm: Boolean = false) {
     }
 
     fun dot(cx: Float, cy: Float, r: Float, penName: String, o: StrokeOpts = StrokeOpts()) {
-        val p = Pens.get(penName)
+        val p = pens.get(penName)
         ops.addAll(dotInternal(cx, cy, r, p, next("d"), o))
     }
 
@@ -1097,13 +1098,13 @@ internal fun Ink.highlight(x: Float, y: Float, w: Float, h: Float, k: Float = 0.
     val y1 = cy + rng.gauss(0f, 0.04f * h)
     val y2 = cy + rng.gauss(0f, 0.05f * h) - 0.004f * w
     val mid = Pt((x1 + x2) / 2f, (y1 + y2) / 2f + rng.gauss(0f, 0.04f * h))
-    val p = Pens.get("hi")
+    val p = pens.get("hi")
     stroke(listOf(Pt(x1, y1), mid, Pt(x2, y2)), p, StrokeOpts(width = (h * k) / p.w, end = if (rng.next() < 0.5f) "flick" else "pool", start = "pool", wobble = 0.6f))
 }
 
 internal fun Ink.underline(x: Float, y: Float, w: Float, penName: String = "ink", width: Float = 1f) {
     val rng = next("ul")
-    val p = Pens.get(penName)
+    val p = pens.get(penName)
     val jitter = rng.gauss(0f, 0.004f * w)
     val pts = listOf(Pt(x, y), Pt(x + w, y + jitter))
     stroke(pts, p, StrokeOpts(width = width / p.w, wobble = 0.4f, start = "soft", end = "flick", simple = true))
@@ -1111,33 +1112,33 @@ internal fun Ink.underline(x: Float, y: Float, w: Float, penName: String = "ink"
 
 internal fun Ink.squiggle(x: Float, y: Float, w: Float, penName: String = "pencil.fine", h: Float = 7f, amp: Float = 1f, width: Float = 1f) {
     val rng = next("sq")
-    val p = Pens.get(penName)
+    val p = pens.get(penName)
     stroke(Shapes.squiggleLines(rng, x, y, w, h, amp), p, StrokeOpts(width = width / p.w, wobble = 0.5f, simple = true, end = "flick"))
 }
 
 internal fun Ink.box(x: Float, y: Float, w: Float, h: Float, penName: String = "ink", corner: Float? = null, loose: Float = 1f, o: StrokeOpts = StrokeOpts()) {
     val rng = next("box")
-    val p = Pens.get(penName)
+    val p = pens.get(penName)
     val pts = Shapes.boxLines(rng, x, y, w, h, corner, loose)
     stroke(pts, p, o.copy(poly = false, start = "soft", end = "soft", wobble = 0.28f * (o.wobble)))
 }
 
 internal fun Ink.loop(cx: Float, cy: Float, rx: Float, ry: Float, penName: String = "ink", clean: Boolean = false, o: StrokeOpts = StrokeOpts()) {
     val rng = next("loop")
-    val p = Pens.get(penName)
+    val p = pens.get(penName)
     val pts = Shapes.loopLines(rng, cx, cy, rx, ry, clean)
     stroke(pts, p, o.copy(wobble = 0.7f, start = "pool", end = "flick", simple = clean))
 }
 
 internal fun Ink.check(x: Float, y: Float, s: Float, penName: String = "greenfelt") {
     val rng = next("check")
-    val p = Pens.get(penName)
+    val p = pens.get(penName)
     stroke(Shapes.checkLines(rng, x, y, s), p, StrokeOpts(start = "pool", end = "flick", speed = 1.1f, wobble = 0.5f))
 }
 
 internal fun Ink.dashedBox(x: Float, y: Float, w: Float, h: Float, corner: Float = 4f, penName: String = "pencil") {
     val rng = next("dash")
-    val p = Pens.get(penName)
+    val p = pens.get(penName)
     for (l in Shapes.dashedBoxLines(rng, x, y, w, h, corner)) {
         stroke(l, p, StrokeOpts(simple = true, start = "soft", end = "soft", width = 0.85f, alpha = 0.9f))
     }

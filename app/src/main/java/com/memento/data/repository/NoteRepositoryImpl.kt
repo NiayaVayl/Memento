@@ -37,6 +37,8 @@ class NoteRepositoryImpl(
 
     override suspend fun getNote(id: Long): Note? = dao.getById(id)?.toDomain()
 
+    override suspend fun findRecording(path: String): Note? = dao.findRecording(path)?.toDomain()
+
     override suspend fun insertNote(note: Note): Long = dao.insert(note.toEntity())
 
     override suspend fun updateNote(note: Note): Boolean = dao.update(note.toEntity()) > 0

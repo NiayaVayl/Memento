@@ -1,6 +1,10 @@
 package com.memento.app.navigation
 
 import android.app.Application
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,6 +12,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,10 +60,34 @@ fun MementoNavHost(
     dataContainer: AppDataContainer,
     modifier: Modifier = Modifier,
 ) {
+    SharedTransitionLayout(modifier) { Pages(navController, dataContainer) }
+}
+
+@Composable
+private fun Modifier.cassetteMotion(scope: SharedTransitionScope, page: AnimatedVisibilityScope) = with(scope) {
+    sharedElement(
+        rememberSharedContentState("recorder-cassette"),
+        animatedVisibilityScope = page,
+        boundsTransform = BoundsTransform { _, _ -> tween(480, easing = MementoMotion.Emphasized) },
+    )
+}
+
+@Composable
+private fun Modifier.paperMotion(scope: SharedTransitionScope, page: AnimatedVisibilityScope) = with(scope) {
+    sharedBounds(
+        rememberSharedContentState("recording-page"),
+        animatedVisibilityScope = page,
+        boundsTransform = BoundsTransform { _, _ -> tween(420, easing = MementoMotion.Emphasized) },
+        enter = fadeIn(tween(195, delayMillis = 25)),
+        exit = fadeOut(tween(185, delayMillis = 120)),
+    )
+}
+
+@Composable
+private fun SharedTransitionScope.Pages(navController: NavHostController, dataContainer: AppDataContainer) {
     NavHost(
         navController = navController,
         startDestination = MementoDestination.Home.route,
-        modifier = modifier,
         enterTransition = {
             fadeIn(
                 animationSpec = tween(
@@ -127,11 +156,17 @@ fun MementoNavHost(
         composable(MementoDestination.Home.route) {
             val viewModel: HomeViewModel = viewModel(
                 factory = viewModelFactory {
-                    initializer { HomeViewModel(dataContainer.noteRepository) }
+                    initializer { HomeViewModel(dataContainer.noteRepository, dataContainer.audioDirectory) }
                 },
             )
             val recentNotes by viewModel.recentNotes.collectAsStateWithLifecycle()
+            val recovery by viewModel.recovery.collectAsStateWithLifecycle()
+            LaunchedEffect(viewModel) { viewModel.checkForDrafts() }
             HomeScreen(
+                cassetteMotion = Modifier.cassetteMotion(this@Pages, this),
+                recoveredNoteId = recovery.latestId,
+                recoveryFailed = recovery.failed,
+                onDismissRecovery = viewModel::dismissRecovery,
                 onStartRecording = { navController.navigate(MementoDestination.Recording.route) },
                 onOpenHistory = { navController.navigate(MementoDestination.History.route) },
                 onOpenSearch = { navController.navigate(MementoDestination.Search.route) },
@@ -158,6 +193,8 @@ fun MementoNavHost(
                 },
             )
             RecordingScreen(
+                cassetteMotion = Modifier.cassetteMotion(this@Pages, this),
+                paperMotion = Modifier.paperMotion(this@Pages, this),
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() },
                 onSaved = { noteId ->
@@ -260,6 +297,7 @@ fun MementoNavHost(
                 },
             )
             NoteDetailScreen(
+                paperMotion = Modifier.paperMotion(this@Pages, this),
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() },
             )

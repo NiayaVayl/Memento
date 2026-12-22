@@ -184,6 +184,7 @@ class AudioRecorder(
         try {
             while (currentCoroutineContext().isActive) {
                 val count = source.read(pcm, 0, pcm.size)
+                if (!currentCoroutineContext().isActive) return
                 if (count < 0) {
                     handleCaptureFailure(
                         source,
@@ -214,12 +215,14 @@ class AudioRecorder(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: SecurityException) {
+            if (!currentCoroutineContext().isActive) return
             handleCaptureFailure(
                 source,
                 AudioRecorderError.PERMISSION_DENIED,
                 "Microphone permission was revoked",
             )
         } catch (error: Exception) {
+            if (!currentCoroutineContext().isActive) return
             handleCaptureFailure(
                 source,
                 AudioRecorderError.READ_FAILED,

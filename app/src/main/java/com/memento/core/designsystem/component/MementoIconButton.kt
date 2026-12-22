@@ -36,7 +36,7 @@ fun MementoIconButton(
         size = ButtonSize.IconLg,
         variant = variant,
         icon = looseleafIconFor(iconRes),
-        contentColor = tint,
+        contentColor = if (variant == ButtonVariant.Default) LL.OnAccent else tint,
         seed = "icon-$iconRes",
         modifier = modifier
             .size(48.dp)

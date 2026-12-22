@@ -16,6 +16,8 @@ internal class SpeechGate(private var detector: VoiceDetector?) : AutoCloseable 
     private var previousHigh = false
     private var speaking = false
     private var lastVoiceEnd = 0L
+    var speechDetected = false
+        private set
 
     fun reset() {
         detector?.reset()
@@ -23,6 +25,7 @@ internal class SpeechGate(private var detector: VoiceDetector?) : AutoCloseable 
         previousHigh = false
         speaking = false
         lastVoiceEnd = 0L
+        speechDetected = false
     }
 
     fun needsDecode(samples: FloatArray, offset: Int, count: Int, start: Long, final: Boolean): Boolean {
@@ -43,6 +46,7 @@ internal class SpeechGate(private var detector: VoiceDetector?) : AutoCloseable 
                 filled = 0
             }
         }
+        speechDetected = lastVoiceEnd > start
         // Allow one last decode if the previous tick ended too close to the last syllable.
         return lastVoiceEnd > 0L && lastVoiceEnd + END_CONTEXT > start
     }

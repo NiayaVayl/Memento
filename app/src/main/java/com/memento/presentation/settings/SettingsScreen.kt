@@ -20,6 +20,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.heightIn
+import com.memento.core.designsystem.theme.ThemeMode
+import com.memento.core.designsystem.theme.LocalThemeMode
+import com.memento.core.designsystem.theme.themeChoice
+import com.memento.core.designsystem.component.DayStamp
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -125,6 +131,9 @@ fun SettingsScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(MementoDimens.Space24),
         ) {
+            SettingsSection(title = stringResource(R.string.theme_title)) {
+                AppearanceOptions()
+            }
             SettingsSection(title = stringResource(R.string.settings_section_recognition)) {
                 SettingsRow(
                     title = stringResource(R.string.settings_language_title),
@@ -270,6 +279,32 @@ fun SettingsScreen(
             confirmTestTag = TestTags.SETTINGS_DELETE_CONFIRM,
             seed = "delete-all-dialog",
         )
+    }
+}
+
+@Composable
+private fun AppearanceOptions() {
+    Row(Modifier.fillMaxWidth().selectableGroup().padding(6.dp)) {
+        for (mode in ThemeMode.entries) {
+            val label = when (mode) {
+                ThemeMode.System -> R.string.theme_system
+                ThemeMode.Light -> R.string.theme_light
+                ThemeMode.Dark -> R.string.theme_dark
+            }
+            val active = mode == LocalThemeMode.current
+            Row(
+                Modifier.weight(1f).heightIn(min = 52.dp).themeChoice(mode),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (mode != ThemeMode.System) {
+                    DayStamp(night = mode == ThemeMode.Dark)
+                    Spacer(Modifier.size(3.dp))
+                }
+                if (active) MarkerHeading(stringResource(label))
+                else Text(stringResource(label), style = MementoTextStyles.SectionTitle, color = LL.PencilText)
+            }
+        }
     }
 }
 

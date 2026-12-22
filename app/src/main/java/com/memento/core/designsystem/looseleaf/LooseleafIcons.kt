@@ -252,7 +252,7 @@ fun LooseleafIcon(
     name: String,
     modifier: Modifier = Modifier,
     size: Dp = 20.dp,
-    tint: Color = Color(0xFF2A2420),
+    tint: Color = LL.Ink,
     accent: Color = Color(0xFFF8DC4C),
 ) {
     val def = LooseleafIcons.defs[name] ?: LooseleafIcons.defs.getValue("file-text")
@@ -271,7 +271,7 @@ private fun buildIconInk(name: String, def: IconDef, px: Float, tint: Color, acc
     val ink = Ink("icon|$name|$px", calm = false)
     val k = px / def.grid
     val nib = max(1.45f, min(3.4f, px * 0.068f)) * if (px <= 20f) 1.12f else 1f
-    val sPen = Pens.get("ink.fine").copy(color = tint, step = if (px <= 40f) 0.7f else 1.2f)
+    val sPen = dayPens.get("ink.fine").copy(color = tint, step = if (px <= 40f) 0.7f else 1.2f)
     val penW = sPen.w
     val root = ink.rootRng.fork("skel")
     val cornerR = nib * 0.55f

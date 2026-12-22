@@ -29,11 +29,37 @@ adb shell am instrument -w -e class com.memento.speech.engine.SenseVoiceEngineAn
 
 | 范围 | 已验证结果 |
 | --- | --- |
-| JVM | 通过 115 项单元测试，含静音、单次脉冲、检测器故障降级和特征提取偏移量 |
+| JVM | 通过 120 项单元测试，含主题选择、圆形切换半径、夜间文字对比度、录音修复、数据库失败重试、静音和检测器降级 |
 | Android 16，API 36，x86_64 模拟器 | 首组四个测试类在标题版本共 25 项通过，含 v1 升级、搜索、录音保存、手动标题保护和离线语义提炼 |
 | 人声检测回归（同一模拟器） | 第二组 16 项通过。纯静音和模拟底噪各 10.42 秒，均跳过 11 次转写。正常的“我”、停顿 5 秒后续说、振幅降低 40 dB 的中文录音均可识别。静音录音保存后正文为空，WAV 长度完整 |
-| Android Lint | 0 个错误，5 条依赖更新与资源目录提醒 |
+| Android Lint | 0 个错误，6 条依赖、资源目录和 KTX 用法提醒 |
 | 构建 | 调试包、测试包和本地验收包均已生成过。检查发布包时应核对模型文件、词表与权限 |
+
+### 日夜切换
+
+- API 36 独立测试包通过 9 项界面测试，覆盖主题触点、无障碍操作、主页面导航、设置和长文回看。触摸和鼠标点击分别使用真实按下坐标，语义点击使用控件中心。
+- 手动检查首页双向切换、深色设置页及重启后的主题恢复。真机流畅度仍需验证。
+
+### 录音界面与分段
+
+启动独立测试包后，为测试包授予麦克风权限，在同一模拟器运行以下五个测试类，共 37 项通过。
+
+```sh
+adb shell am instrument -w -e class com.memento.app.TranscriptScrollAndroidTest,com.memento.app.MementoNavigationTest,com.memento.speech.engine.SenseVoiceEngineAndroidTest,com.memento.app.MementoUiFlowTest,com.memento.integration.RecordingPipelineAndroidTest,com.memento.app.MementoRecordingUiAndroidTest com.memento.app.papercheck.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+- 真实麦克风链路验证暂停后计时停止、继续后计时恢复、点结束打开便签。返回键路径单独验证保存后回首页。
+- 将同一段中文语料输入两次，中间暂停。验证两段转写在同一条便签内分行，WAV 体积和录音时长与两段原始音频总和一致。再次暂停后可直接保存。
+- 以 310 × 225 dp 的录音纸和 22 行文本测试回看。新增内容不会抢走阅读位置，点「回到最新」恢复跟随。
+
+### 录音中断与恢复
+
+独立包在 API 36 x86_64 模拟器上通过 27 项测试，包括 `MementoUiFlowTest`、`RecordingPipelineAndroidTest` 和 `MementoRecordingUiAndroidTest`。
+
+- 人为阻塞识别模型，采集完整中文样本后先点停止再放行模型，验证首词和录音时长。另用 32 秒样本测试积压上限，确认自动结束采集并保留已写入的原声。
+- 模拟识别中断，验证开启原声保存时可保留音频，关闭时既不写音频也不新增空白中断便签。对已有 Room 草稿修复 WAV 长度，手动标题和正文保持不变，重复恢复只产生一条记录。
+- 在独立测试包开启原声保存后录音。强制结束进程时文件长 111,404 字节（3.48 秒 PCM 加 44 字节文件头），重新启动可从首页进入恢复便签并启动播放，再次启动没有重复记录。模拟器无外部麦克风输入，未评估听感。
+- 这些结果验证录音与转写并行的顺序。首次采集的实际毫秒数、连续长录音内存和热降频下的表现仍需 ARM64 真机测量。
 
 ### 人声检测接入后的固定语料评测
 

@@ -1,5 +1,10 @@
 package com.memento.presentation.note
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.media.MediaPlayer
@@ -79,6 +84,7 @@ fun NoteDetailScreen(
     viewModel: NoteDetailViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    paperMotion: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val heading = remember(state.manualTitle, state.aiTitle, state.content) {
@@ -186,11 +192,7 @@ fun NoteDetailScreen(
             },
         )
         when {
-            state.isLoading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MementoColors.AccentDeep)
-            }
-
-            state.notFound -> Box(
+            state.notFound && !state.isLoading -> Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = MementoDimens.ScreenHorizontal, vertical = MementoDimens.Space24),
@@ -206,13 +208,28 @@ fun NoteDetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = MementoDimens.ScreenHorizontal, vertical = MementoDimens.Space8)
+                    .then(paperMotion)
                     .testTag(TestTags.NOTE_PAPER),
                 stock = Stock.Paper,
                 seed = "note-detail",
+                layTape = true,
                 tilt = 0f,
                 shadow = ShadowKind.Paper,
                 tape = TapePlacement.Top,
             ) {
+                // Keep the destination sheet mounted from the first transition frame, even
+                // while Room is opening. Quick reads should never flash a loading spinner.
+                if (state.isLoading) {
+                    var slow by remember { mutableStateOf(false) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        kotlinx.coroutines.delay(500)
+                        slow = true
+                    }
+                    Box(Modifier.fillMaxWidth().height(162.dp), contentAlignment = Alignment.Center) {
+                        if (slow) CircularProgressIndicator(color = MementoColors.AccentDeep)
+                    }
+                    return@Paper
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -298,7 +315,16 @@ fun NoteDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (!state.isSaving && state.saveError == null) {
-                            LooseleafIcon("check", size = 17.dp, tint = LL.Green)
+                            val check = remember { Animatable(0f) }
+                            androidx.compose.runtime.LaunchedEffect(Unit) {
+                                check.animateTo(1f, tween(230, delayMillis = 300))
+                            }
+                            LooseleafIcon(
+                                "check", size = 17.dp, tint = LL.Green,
+                                modifier = Modifier.drawWithContent {
+                                    clipRect(right = size.width * check.value) { this@drawWithContent.drawContent() }
+                                },
+                            )
                             Spacer(Modifier.size(6.dp))
                         }
                         Text(
@@ -360,6 +386,7 @@ private fun PageField(
     modifier: Modifier,
     title: Boolean = false,
 ) {
+    val rules = LL.RuleBlue
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -373,7 +400,7 @@ private fun PageField(
                     val pitch = style.lineHeight.toPx()
                     var y = 10.dp.toPx() + pitch
                     while (y < size.height) {
-                        drawLine(LL.RuleBlue.copy(alpha = .52f), Offset(0f, y), Offset(size.width, y), 1f)
+                        drawLine(rules.copy(alpha = .52f), Offset(0f, y), Offset(size.width, y), 1f)
                         y += pitch
                     }
                 }

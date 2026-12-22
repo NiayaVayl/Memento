@@ -122,13 +122,13 @@ class MementoUiFlowTest {
             launch()
             composeRule.onNodeWithTag(TestTags.SETTINGS_BUTTON).performClick()
             waitForTag(TestTags.SETTINGS_SCREEN)
-            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).performScrollTo().assertIsDisplayed().performClick()
             waitForText("已开启")
             assertEquals(
                 true,
                 context.getSharedPreferences("memento_settings", 0).getBoolean("save_audio", false),
             )
-            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).performClick()
+            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).performScrollTo().performClick()
             waitForText("已关闭")
             assertEquals(
                 false,
@@ -179,6 +179,28 @@ class MementoUiFlowTest {
         file.outputStream().use { out ->
             out.write(header.array())
             out.write(silence)
+        }
+    }
+
+    @Test
+    fun interruptedAudioAppearsOnHomeAndOpensPlayableNote() {
+        val draft = com.memento.speech.audio.RecordingDraft.begin(java.io.File(context.filesDir, "audio"), "zh")
+        try {
+            writeValidWav(draft.file)
+            draft.release()
+            launch()
+            val label = context.getString(R.string.home_recovered_audio)
+            waitForText(label, 30)
+            val action = composeRule.onNodeWithText(label).assertIsDisplayed()
+            val header = composeRule.onNodeWithTag(TestTags.SETTINGS_BUTTON).getUnclippedBoundsInRoot()
+            assertTrue(action.getUnclippedBoundsInRoot().top >= header.bottom)
+            action.performClick()
+            waitForTag(TestTags.NOTE_AUDIO_BUTTON, 20)
+            composeRule.onNodeWithTag(TestTags.NOTE_AUDIO_BUTTON).assertIsDisplayed()
+            assertEquals(1, countRows())
+        } finally {
+            draft.complete()
+            draft.file.delete()
         }
     }
 
@@ -386,7 +408,7 @@ class MementoUiFlowTest {
             context.getSharedPreferences("memento_settings", 0).getString("recognition_language", null),
         )
 
-        composeRule.onNodeWithTag(TestTags.SETTINGS_DELETE_ALL_ROW).performClick()
+        composeRule.onNodeWithTag(TestTags.SETTINGS_DELETE_ALL_ROW).performScrollTo().performClick()
         waitForTag(TestTags.SETTINGS_DELETE_DIALOG)
         composeRule.onNodeWithTag(TestTags.SETTINGS_DELETE_CONFIRM).performClick()
         composeRule.waitUntil(TimeUnit.SECONDS.toMillis(8)) { countRows() == 0 }

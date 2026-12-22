@@ -73,6 +73,7 @@ data class AsrPerformanceStats(
     val inferenceMs: Long = 0,
     val skippedSilentWindows: Int = 0,
     val detectionMs: Long = 0,
+    val speechDetected: Boolean = false,
 ) {
     val computeMs: Long get() = detectionMs + featureMs + inferenceMs
     val realTimeFactor: Double

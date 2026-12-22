@@ -5,7 +5,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.rememberNavController
 import com.memento.app.navigation.MementoNavHost
-import com.memento.core.designsystem.theme.MementoTheme
 import com.memento.data.AppDataContainer
 
 /**
@@ -18,7 +17,7 @@ fun MementoApp() {
     val dataContainer = remember(context.applicationContext) {
         AppDataContainer(context.applicationContext)
     }
-    MementoTheme {
+    ThemeHost {
         MementoNavHost(
             navController = rememberNavController(),
             dataContainer = dataContainer,

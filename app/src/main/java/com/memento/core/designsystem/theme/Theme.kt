@@ -2,39 +2,42 @@ package com.memento.core.designsystem.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 
-/**
- * Memento ships a single, fixed "sketchbook" light theme: sage desk, paper sheets, ink text and
- * marker accents. Dynamic color is disabled so the hand-drawn identity stays consistent.
- */
-private val MementoSketchColorScheme = lightColorScheme(
-    primary = MementoColors.Accent,
-    onPrimary = MementoColors.OnAccent,
-    primaryContainer = MementoColors.StickyOrange,
-    onPrimaryContainer = MementoColors.Ink,
-    secondary = MementoColors.MarkerText,
-    onSecondary = MementoColors.Paper,
-    secondaryContainer = MementoColors.Kraft,
-    onSecondaryContainer = MementoColors.Ink,
-    background = MementoColors.Desk,
-    onBackground = MementoColors.Ink,
-    surface = MementoColors.Paper,
-    onSurface = MementoColors.Ink,
-    surfaceVariant = MementoColors.PaperShade,
-    onSurfaceVariant = MementoColors.InkSoft,
-    outline = MementoColors.PencilMark,
-    outlineVariant = MementoColors.PaperShade,
-    error = MementoColors.Red,
-    onError = MementoColors.Paper,
+private fun PaperPalette.scheme() = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+    primary = if (dark) Accent else AccentDeep,
+    onPrimary = if (dark) OnAccent else Paper,
+    primaryContainer = StickyOrange,
+    onPrimaryContainer = Ink,
+    secondary = MarkerText,
+    onSecondary = Paper,
+    secondaryContainer = Kraft,
+    onSecondaryContainer = Ink,
+    background = Desk,
+    onBackground = Ink,
+    surface = Paper,
+    onSurface = Ink,
+    surfaceVariant = PaperShade,
+    onSurfaceVariant = InkSoft,
+    outline = PencilMark,
+    outlineVariant = PaperShade,
+    error = Red,
+    onError = Paper,
 )
 
+private val dayScheme = DayPalette.scheme()
+private val nightScheme = NightPalette.scheme()
+
 @Composable
-fun MementoTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = MementoSketchColorScheme,
-        typography = MementoTypography,
-        shapes = MementoShapes,
-        content = content,
-    )
+fun MementoTheme(dark: Boolean = false, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalPalette provides if (dark) NightPalette else DayPalette) {
+        MaterialTheme(
+            colorScheme = if (dark) nightScheme else dayScheme,
+            typography = MementoTypography,
+            shapes = MementoShapes,
+            content = content,
+        )
+    }
 }

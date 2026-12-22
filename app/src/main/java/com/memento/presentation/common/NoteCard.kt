@@ -182,6 +182,7 @@ fun NoteCard(
  * highlighter swipe. Blank queries return plain text. Indices are kept on the original string so
  * Chinese, Latin and punctuation all highlight correctly.
  */
+@Composable
 fun highlightMatches(
     text: String,
     query: String?,
@@ -189,6 +190,7 @@ fun highlightMatches(
 ): AnnotatedString {
     val needle = query?.trim().orEmpty()
     if (needle.isEmpty()) return AnnotatedString(text)
+    val matchInk = LL.OnAccent
     return buildAnnotatedString {
         var cursor = 0
         while (cursor < text.length) {
@@ -201,7 +203,7 @@ fun highlightMatches(
             withStyle(
                 SpanStyle(
                     background = highlightColor.copy(alpha = 0.75f),
-                    color = LL.Ink,
+                    color = matchInk,
                     fontWeight = FontWeight.SemiBold,
                 ),
             ) {

@@ -1,7 +1,12 @@
 package com.memento.presentation.home
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.memento.core.designsystem.theme.ThemeMode
+import com.memento.core.designsystem.theme.themeChoice
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -39,6 +44,10 @@ fun HomeScreen(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    cassetteMotion: Modifier = Modifier,
+    recoveredNoteId: Long? = null,
+    recoveryFailed: Boolean = false,
+    onDismissRecovery: () -> Unit = {},
     recentNotes: List<Note> = emptyList(),
     onOpenNote: (Long) -> Unit = {},
 ) {
@@ -46,7 +55,7 @@ fun HomeScreen(
         modifier.fillMaxSize().deskSurface().systemBarsPadding().testTag(TestTags.HOME_SCREEN),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val artHeight = (maxHeight * .19f).coerceIn(84.dp, 150.dp)
+        val artHeight = (maxHeight * .195f).coerceIn(84.dp, 150.dp)
         val list = rememberLazyListState()
         val threshold = with(LocalDensity.current) { 54.dp.roundToPx() }
         val showShortcut by remember(list, threshold) {
@@ -88,7 +97,34 @@ fun HomeScreen(
                 state = list,
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 28.dp),
             ) {
-                item(key = "capture") { CapturePage(artHeight, onStartRecording) }
+                item(key = "capture") {
+                    if (recoveredNoteId != null || recoveryFailed) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                if (recoveredNoteId != null) {
+                                    Text(
+                                        stringResource(R.string.home_recovered_audio),
+                                        Modifier.clickable(role = Role.Button) {
+                                            onDismissRecovery()
+                                            onOpenNote(recoveredNoteId)
+                                        }.heightIn(min = 48.dp).padding(vertical = 10.dp),
+                                        style = MementoTextStyles.HeroSubtitle, color = LL.Ink,
+                                    )
+                                }
+                                if (recoveryFailed) {
+                                    Text(stringResource(R.string.home_recovery_failed), color = LL.Ink)
+                                }
+                            }
+                            androidx.compose.material3.TextButton(onClick = onDismissRecovery) {
+                                Text(stringResource(R.string.home_recovery_dismiss), color = LL.InkSoft)
+                            }
+                        }
+                    }
+                    CapturePage(artHeight, onStartRecording, cassetteMotion = cassetteMotion)
+                }
                 item(key = "recent") {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 5.dp),
@@ -133,31 +169,54 @@ fun HomeScreen(
 }
 
 @Composable
-private fun CapturePage(artHeight: Dp, onStartRecording: () -> Unit) {
+private fun CapturePage(
+    artHeight: Dp,
+    onStartRecording: () -> Unit,
+    modifier: Modifier = Modifier,
+    cassetteMotion: Modifier = Modifier,
+) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val today = LocalDate.now()
     val weekday = stringArrayResource(R.array.weekdays)[today.dayOfWeek.value - 1]
     Paper(
-        Modifier.fillMaxWidth(), stock = Stock.Slip, rules = RuleKind.Graph,
+        modifier.fillMaxWidth(), stock = Stock.Slip, rules = RuleKind.Graph,
         tilt = -.9f, seed = "capture", tape = TapePlacement.Top,
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 26.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 17.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                stringResource(R.string.home_date_format, today.monthValue, today.dayOfMonth, weekday),
-                style = MementoTextStyles.DateLabel, color = LL.PencilText,
-            )
-            Spacer(Modifier.height(6.dp))
-            Cassette(Modifier.fillMaxWidth().height(artHeight), pressed = pressed)
+            val dark = LL.dark
+            val pill = RoundedCornerShape(24.dp)
+            Row(
+                Modifier.testTag(TestTags.THEME_BUTTON)
+                    .clip(pill)
+                    .themeChoice(
+                        if (dark) ThemeMode.Light else ThemeMode.Dark,
+                        stringResource(if (dark) R.string.theme_switch_light else R.string.theme_switch_dark),
+                    )
+                    .heightIn(min = 42.dp)
+                    .padding(vertical = 5.dp)
+                    .background(LL.HeadingStroke.copy(if (dark) .22f else .18f), pill)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DayStamp(night = dark)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.home_date_format, today.monthValue, today.dayOfMonth, weekday),
+                    style = MementoTextStyles.DateLabel, color = LL.InkSoft,
+                )
+            }
+            Spacer(Modifier.height(1.dp))
+            Cassette(cassetteMotion.fillMaxWidth().height(artHeight), pressed = pressed)
             Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(R.string.home_greeting), style = MementoTextStyles.Greeting,
                 color = LL.Ink, textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             VoiceKey(
                 stringResource(R.string.action_start_recording), "mic", onStartRecording,
                 Modifier.testTag(TestTags.MIC_BUTTON), interactions,
