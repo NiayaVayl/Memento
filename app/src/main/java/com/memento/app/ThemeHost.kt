@@ -2,7 +2,6 @@ package com.memento.app
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.PixelCopy
 import android.view.View
@@ -24,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
 import androidx.core.view.WindowCompat
 import com.memento.core.designsystem.theme.*
 import kotlinx.coroutines.launch
@@ -121,7 +121,7 @@ private suspend fun capture(window: Window, view: View): ImageBitmap? {
     view.getLocationInWindow(location)
     val bounds = Rect(location[0], location[1], location[0] + w, location[1] + h)
     val bitmap = try {
-        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        createBitmap(w, h)
     } catch (_: OutOfMemoryError) {
         return null
     }
