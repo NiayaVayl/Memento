@@ -63,11 +63,16 @@
     <string name="recording_failure_permission_title">没有麦克风权限</string>
     <string name="recording_failure_permission_message">请允许 Memento 使用麦克风后再开始录音。</string>
     <string name="recording_failure_save_title">保存失败</string>
-    <string name="recording_failure_save_message">已保留识别出的文字。请重试保存，或稍后返回。</string>
+    <string name="recording_failure_save_message">便签未能保存，请留在此页重试。</string>
+    <string name="recording_copy_text">复制转写文字</string>
+    <string name="recording_unsaved_title">便签尚未保存，确定离开？</string>
+    <string name="recording_unsaved_message">离开后将无法在此页重试，尚未保存的内容可能丢失。</string>
+    <string name="recording_leave">仍要离开</string>
     <string name="recording_failure_processing_title">录音未能完成</string>
     <string name="recording_failure_processing_message">发生了本地处理错误，已保留已确认的文字。</string>
     <string name="recording_failure_detail">详情：%1$s</string>
     <string name="recording_retry_save">重试保存</string>
+    <string name="recording_draft_retry">暂时无法保存草稿，会自动重试。</string>
     <string name="recording_audio_warning">原始录音写入失败：%1$s</string>
 
     <!-- History -->

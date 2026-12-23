@@ -36,7 +36,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -121,8 +120,10 @@ class RecordingViewModel(
     private var recorderStateJob: Job? = null
     private var stopJob: Job? = null
     private var pauseJob: Job? = null
-    // Only the processor writes this prefix. Finalization reads it after joining the processor.
+    // Owned by the audio processor until performStop joins it.
     private var completedSegments = ""
+    private var segmentOpen = false
+    private val saveRequests = Channel<Unit>(Channel.CONFLATED)
     private var engine: AsrEngine? = null
     private var recorder: AudioRecorder? = null
     private var audioQueue: Channel<AudioChunk?>? = null
@@ -258,8 +259,11 @@ class RecordingViewModel(
             // can still fail before requesting the microphone.
             val preparing = viewModelScope.async(start = CoroutineStart.UNDISPATCHED) {
                 try {
-                    val created = engineFactory(app, AsrEngineConfig(languageId = recordingLanguage.engineId))
-                        .getOrThrow()
+                    val config = AsrEngineConfig(
+                        languageId = recordingLanguage.engineId,
+                        earlyFirstWindowMs = AsrEngineConfig.SPEECH_PREVIEW_MS,
+                    )
+                    val created = engineFactory(app, config).getOrThrow()
                     engine = created
                     created.initialize().getOrThrow()
                     created.startSession().getOrThrow()
@@ -284,6 +288,7 @@ class RecordingViewModel(
             processorJob = viewModelScope.launch(Dispatchers.Default) {
                 val ready = preparing.await()
                 ready.onSuccess { active ->
+                    segmentOpen = true
                     _uiState.update { it.copy(preparingTranscript = false) }
                     processAudio(queue, active)
                 }.onFailure { error ->
@@ -332,20 +337,24 @@ class RecordingViewModel(
      * updates that draft. A blank confirmed prefix is skipped.
      */
     private suspend fun autosaveLoop() {
+        var savedSamples = -1L
+        var savedText = ""
         while (true) {
-            // Stop wakes a sleeping timer immediately, but never cancels an in-flight Room insert.
-            val stopped = withTimeoutOrNull(AUTO_SAVE_INTERVAL_MS) {
-                uiState.first { it.phase != RecordingPhase.Recording }
-            }
-            if (stopped != null || uiState.value.phase != RecordingPhase.Recording) return
-            // Keep the partial WAV header valid so an interrupted draft is playable.
-            withContext(Dispatchers.IO) { audioWriter?.flushHeader() }
+            // Pause requests an immediate checkpoint. Closing wakes the timer without
+            // cancelling a Room insert that already owns this draft.
+            withTimeoutOrNull(AUTO_SAVE_INTERVAL_MS) { saveRequests.receiveCatching() }
             val snapshot = _uiState.value
-            if (snapshot.confirmedText.isBlank()) continue
-            val durationMs = recordedSamples * 1_000L / SAMPLE_RATE
+            if (snapshot.phase != RecordingPhase.Recording) return
+            val samples = recordedSamples
+            if (samples == savedSamples && snapshot.confirmedText == savedText) continue
+            audioWriter?.let { writer -> withContext(Dispatchers.IO) { writer.flushHeader() } }
+            if (snapshot.confirmedText.isBlank()) {
+                savedSamples = samples
+                continue
+            }
             val result = autoSaver.saveProgress(
                 content = snapshot.confirmedText,
-                durationMs = durationMs,
+                durationMs = samples * 1_000L / SAMPLE_RATE,
                 language = recordingLanguage.storageValue,
                 audioPath = liveAudioPath(),
             )
@@ -361,6 +370,8 @@ class RecordingViewModel(
                     }
                 }
             }.onSuccess {
+                savedSamples = samples
+                savedText = snapshot.confirmedText
                 _uiState.update { current ->
                     if (current.failure == RecordingFailure.SaveFailed) {
                         current.copy(failure = null, errorDetail = null)
@@ -372,21 +383,35 @@ class RecordingViewModel(
         }
     }
 
+    // Only the audio consumer and, after it joins, performStop can finalize a segment.
+    // Even a failed finish can leave the previous result in the engine.
+    private suspend fun finishSegment(activeEngine: AsrEngine) {
+        if (!segmentOpen) return
+        segmentOpen = false
+        val result = activeEngine.finishSession()
+        val error = activeEngine.state.value as? AsrEngineState.Error
+        val text = if (error == null) result.text else result.confirmedText
+        completedSegments = if (text.isBlank()) uiState.value.confirmedText else withCompleted(text)
+        _uiState.update {
+            it.copy(confirmedText = completedSegments, partialText = "", speechDetected = false)
+        }
+        if (error != null) throw AsrEngineException(error.code, error.message ?: error.code.name)
+    }
+
     private suspend fun processAudio(queue: Channel<AudioChunk?>, activeEngine: AsrEngine) {
         try {
             var lastResult: RecognitionResult? = null
             var lastSpeech = false
             for (chunk in queue) {
                 if (chunk == null) {
-                    val segment = activeEngine.finishSession()
-                    completedSegments = withCompleted(segment.text)
-                    _uiState.update {
-                        it.copy(confirmedText = completedSegments, partialText = "", speechDetected = false)
-                    }
-                    check(activeEngine.state.value !is AsrEngineState.Error)
-                    activeEngine.startSession().getOrThrow()
+                    finishSegment(activeEngine)
+                    saveRequests.trySend(Unit)
                     lastResult = null
                     continue
+                }
+                if (!segmentOpen) {
+                    activeEngine.startSession().getOrThrow()
+                    segmentOpen = true
                 }
                 val result = activeEngine.acceptAudio(chunk.samples)
                 val engineError = activeEngine.state.value as? AsrEngineState.Error
@@ -461,6 +486,7 @@ class RecordingViewModel(
     ) {
         if (_uiState.value.phase != RecordingPhase.Recording) return
         _uiState.update { it.copy(phase = RecordingPhase.Finishing) }
+        saveRequests.close()
         try {
             pauseJob?.join()
             val activeRecorder = recorder
@@ -472,19 +498,17 @@ class RecordingViewModel(
             autosaveJob?.join()
             autosaveJob = null
 
-            val snapshot = _uiState.value
-            val finalResult = try {
-                if (snapshot.preparingTranscript) null else engine?.finishSession()
+            try {
+                engine?.let { finishSegment(it) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 _uiState.update { it.copy(failure = classify(error), errorDetail = error.message) }
-                null
             }
             val failure = interruptionFailure ?: _uiState.value.failure?.takeUnless { it == RecordingFailure.SaveFailed }
                 ?: if (overflowed || engine?.state?.value is AsrEngineState.Error) RecordingFailure.Processing else null
             val durationMs = recordedSamples * 1_000L / SAMPLE_RATE
-            val finalText = finalResult?.text?.takeIf { it.isNotBlank() }?.let(::withCompleted) ?: snapshot.confirmedText
+            val finalText = _uiState.value.confirmedText
             _uiState.update {
                 it.copy(
                     elapsedMs = durationMs,
@@ -557,6 +581,8 @@ class RecordingViewModel(
             withContext(NonCancellable) {
                 releaseRecorderAndQueue()
                 if (!_uiState.value.canRetrySave) preservePendingAudio()
+                // A retry only needs the text and finalized path, not the inference model.
+                releaseEngine()
             }
         }
     }
@@ -636,6 +662,10 @@ class RecordingViewModel(
     private suspend fun cleanupSession() = withContext(NonCancellable) {
         releaseRecorderAndQueue()
         preservePendingAudio()
+        releaseEngine()
+    }
+
+    private suspend fun releaseEngine() {
         val activeEngine = engine
         engine = null
         runCatching { activeEngine?.close() }
@@ -671,7 +701,7 @@ class RecordingViewModel(
             processorJob?.join()
             autosaveJob?.join()
             preservePendingAudio()
-            runCatching { engine?.close() }
+            releaseEngine()
         }
         super.onCleared()
     }

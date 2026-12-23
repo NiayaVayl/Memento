@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memento.app.R
 import com.memento.core.common.TestTags
 import com.memento.core.designsystem.component.GlassPanel
+import com.memento.core.designsystem.component.GlassAlertDialog
 import com.memento.core.designsystem.component.LocalScene
 import com.memento.core.designsystem.component.MementoPrimaryButton
 import com.memento.core.designsystem.component.SpeakerTag
@@ -163,6 +164,7 @@ fun RecordingScreen(
     }
 
     var returnHome by rememberSaveable { mutableStateOf(false) }
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.phase, state.savedNoteId) {
         val savedId = state.savedNoteId
         if (state.phase == RecordingPhase.Saved && savedId != null) {
@@ -180,6 +182,7 @@ fun RecordingScreen(
                 viewModel.stopRecording()
             }
             RecordingPhase.Finishing -> Unit
+            RecordingPhase.Error -> if (state.canRetrySave) confirmLeave = true else onBack()
             else -> onBack()
         }
     }
@@ -193,6 +196,20 @@ fun RecordingScreen(
     }
 
     BackHandler { handleBack() }
+    if (confirmLeave && state.canRetrySave) {
+        GlassAlertDialog(
+            title = stringResource(R.string.recording_unsaved_title),
+            message = stringResource(R.string.recording_unsaved_message),
+            confirmText = stringResource(R.string.recording_leave),
+            dismissText = stringResource(R.string.common_cancel),
+            onDismiss = { confirmLeave = false },
+            onConfirm = {
+                confirmLeave = false
+                onBack()
+            },
+            danger = true,
+        )
+    }
 
     Column(
         modifier = modifier
@@ -219,7 +236,7 @@ fun RecordingScreen(
             state.phase == RecordingPhase.Error -> RecordingFailureContent(
                 state = state,
                 onRetrySave = { viewModel.retrySave() },
-                onBack = onBack,
+                onBack = { handleBack() },
             )
 
             else -> {
@@ -656,6 +673,18 @@ private fun RecordingFailureContent(
                     .testTag(TestTags.RECORDING_RETRY_SAVE),
             )
             Spacer(Modifier.height(MementoDimens.Space8))
+            if (state.confirmedText.isNotBlank()) {
+                val context = LocalContext.current
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Memento", state.confirmedText))
+                    if (android.os.Build.VERSION.SDK_INT < 33) {
+                        android.widget.Toast.makeText(context, R.string.note_copy_done, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text(stringResource(R.string.recording_copy_text))
+                }
+            }
             TextButton(onClick = onBack) {
                 Text(
                     text = stringResource(R.string.common_back),
@@ -705,4 +734,6 @@ private fun failureMessage(failure: RecordingFailure): String = stringResource(
 )
 
 @Composable
-private fun warningMessage(failure: RecordingFailure): String = failureMessage(failure)
+private fun warningMessage(failure: RecordingFailure): String =
+    if (failure == RecordingFailure.SaveFailed) stringResource(R.string.recording_draft_retry)
+    else failureMessage(failure)

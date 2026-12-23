@@ -484,6 +484,103 @@ class RecordingPipelineAndroidTest {
     }
 
     @Test
+    fun pauseFinalizationFailure_savesConfirmedTextOnce() = runBlocking {
+        val engine = FailingEngine(failurePoint = FailurePoint.Finish)
+        val vm = createViewModel(
+            fixtureRecorderFactory(ShortArray(3_200) { 1000 }),
+            engineFactory = { _, _ -> Result.success(engine) },
+        )
+        vm.startRecording()
+        withTimeout(10_000) {
+            vm.uiState.first { it.elapsedMs == 200L && it.confirmedText.isNotBlank() }
+        }
+        vm.togglePause()
+        val result = awaitPhase(vm, 10_000, RecordingPhase.Error, RecordingPhase.Saved)
+        assertEquals(RecordingPhase.Saved, result.phase)
+        assertTrue(result.interrupted)
+        assertEquals("已确认的恢复文字", repository.observeNotes().first().single().content)
+        assertEquals(1, engine.finishCalls)
+    }
+
+    @Test
+    fun pauseCheckpointsDraftAndResumeFailureDoesNotDuplicateIt() = runBlocking {
+        val engine = FailingEngine(failurePoint = FailurePoint.Resume)
+        val vm = createViewModel(
+            fixtureRecorderFactory(ShortArray(3_200) { 1000 }),
+            engineFactory = { _, config ->
+                assertEquals(AsrEngineConfig.SPEECH_PREVIEW_MS, config.earlyFirstWindowMs)
+                Result.success(engine)
+            },
+        )
+        vm.startRecording()
+        withTimeout(10_000) { vm.uiState.first { it.elapsedMs == 200L && it.confirmedText.isNotBlank() } }
+        vm.togglePause()
+        val draft = withTimeout(10_000) { repository.observeNotes().first { it.isNotEmpty() }.single() }
+        assertEquals(200L, draft.durationMs)
+        assertEquals("已确认的恢复文字", draft.content)
+        assertEquals(1, engine.startCalls)
+        withTimeout(10_000) { vm.uiState.first { it.paused && !it.changingCapture } }
+        vm.togglePause()
+        val result = awaitPhase(vm, 10_000, RecordingPhase.Saved, RecordingPhase.Error)
+        assertTrue(result.interrupted)
+        assertEquals(draft.id, result.savedNoteId)
+        assertEquals(draft.content, repository.observeNotes().first().single().content)
+        assertEquals(1, engine.finishCalls)
+        assertEquals(2, engine.startCalls)
+    }
+
+    @Test
+    fun pausedDraftRetriesFailedInsertAndFinalizesSameNoteWithAudio() = runBlocking {
+        preferences.setSaveAudio(true)
+        val engine = FailingEngine(failurePoint = FailurePoint.Resume)
+        val vm = createViewModel(
+            fixtureRecorderFactory(ShortArray(3_200) { 1000 }),
+            engineFactory = { _, _ -> Result.success(engine) },
+            repositoryOverride = FailingOnceRepository(repository),
+        )
+        vm.startRecording()
+        withTimeout(10_000) { vm.uiState.first { it.elapsedMs == 200L && it.confirmedText.isNotBlank() } }
+        vm.togglePause()
+        withTimeout(10_000) { vm.uiState.first { it.paused && it.failure == RecordingFailure.SaveFailed } }
+        val draft = withTimeout(10_000) { repository.observeNotes().first { it.isNotEmpty() }.single() }
+        withTimeout(10_000) { vm.uiState.first { it.paused && it.failure == null } }
+        assertEquals("已确认的恢复文字", draft.content)
+        assertEquals(44L + 6_400L, java.io.File(draft.audioPath!!).length())
+        vm.stopRecording()
+        val saved = awaitPhase(vm, 10_000, RecordingPhase.Saved, RecordingPhase.Error)
+        assertEquals(RecordingPhase.Saved, saved.phase)
+        assertEquals(draft.id, saved.savedNoteId)
+        assertEquals(draft.audioPath, repository.observeNotes().first().single().audioPath)
+        assertEquals(1, engine.finishCalls)
+    }
+
+    @Test
+    fun pauseDuringModelLoading_thenStopNeverOpensAnEmptySegment() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val engine = FailingEngine(failurePoint = FailurePoint.Resume)
+        val vm = createViewModel(
+            fixtureRecorderFactory(ShortArray(3_200) { 1000 }),
+            engineFactory = { _, _ ->
+                gate.await()
+                Result.success(engine)
+            },
+        )
+        vm.startRecording()
+        withTimeout(10_000) { vm.uiState.first { it.phase == RecordingPhase.Recording && it.elapsedMs == 200L } }
+        vm.togglePause()
+        withTimeout(10_000) { vm.uiState.first { it.paused } }
+        vm.stopRecording()
+        awaitPhase(vm, 10_000, RecordingPhase.Finishing)
+        gate.complete(Unit)
+        val result = awaitPhase(vm, 10_000, RecordingPhase.Saved, RecordingPhase.Error)
+        assertEquals(RecordingPhase.Saved, result.phase)
+        assertFalse(result.interrupted)
+        assertEquals(1, engine.startCalls)
+        assertEquals(1, engine.finishCalls)
+        assertEquals("已确认的恢复文字", repository.observeNotes().first().single().content)
+    }
+
+    @Test
     fun pauseAndResume_preserveTwoSegmentsInOneNoteWithoutDeadAir() = runBlocking {
         assumeTrue(SenseVoiceAndroidRuntime.isModelBundled(targetContext))
         preferences.setSaveAudio(true)
@@ -660,11 +757,13 @@ class RecordingPipelineAndroidTest {
         vm.uiState.first { it.phase in phases }
     }
 
-    /**
-     * Test-only engine that reports a mid-session inference failure after confirming text, or
-     * immediately (no confirmed text) when [failImmediately] is set.
-     */
-    private class FailingEngine(private val failImmediately: Boolean = false) : AsrEngine {
+    private enum class FailurePoint { Accept, Finish, Resume }
+
+    /** Retains the last confirmed result after a failure, like the production engine. */
+    private class FailingEngine(
+        private val failImmediately: Boolean = false,
+        private val failurePoint: FailurePoint = FailurePoint.Accept,
+    ) : AsrEngine {
         private val mutableState = MutableStateFlow<AsrEngineState>(AsrEngineState.Uninitialized)
         override val state: StateFlow<AsrEngineState> = mutableState.asStateFlow()
 
@@ -676,6 +775,8 @@ class RecordingPipelineAndroidTest {
 
         var finishCalls: Int = 0
             private set
+        var startCalls: Int = 0
+            private set
 
         override suspend fun initialize(): Result<Unit> {
             mutableState.value = AsrEngineState.Ready
@@ -683,6 +784,10 @@ class RecordingPipelineAndroidTest {
         }
 
         override suspend fun startSession(): Result<Unit> {
+            startCalls++
+            if (startCalls > 1 && failurePoint == FailurePoint.Resume) {
+                return Result.failure(IllegalStateException("simulated resume failure"))
+            }
             mutableState.value = AsrEngineState.Listening
             mutableResults.value = RecognitionResult()
             return Result.success(Unit)
@@ -695,7 +800,9 @@ class RecordingPipelineAndroidTest {
                 RecognitionResult(confirmedText = "已确认的恢复文字", partialText = "")
             }
             mutableResults.value = result
-            mutableState.value = AsrEngineState.Error(AsrEngineError.INFERENCE_FAILED, "simulated engine failure")
+            if (failurePoint == FailurePoint.Accept) {
+                mutableState.value = AsrEngineState.Error(AsrEngineError.INFERENCE_FAILED, "simulated engine failure")
+            }
             return result
         }
 
@@ -707,7 +814,9 @@ class RecordingPipelineAndroidTest {
                 isFinal = true,
             )
             mutableResults.value = result
-            mutableState.value = AsrEngineState.Ready
+            mutableState.value = if (failurePoint == FailurePoint.Finish) {
+                AsrEngineState.Error(AsrEngineError.INFERENCE_FAILED, "simulated final window failure")
+            } else AsrEngineState.Ready
             return result
         }
 
