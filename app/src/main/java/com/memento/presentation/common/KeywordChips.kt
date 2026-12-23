@@ -25,7 +25,7 @@ fun KeywordChips(terms: List<String>, onKeyword: (String) -> Unit) {
         modifier = Modifier.padding(top = 8.dp)) {
         for (term in terms) {
             Text(
-                "# $term",
+                term,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                 color = MementoColors.AccentDeep,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp))

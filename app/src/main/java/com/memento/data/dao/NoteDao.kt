@@ -47,16 +47,17 @@ interface NoteDao {
         return true
     }
 
-    @Query("""SELECT * FROM notes WHERE keywordVersion IS NULL AND length(content) > 32
+    @Query("""SELECT * FROM notes WHERE (keywordVersion IS NULL OR (keywordVersion > 0 AND keywordVersion < :currentVersion))
+        AND length(content) > 32
         ORDER BY (id = :priority) DESC, updatedAt DESC, id DESC LIMIT 1""")
-    fun nextPending(priority: Long): Flow<NoteEntity?>
+    fun nextPending(priority: Long, currentVersion: Int): Flow<NoteEntity?>
 
     @Query("SELECT * FROM notes WHERE keywordVersion = 0 AND id > :after ORDER BY id LIMIT 1")
     suspend fun nextFallback(after: Long): NoteEntity?
 
     @Transaction
     @Query("""SELECT notes.* FROM notes JOIN note_keywords k ON notes.id = k.noteId
-        WHERE k.term = :term ORDER BY updatedAt DESC, id DESC""")
+        WHERE k.term = :term COLLATE NOCASE ORDER BY updatedAt DESC, id DESC""")
     fun byKeyword(term: String): Flow<List<IndexedNote>>
 
     @Query("""SELECT other.noteId FROM note_keywords source

@@ -2,6 +2,7 @@ package com.memento.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.memento.core.common.TestTags
 import com.memento.data.database.AppDatabase
+import com.memento.data.title.KeywordIndexer
 import com.memento.data.repository.NoteRepositoryImpl
 import com.memento.domain.model.Note
 import kotlinx.coroutines.runBlocking
@@ -256,6 +258,7 @@ class MementoUiFlowTest {
         val (id, other) = seed(
             note("", "今天试了两种语音识别的解码策略。就立刻输出速度快，但容易漏字。明天再比较速度和准确率，选一个适合离线语音识别的方案。", now),
             note("通勤录音实测", "地铁里的语音识别容易漏掉第一个字。下次带上麦克风，分别在站台和车厢里试试语音识别。", now - 3600000),
+            note("", "语音识别的短便签，只能从正文搜到。", now - 7200000),
         )
         launch()
         waitForTag(TestTags.noteItem(id), 25)
@@ -263,11 +266,16 @@ class MementoUiFlowTest {
         waitForTag("related-$other", 90)
         composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertDoesNotExist()
         screenshot("keywords-detail")
-        composeRule.onNodeWithTag("keyword-语音识别").performClick()
+        composeRule.onNodeWithTag("keyword-语音识别").assertTextEquals("语音识别").performClick()
         waitForTag(TestTags.searchResult(id))
         waitForTag(TestTags.searchResult(other))
-        composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).assertTextContains("#语音识别")
+        composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).assertTextEquals("语音识别")
+        waitForText(context.getString(R.string.keyword_result_count, 2))
         screenshot("keywords-filter")
+        composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).performTextReplacement("语音识")
+        waitForText(context.getString(R.string.search_result_count, 3))
+        composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).performTextReplacement("#语音识别")
+        waitForText(context.getString(R.string.keyword_result_count, 2))
         composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
         waitForTag("related-$other")
         composeRule.onNodeWithTag("related-$other").performScrollTo().performClick()
@@ -289,7 +297,7 @@ class MementoUiFlowTest {
         composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
         waitForTag(TestTags.noteItem(id))
         val db = AppDatabase.create(context).also { verifier = it }
-        composeRule.waitUntil(60_000) { runBlocking { db.noteDao().getById(id)?.keywordVersion == 1 } }
+        composeRule.waitUntil(60_000) { runBlocking { db.noteDao().getById(id)?.keywordVersion == KeywordIndexer.VERSION } }
         val saved = runBlocking { db.noteDao().getById(id)!! }
         assertEquals("手动笔记", saved.title)
         assertEquals(true, saved.manual)

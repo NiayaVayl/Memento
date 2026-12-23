@@ -42,7 +42,8 @@ import com.memento.presentation.common.NoteCard
 
 @Composable
 fun SearchScreen(
-    query: String,
+    query: SearchQuery,
+    onKeyword: (String) -> Unit,
     results: List<Note>,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
@@ -50,7 +51,7 @@ fun SearchScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hasQuery = query.trim().isNotEmpty()
+    val hasQuery = query.text.trim().isNotEmpty()
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -61,7 +62,7 @@ fun SearchScreen(
     ) {
         MementoTopBar(title = stringResource(R.string.search_title), onBack = onBack)
         SearchField(
-            query = query,
+            query = query.text,
             onQueryChange = onQueryChange,
             onClearQuery = onClearQuery,
             modifier = Modifier.padding(horizontal = MementoDimens.ScreenHorizontal),
@@ -109,7 +110,10 @@ fun SearchScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(R.string.search_result_count, results.size),
+                            text = stringResource(
+                                if (query.keyword != null) R.string.keyword_result_count else R.string.search_result_count,
+                                results.size,
+                            ),
                             style = MementoTextStyles.DateLabel,
                             color = MementoColors.InkSoft,
                         )
@@ -122,8 +126,8 @@ fun SearchScreen(
                         note = note,
                         onClick = { onNoteClick(note.id) },
                         testTag = TestTags.searchResult(note.id),
-                        query = query.removePrefix("#"),
-                        onKeyword = { onQueryChange("#$it") },
+                        query = query.keyword ?: query.text,
+                        onKeyword = onKeyword,
                     )
                 }
             }

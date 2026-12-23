@@ -16,6 +16,13 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
+data class SearchQuery(val text: String, val fromChip: Boolean = false) {
+    val keyword: String? get() = when {
+        fromChip -> text
+        else -> text.trim().takeIf { it.startsWith("#") && it.length > 1 }?.drop(1)
+    }
+}
+
 /**
  * Real-time title, content and keyword search backed by Room. A blank query intentionally returns no
  * results so the screen can show the "search your notes" prompt; the short debounce avoids a
@@ -24,16 +31,17 @@ import kotlinx.coroutines.flow.stateIn
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class SearchViewModel(repository: NoteRepository, initialKeyword: String? = null) : ViewModel() {
     private val searchNotes = SearchNotesUseCase(repository)
-    private val _query = MutableStateFlow(initialKeyword?.let { "#$it" }.orEmpty())
-    val query: StateFlow<String> = _query.asStateFlow()
+    private val _query = MutableStateFlow(SearchQuery(initialKeyword.orEmpty(), fromChip = initialKeyword != null))
+    val query: StateFlow<SearchQuery> = _query.asStateFlow()
 
     val results: StateFlow<List<Note>> = _query
         .debounce(120L)
         .flatMapLatest { raw ->
-            val trimmed = raw.trim()
+            val trimmed = raw.text.trim()
+            val keyword = raw.keyword
             when {
                 trimmed.isEmpty() -> flowOf(emptyList())
-                trimmed.startsWith("#") && trimmed.length > 1 -> repository.observeKeyword(trimmed.drop(1))
+                keyword != null -> repository.observeKeyword(keyword)
                 else -> searchNotes(trimmed)
             }
         }
@@ -44,10 +52,14 @@ class SearchViewModel(repository: NoteRepository, initialKeyword: String? = null
         )
 
     fun onQueryChange(value: String) {
-        _query.value = value
+        _query.value = SearchQuery(value)
+    }
+
+    fun filterKeyword(term: String) {
+        _query.value = SearchQuery(term, fromChip = true)
     }
 
     fun clearQuery() {
-        _query.value = ""
+        _query.value = SearchQuery("")
     }
 }

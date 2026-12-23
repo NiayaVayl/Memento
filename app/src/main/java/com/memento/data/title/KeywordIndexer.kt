@@ -16,6 +16,11 @@ import kotlinx.coroutines.withContext
 
 /** Room is the durable queue. Run one note at a time while the app is active and not recording. */
 internal class KeywordIndexer(private val dao: NoteDao, private val assets: AssetManager) {
+    companion object {
+        // Independent of the Room schema. Version zero denotes a retryable lexical result.
+        const val VERSION = 2
+    }
+
     suspend fun run(priority: Long) = withContext(Dispatchers.Default) {
         var encoder: BgeEncoder? = null
         val extractor = KeywordExtractor { text ->
@@ -27,7 +32,7 @@ internal class KeywordIndexer(private val dao: NoteDao, private val assets: Asse
         try {
             while (true) {
                 try {
-                    val pending = dao.nextPending(priority)
+                    val pending = dao.nextPending(priority, VERSION)
                     val row = pending.first() ?: dao.nextFallback(cursor)?.also { cursor = it.id }
                     if (row == null) {
                         encoder?.close()
@@ -61,10 +66,15 @@ internal class KeywordIndexer(private val dao: NoteDao, private val assets: Asse
         } catch (_: Exception) {
             null
         }
-        if (semantic == null && row.keywordVersion == 0) return false
         val terms = semantic ?: KeywordExtractor().extract(row.content)
+        // A previous build may have produced different fallback terms. Refresh them once
+        // even when BGE is still unavailable, without invalidating Room on identical retries.
+        if (semantic == null && row.keywordVersion == 0) {
+            val existing = dao.indexed(row.id)?.tags?.sortedBy { it.position }?.map { it.term }
+            if (existing == terms) return false
+        }
         currentCoroutineContext().ensureActive()
-        dao.attachKeywords(row, terms, if (semantic == null) 0 else 1)
+        dao.attachKeywords(row, terms, if (semantic == null) 0 else VERSION)
         return semantic != null
     }
 }

@@ -35,6 +35,9 @@ class KeywordOfflineTest {
                 recordings.getValue("zh_10"),
                 recordings.getValue("zh_23"),
                 recordings.getValue("zh_17"),
+                // Synthetic speech fragments exercise noun boundaries without storing personal notes.
+                "语音识别速度和准确率的取舍，核心在于解码策略。等一整句话说完才输出，手机输入法就会有延迟。",
+                "大模型需要结合上下文。比如他说的话里有歧义，传统asR难以处理的部分，要让语言模型来判断。",
             )
             val tags = samples.mapIndexed { index, text ->
                 val start = SystemClock.elapsedRealtime()
@@ -42,6 +45,10 @@ class KeywordOfflineTest {
                 Log.i("KeywordBench", "sample=$index ms=" + (SystemClock.elapsedRealtime() - start) + " terms=$terms")
                 terms
             }
+            assertTrue(tags[10].toString(), tags[10].containsAll(listOf("语音识别", "解码策略", "速度与准确率")))
+            assertTrue(tags[10].all { it in setOf("语音识别", "解码策略", "速度与准确率", "输入法", "手机输入法") })
+            assertTrue(tags[11].toString(), tags[11].containsAll(listOf("语言模型", "上下文", "ASR")))
+            assertTrue(tags[11].all { it in setOf("语言模型", "上下文", "大模型", "语义", "ASR") })
             assertTrue(tags.first().isEmpty())
             assertTrue(tags[5].isEmpty())
             assertTrue(tags.filterIndexed { i, _ -> i != 0 && i != 5 }.all { it.size in 2..4 && it.distinct().size == it.size })

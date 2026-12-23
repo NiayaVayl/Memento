@@ -90,6 +90,7 @@
     <string name="search_prompt_desc">输入文字搜索，或用 #关键词 精确筛选。</string>
     <string name="search_empty_title">没有找到匹配的便签</string>
     <string name="search_empty_desc">换个关键词再试试。</string>
+    <string name="keyword_result_count">标签筛选 · %1$d 条便签</string>
     <string name="search_result_count">找到 %1$d 条便签</string>
 
     <!-- Note detail / edit -->

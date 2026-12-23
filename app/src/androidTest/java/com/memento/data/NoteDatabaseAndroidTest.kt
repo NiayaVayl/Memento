@@ -133,7 +133,42 @@ class NoteDatabaseAndroidTest {
         assertEquals(row.copy(keywordVersion = 0), dao.nextFallback(0))
         assertEquals(id, repository.observeKeyword("速度与准确率").first().single().id)
         assertTrue(worker.index(dao.getById(id)!!, KeywordExtractor { floatArrayOf(1f) }))
-        assertEquals(row.copy(keywordVersion = 1), dao.getById(id))
+        assertEquals(row.copy(keywordVersion = KeywordIndexer.VERSION), dao.getById(id))
+    }
+
+    @Test
+    fun refreshOldIndexOnceWithoutChangingManualFieldsOrOverwritingEdits() = runBlocking {
+        val dao = database.noteDao()
+        val text = "语音识别速度和准确率的平衡，核心在于解码策略。结合上下文才能理解说话人的意思。"
+        val id = repository.insertNote(note("我的标题", text, 1, audioPath = "voice.wav").copy(manual = true))
+        val original = dao.getById(id)!!
+        dao.attachKeywords(original, listOf("于解码策略", "整句话"), 1)
+        val pending = dao.nextPending(id, KeywordIndexer.VERSION)
+        val snapshot = pending.first()!!
+        val worker = KeywordIndexer(dao, context.assets)
+        worker.index(snapshot, KeywordExtractor())
+        assertEquals(original.copy(keywordVersion = KeywordIndexer.VERSION), dao.getById(id))
+        assertEquals(null, pending.first())
+        assertTrue(repository.observeKeyword("整句话").first().isEmpty())
+        assertEquals(id, repository.observeKeyword("解码策略").first().single().id)
+        assertFalse(dao.attachKeywords(snapshot, listOf("旧标签"), 1))
+        dao.update(original.copy(content = "新正文"))
+        worker.index(snapshot, KeywordExtractor())
+        assertEquals("新正文", dao.getById(id)!!.content)
+        assertTrue(dao.indexed(id)!!.tags.isEmpty())
+    }
+
+    @Test
+    fun oldFallbackTagsRefreshEvenWhileModelIsUnavailable() = runBlocking {
+        val dao = database.noteDao()
+        val id = repository.insertNote(note("手写", "传统asR难以处理的上下文需要语言模型。".repeat(3), 1))
+        dao.attachKeywords(dao.getById(id)!!, listOf("难以处理", "asR"), 0)
+        val worker = KeywordIndexer(dao, context.assets)
+        val row = dao.nextFallback(0)!!
+        assertFalse(worker.index(row, KeywordExtractor { error("missing") }))
+        assertEquals(0, dao.getById(id)!!.keywordVersion)
+        assertTrue(repository.observeKeyword("难以处理").first().isEmpty())
+        assertEquals("ASR", repository.observeKeyword("asr").first().single().keywords.single { it == "ASR" })
     }
 
     private fun note(

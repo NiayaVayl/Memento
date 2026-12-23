@@ -23,6 +23,26 @@ class KeywordExtractorTest {
     }
 
     @Test
+    fun rejectSpokenClausesBeforeEncodingEvenIfRepeated() = runBlocking {
+        val inputs = mutableListOf<String>()
+        val text = "比如他说的这段话难以处理，核心在于航运预算。整句话说完了，举例来说还是无法确定。".repeat(2)
+        KeywordExtractor {
+            inputs.add(it)
+            floatArrayOf(1f)
+        }.extract(text)
+        assertTrue(inputs.toString(), "航运预算" in inputs)
+        assertTrue(inputs.none { it in setOf("于航运预算", "比如他说", "整句话", "难以处理", "无法确定") })
+    }
+
+    @Test
+    fun offlineRulesNormalizeKnownAcronymsWithoutChangingProductNames() = runBlocking {
+        val text = "asR、ASR、asr。Memento 的语言模型需要结合上下文判断。比如他说的这段话难以处理。"
+        val tags = KeywordExtractor().extract(text)
+        assertEquals(1, tags.count { it.equals("ASR", ignoreCase = true) })
+        assertTrue(tags.toString(), tags.containsAll(listOf("ASR", "Memento", "语言模型", "上下文")))
+    }
+
+    @Test
     fun coversTailBeyondModelWindowAndDeduplicatesEquivalentEmbeddings() = runBlocking {
         val seen = mutableListOf<String>()
         val tags = KeywordExtractor { text ->

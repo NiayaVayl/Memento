@@ -283,6 +283,7 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
             val query by viewModel.query.collectAsStateWithLifecycle()
             val results by viewModel.results.collectAsStateWithLifecycle()
             SearchScreen(
+                onKeyword = viewModel::filterKeyword,
                 query = query,
                 results = results,
                 onQueryChange = viewModel::onQueryChange,
