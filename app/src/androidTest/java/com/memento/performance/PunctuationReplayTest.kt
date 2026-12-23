@@ -31,6 +31,7 @@ class PunctuationReplayTest {
     private val app = instrumentation.targetContext
     private val assets = instrumentation.context.assets
     private val args = InstrumentationRegistry.getArguments()
+    private val leadMs = args.getString("leadMs", "0").toInt()
     private var maxPss = 0L
 
     @Test
@@ -38,6 +39,7 @@ class PunctuationReplayTest {
         assumeTrue(app.packageName.endsWith(".papercheck") && args.containsKey("window"))
         val mode = args.getString("window")!!
         require(mode in setOf("3700", "7500", "15000", "natural"))
+        require(leadMs in 0..980 && leadMs % 20 == 0)
         val env = SenseVoiceAndroidRuntime.prepare(app).getOrThrow()
         val model = env.modelFactory.create()
         val db = AppDatabase.create(app, "punctuation-test.db")
@@ -123,6 +125,7 @@ class PunctuationReplayTest {
                 row.put("start", start).put("end", end)
                     .put("raw", decoded.text)
                     .put("preview", !final && engine != null && end % RATE != 0)
+                    .put("ids", JSONArray(decoded.tokens.map { it.id }))
                     .put("frames", JSONArray(decoded.tokens.map { Math.round(it.startSec * 1000 / 60) }))
             }
             events.put(row)
@@ -157,7 +160,7 @@ class PunctuationReplayTest {
             capture(final, final, true)
             return JSONObject().put("case", spec.getString("id")).put("window", mode)
                 .put("device", Build.MODEL).put("abi", Build.SUPPORTED_ABIS[0]).put("sdk", Build.VERSION.SDK_INT)
-                .put("samples", samples).put("retained", maxAudio)
+                .put("leadMs", leadMs).put("samples", samples).put("retained", maxAudio)
                 .put("workMs", work + finished - stop).put("finishMs", finished - stop)
                 .put("saveMs", saved - stop).put("pssKb", maxPss)
                 .put("peakRssKb", File("/proc/self/status").useLines { lines ->
@@ -173,6 +176,8 @@ class PunctuationReplayTest {
 
     /** Read the known PCM16 mono fixtures one block at a time. Never write the joined audio. */
     private fun pcm(spec: JSONObject) = sequence {
+        // Shift the same speech across fixed stride boundaries without trimming or resampling.
+        repeat(leadMs / 20) { yield(FloatArray(320)) }
         val ids = spec.getJSONArray("clips")
         for (i in 0 until ids.length()) {
             if (i > 0) repeat(spec.getInt("gapMs") / 20) { yield(FloatArray(320)) }

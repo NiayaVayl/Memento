@@ -1,5 +1,7 @@
 # 语音模型评测与测试数据
 
+[滑窗拼接边界实验](results/boundary/README.md)对比不同录音起点下的预览重字、最终漏字和正常重复词。
+
 [长文本标点与漏字对照实验](results/punctuation/README.md)包含 Android 四组回放、逐窗文本、离线标点评分和双阶段验证。
 
 **结论与选型建议见 [`docs/MODEL_REPORT.md`](../docs/MODEL_REPORT.md)**；模型文件获取见 [`models/README.md`](models/README.md)；测试音频来源见 [`audio/SOURCES.md`](audio/SOURCES.md)。
