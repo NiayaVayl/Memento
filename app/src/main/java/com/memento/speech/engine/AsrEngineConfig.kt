@@ -9,11 +9,8 @@ package com.memento.speech.engine
  * [windowDurationMs] must be greater than [strideDurationMs] + [rightContextGuardMs] so every
  * committed time region is covered by a window (no gaps).
  *
- * [earlyFirstWindowMs] optionally adds one short provisional window before the first regular
- * stride tick (0 disables it, which is the default). It only affects the first partial result;
- * subsequent windows still end at `strideDurationMs`, `2 * strideDurationMs`, ... so committed
- * and final transcripts are unchanged. It exists to measure whether an early partial can bring
- * perceived first-output latency closer to the 500 ms target without changing steady-state cost.
+ * [earlyFirstWindowMs] checks for speech this far into each stride until the first decode.
+ * Zero disables previews. Preview text never enters the regular or final transcript.
  */
 data class AsrEngineConfig(
     val sampleRateHz: Int = 16_000,
@@ -51,6 +48,7 @@ data class AsrEngineConfig(
     val rightContextGuardSec: Double get() = rightContextGuardMs / 1_000.0
 
     companion object {
+        const val SPEECH_PREVIEW_MS = 640
         const val LANGUAGE_AUTO = 0
         const val TEXTNORM_WITH_ITN = 14
         const val TEXTNORM_WITHOUT_ITN = 15

@@ -214,6 +214,78 @@ class SenseVoiceStreamingEngineTest {
     }
 
     @Test
+    fun previewAfterSilenceIsProvisionalAndCannotLeakIntoFinalText() = runBlocking {
+        val runner = FakeRunner()
+        val engine = SenseVoiceStreamingEngine(environment(runner), AsrEngineConfig(earlyFirstWindowMs = 640))
+        engine.initialize().getOrThrow()
+        engine.startSession().getOrThrow()
+        feed(engine, FloatArray(32_000))
+        assertEquals(0, runner.calls)
+        assertEquals(2, engine.performance.value.skippedSilentWindows)
+        val preview = feed(engine, sine(0.64))
+        assertEquals("你", preview.partialText)
+        assertEquals("", preview.confirmedText)
+        runner.tokenId = 4
+        assertEquals("好", engine.finishSession().text)
+        assertEquals(2, runner.calls)
+        engine.startSession().getOrThrow()
+        feed(engine, FloatArray(16_000))
+        assertEquals("", engine.finishSession().text)
+        assertEquals(2, runner.calls)
+        engine.close()
+    }
+
+    @Test
+    fun previewDoesNotTrimQuietLeadInOrSuppressSpeechLaterInStride() = runBlocking {
+        val runner = FakeRunner()
+        val engine = SenseVoiceStreamingEngine(environment(runner), AsrEngineConfig(earlyFirstWindowMs = 640))
+        engine.initialize().getOrThrow()
+        engine.startSession().getOrThrow()
+        feed(engine, FloatArray(10_240))
+        assertEquals(0, runner.calls)
+        assertEquals("你", feed(engine, sine(0.36)).text)
+        assertEquals("你", engine.finishSession().text)
+        assertEquals(1, runner.calls)
+        engine.close()
+    }
+
+    @Test
+    fun previewAndRegularWindowsShareDetectorFramesWithoutReplayingSamples() = runBlocking {
+        var frames = 0
+        val detector = object : VoiceDetector {
+            override fun probability(frame: FloatArray): Float {
+                frames++
+                return 1f
+            }
+            override fun reset() { frames = 0 }
+        }
+        val env = environment(FakeRunner()).copy(detectorFactory = { detector })
+        val engine = SenseVoiceStreamingEngine(env, AsrEngineConfig(earlyFirstWindowMs = 640))
+        engine.initialize().getOrThrow()
+        engine.startSession().getOrThrow()
+        feed(engine, sine(1.0))
+        assertEquals(31, frames) // 16,000 samples, with 128 carried forward.
+        feed(engine, sine(0.02))
+        engine.finishSession()
+        assertEquals(32, frames)
+        engine.close()
+    }
+
+    @Test
+    fun previewFailureStillAllowsTheRegularWindow() = runBlocking {
+        val runner = FakeRunner(failOnCall = 1)
+        val engine = SenseVoiceStreamingEngine(environment(runner), AsrEngineConfig(earlyFirstWindowMs = 640))
+        engine.initialize().getOrThrow()
+        engine.startSession().getOrThrow()
+        assertEquals("", feed(engine, sine(0.64)).text)
+        assertEquals(AsrEngineState.Listening, engine.state.value)
+        assertEquals("你", feed(engine, sine(0.36)).text)
+        assertEquals("你", engine.finishSession().text)
+        assertEquals(2, runner.calls)
+        engine.close()
+    }
+
+    @Test
     fun earlyFirstWindow_zeroIsDefault_andInvalidValuesAreRejected() {
         assertEquals(0, AsrEngineConfig().earlyFirstWindowMs)
         assertEquals(8_000, AsrEngineConfig(earlyFirstWindowMs = 500).earlyFirstWindowSamples)

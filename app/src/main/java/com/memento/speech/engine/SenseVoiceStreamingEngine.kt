@@ -61,6 +61,7 @@ class SenseVoiceStreamingEngine(
     private var audioStartSample = 0L
     private var nextWindowEndSample = 0L
     private var lastProcessedEndSample = 0L
+    private var previewChecked = false
 
     override suspend fun initialize(): Result<Unit> = mutex.withLock {
         if (released) {
@@ -135,18 +136,19 @@ class SenseVoiceStreamingEngine(
                         _results.value = assembler.accept(window)
                     }
                     lastProcessedEndSample = end
-                    // With an optional early first window, the next tick returns to the regular
-                    // stride grid (stride, 2*stride, ...) so committed/final windows are identical
-                    // to a session without the early window.
-                    nextWindowEndSample = if (nextWindowEndSample < config.strideSamples) {
-                        config.strideSamples.toLong()
-                    } else {
-                        nextWindowEndSample + config.strideSamples
-                    }
+                    nextWindowEndSample += config.strideSamples
+                    previewChecked = false
                     // Only the trailing window (plus any unprocessed audio) can be needed by the
                     // next/final window. Dropping older samples keeps memory bounded on long sessions
                     // while all timestamps remain absolute session positions.
                     compactAudio(retainFromSample = maxOf(earliestWindowStart, end - config.windowSamples))
+                }
+                val previewEnd = lastProcessedEndSample + config.earlyFirstWindowSamples
+                if (config.earlyFirstWindowMs > 0 && !previewChecked && _performance.value.windowCount == 0 &&
+                    audioStartSample + audioLength >= previewEnd
+                ) {
+                    previewChecked = true
+                    previewFirstSpeech(activeRunner, previewEnd)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -220,11 +222,26 @@ class SenseVoiceStreamingEngine(
         }
     }
 
+    // Keep previews out of the assembler, including when the user stops mid-stride.
+    private fun previewFirstSpeech(runner: SenseVoiceModelRunner, end: Long) {
+        val window = try {
+            decodeWindow(runner, end, preview = true)
+        } catch (failure: WindowFailure) {
+            (failure.cause as? CancellationException)?.let { throw it }
+            return // Give the regular window a chance to recover.
+        } ?: return
+        val text = environment.decoder.render(window.tokens)
+        if (text.any { it.isLetterOrDigit() }) {
+            _results.value = RecognitionResult(partialText = text, detectedLanguage = window.detectedLanguage)
+        }
+    }
+
     /** Analyze the fresh stride before extracting features for the overlapping window. */
     private fun decodeWindow(
         runner: SenseVoiceModelRunner,
         endSample: Long,
         final: Boolean = false,
+        preview: Boolean = false,
     ): TranscriptWindow? {
         val detectionStart = System.nanoTime()
         val needsDecode = checkNotNull(gate).needsDecode(
@@ -239,8 +256,9 @@ class SenseVoiceStreamingEngine(
             audioProcessedMs = endSample * 1_000L / config.sampleRateHz,
             detectionMs = previous.detectionMs + (System.nanoTime() - detectionStart) / 1_000_000L,
             speechDetected = gate?.speechDetected == true,
-            skippedSilentWindows = previous.skippedSilentWindows + if (needsDecode) 0 else 1,
+            skippedSilentWindows = previous.skippedSilentWindows + if (needsDecode || preview) 0 else 1,
         )
+        if (preview && (!needsDecode || gate?.canPreview != true)) return null
         if (!needsDecode) {
             if (!final) {
                 assembler.settlePause()?.let { _results.value = it }
@@ -379,11 +397,8 @@ class SenseVoiceStreamingEngine(
         resetAudioBuffer()
         earliestWindowStart = 0L
         gate?.reset()
-        nextWindowEndSample = if (config.earlyFirstWindowMs > 0) {
-            config.earlyFirstWindowSamples.toLong()
-        } else {
-            config.strideSamples.toLong()
-        }
+        previewChecked = false
+        nextWindowEndSample = config.strideSamples.toLong()
     }
 
     private fun failInitialization(code: AsrEngineError, message: String?, cause: Throwable?): Result<Unit> {
