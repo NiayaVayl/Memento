@@ -28,6 +28,7 @@ class PcmWavWriter(
 
     private var output: RandomAccessFile? = null
     private var dataBytes: Long = 0L
+    private var pcmBuffer = ByteArray(0)
     private var closed = false
     private var failed: Throwable? = null
 
@@ -62,16 +63,17 @@ class PcmWavWriter(
     fun write(samples: FloatArray, count: Int = samples.size) {
         val handle = output ?: return
         if (closed || failed != null || count <= 0) return
+        require(count <= samples.size)
         val byteCount = count * BYTES_PER_SAMPLE
-        val bytes = ByteArray(byteCount)
+        if (pcmBuffer.size < byteCount) pcmBuffer = ByteArray(byteCount)
+        val bytes = pcmBuffer
         for (index in 0 until count) {
             val pcm = (samples[index] * PCM16_SCALE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             bytes[index * 2] = (pcm and 0xff).toByte()
             bytes[index * 2 + 1] = ((pcm shr 8) and 0xff).toByte()
         }
         try {
-            handle.seek(HEADER_BYTES + dataBytes)
-            handle.write(bytes)
+            handle.write(bytes, 0, byteCount)
             dataBytes += byteCount
         } catch (error: Throwable) {
             markFailed(error)
@@ -85,6 +87,8 @@ class PcmWavWriter(
         if (closed || failed != null) return
         try {
             patchHeader(handle, dataBytes)
+            // Restore the append position once per checkpoint, not for every 20 ms chunk.
+            handle.seek(HEADER_BYTES + dataBytes)
         } catch (error: Throwable) {
             markFailed(error)
         }

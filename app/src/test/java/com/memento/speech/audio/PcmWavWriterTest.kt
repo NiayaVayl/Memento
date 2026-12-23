@@ -67,6 +67,22 @@ class PcmWavWriterTest {
     }
 
     @Test
+    fun shorterTailAfterCheckpointDoesNotAppendStaleSamples() {
+        val file = tempFile()
+        val writer = PcmWavWriter(file)
+        writer.open()
+        writer.write(floatArrayOf(0.5f, -0.5f, 1f))
+        writer.flushHeader()
+        writer.write(floatArrayOf(-1f, 0.5f), count = 1)
+        writer.write(floatArrayOf(0f))
+        assertTrue(writer.finish())
+        val bytes = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(54, bytes.capacity())
+        assertEquals(10, bytes.getInt(40))
+        assertEquals(listOf(16384, -16384, 32767, -32768, 0), (44..52 step 2).map { bytes.getShort(it).toInt() })
+    }
+
+    @Test
     fun emptyAndAbortedRecordingsDeleteTheirFiles() {
         val emptyFile = tempFile()
         val emptyWriter = PcmWavWriter(emptyFile)
