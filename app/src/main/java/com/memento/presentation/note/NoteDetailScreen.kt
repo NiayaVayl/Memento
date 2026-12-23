@@ -86,6 +86,8 @@ fun NoteDetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
     var playingAudio by remember { mutableStateOf(false) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
@@ -135,9 +137,17 @@ fun NoteDetailScreen(
     }
 
     fun handleBack() {
-        scope.launch {
-            viewModel.flushPendingSave()
-            withContext(Dispatchers.Main.immediate) { onBack() }
+        if (leaving) return
+        leaving = true
+        // Keep navigation on the main thread after Room suspends the save.
+        scope.launch(Dispatchers.Main.immediate) {
+            if (viewModel.flushPendingSave()) {
+                onBack()
+            } else {
+                leaving = false
+                // A newer edit may also have arrived while the write was in flight.
+                showDiscardDialog = viewModel.uiState.value.saveError != null
+            }
         }
     }
 
@@ -328,6 +338,21 @@ fun NoteDetailScreen(
                 }
             }
         }
+    }
+
+    if (showDiscardDialog && state.saveError != null) {
+        GlassAlertDialog(
+            title = stringResource(R.string.note_unsaved_title),
+            message = stringResource(R.string.note_unsaved_message),
+            confirmText = stringResource(R.string.note_discard),
+            dismissText = stringResource(R.string.note_keep_editing),
+            onConfirm = {
+                showDiscardDialog = false
+                onBack()
+            },
+            onDismiss = { showDiscardDialog = false },
+            danger = true,
+        )
     }
 
     if (showDeleteDialog) {

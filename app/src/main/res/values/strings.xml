@@ -92,6 +92,10 @@
     <string name="note_title_hint">标题</string>
     <string name="note_content_hint">正文</string>
     <string name="note_not_found">这条便签不存在或已被删除。</string>
+    <string name="note_unsaved_title">修改未保存</string>
+    <string name="note_unsaved_message">继续编辑后，再次返回会重试保存。现在退出会丢失未保存的修改。</string>
+    <string name="note_discard">放弃修改</string>
+    <string name="note_keep_editing">继续编辑</string>
     <string name="note_saving">保存中…</string>
     <string name="note_saved">已自动保存</string>
     <string name="note_save_error">自动保存失败：%1$s</string>

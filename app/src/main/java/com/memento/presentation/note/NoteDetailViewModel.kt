@@ -54,21 +54,22 @@ class NoteDetailViewModel(
     private var loaded = false
     private var lastPersistedTitle: String? = null
     private var lastPersistedContent = ""
-    private var pendingSaveJob: Job? = null
+    private var debounceJob: Job? = null
     private val saveMutex = Mutex()
 
     init {
         viewModelScope.launch {
             repository.observeNote(noteId).collect { note ->
                 if (note == null) {
-                    pendingSaveJob?.cancel()
+                    debounceJob?.cancel()
                     loaded = false
                     _uiState.update {
                         it.copy(isLoading = false, notFound = true, isSaving = false)
                     }
                     return@collect
                 }
-                val currentlyPending = pendingSaveJob?.isActive == true || _uiState.value.isSaving
+                // Room can emit a new AI title even after a failed write. Keep the local draft.
+                val currentlyPending = _uiState.value.isSaving || hasChanges()
                 if (!loaded || !currentlyPending) {
                     if (!loaded) requestSummary(note)
                     loaded = true
@@ -112,10 +113,16 @@ class NoteDetailViewModel(
 
     private fun canEdit(): Boolean = loaded && !_uiState.value.notFound
 
+    private fun hasChanges(state: NoteDetailUiState = _uiState.value): Boolean =
+        state.manualTitle != lastPersistedTitle || state.content != lastPersistedContent
+
     private fun scheduleSave() {
-        pendingSaveJob?.cancel()
-        pendingSaveJob = viewModelScope.launch {
+        _uiState.update { it.copy(isSaving = true) }
+        debounceJob?.cancel()
+        debounceJob = viewModelScope.launch {
             delay(AUTO_SAVE_DEBOUNCE_MS)
+            // Only the delay is cancellable by a later edit. Serialize writes once started.
+            debounceJob = null
             saveIfDirty()
         }
     }
@@ -124,7 +131,8 @@ class NoteDetailViewModel(
         saveMutex.withLock {
             if (!canEdit()) return@withLock
             val snapshot = _uiState.value
-            if (snapshot.manualTitle == lastPersistedTitle && snapshot.content == lastPersistedContent) {
+            if (!hasChanges(snapshot)) {
+                _uiState.update { it.copy(isSaving = false, saveError = null) }
                 return@withLock
             }
             _uiState.update { it.copy(isSaving = true) }
@@ -135,12 +143,10 @@ class NoteDetailViewModel(
             )
             result.fold(
                 onSuccess = { saved ->
-                    requestSummary(saved)
                     lastPersistedTitle = NoteTitleGenerator.manualTitle(saved.title, saved.content)
                     lastPersistedContent = saved.content
                     _uiState.update { current ->
-                        current.copy(
-                            isSaving = false,
+                        val next = current.copy(
                             saveError = null,
                             updatedAt = saved.updatedAt,
                             aiTitle = null,
@@ -148,27 +154,35 @@ class NoteDetailViewModel(
                                 lastPersistedTitle
                             } else current.manualTitle,
                         )
+                        next.copy(isSaving = hasChanges(next))
                     }
+                    requestSummary(saved)
                 },
                 onFailure = { error ->
                     _uiState.update {
-                        it.copy(isSaving = false, saveError = error.message ?: "save failed")
+                        if (it.content != snapshot.content || it.manualTitle != snapshot.manualTitle) it
+                        else it.copy(isSaving = false, saveError = error.message ?: "save failed")
                     }
                 },
             )
         }
     }
 
-    /** Persists un-debounced edits immediately; await this before popping the screen. */
-    suspend fun flushPendingSave() {
-        pendingSaveJob?.cancel()
+    /** Only leave when the latest draft is persisted or the note no longer exists. */
+    suspend fun flushPendingSave(): Boolean {
+        debounceJob?.cancel()
+        debounceJob = null
         saveIfDirty()
+        return !canEdit() || !hasChanges()
     }
 
-    /** Cancels pending edits and deletes the note from Room. */
-    suspend fun deleteNote(): Result<Boolean> {
-        pendingSaveJob?.cancel()
-        return deleteNoteUseCase(noteId)
+    suspend fun deleteNote(): Result<Boolean> = saveMutex.withLock {
+        val result = deleteNoteUseCase(noteId)
+        if (result.getOrDefault(false)) {
+            loaded = false
+            debounceJob?.cancel()
+        }
+        result
     }
 
     private companion object {
