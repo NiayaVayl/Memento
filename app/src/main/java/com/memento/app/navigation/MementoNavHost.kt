@@ -1,7 +1,18 @@
 package com.memento.app.navigation
 
 import android.app.Application
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.memento.core.designsystem.component.CompanionSceneState
+import com.memento.core.designsystem.component.CompanionStage
+import com.memento.core.designsystem.component.LocalScene
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.BoundsTransform
@@ -60,16 +71,24 @@ fun MementoNavHost(
     dataContainer: AppDataContainer,
     modifier: Modifier = Modifier,
 ) {
-    SharedTransitionLayout(modifier) { Pages(navController, dataContainer) }
-}
-
-@Composable
-private fun Modifier.cassetteMotion(scope: SharedTransitionScope, page: AnimatedVisibilityScope) = with(scope) {
-    sharedElement(
-        rememberSharedContentState("recorder-cassette"),
-        animatedVisibilityScope = page,
-        boundsTransform = BoundsTransform { _, _ -> tween(480, easing = MementoMotion.Emphasized) },
-    )
+    val entry by navController.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val recording = route == MementoDestination.Recording.route
+    val list = rememberLazyListState()
+    val scene = remember(list) { CompanionSceneState(list) }
+    CompositionLocalProvider(LocalScene provides scene) {
+        SharedTransitionLayout(modifier) {
+            Box(Modifier.fillMaxSize()) {
+                AnimatedVisibility(
+                    visible = route == null || recording || route == MementoDestination.Home.route,
+                    enter = fadeIn(tween(250)), exit = fadeOut(tween(250)),
+                ) {
+                    CompanionStage(recording)
+                }
+                Pages(navController, dataContainer)
+            }
+        }
+    }
 }
 
 @Composable
@@ -153,7 +172,17 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
                 ) { fullWidth -> fullWidth / ENTER_SLIDE_FRACTION }
         },
     ) {
-        composable(MementoDestination.Home.route) {
+        composable(
+            MementoDestination.Home.route,
+            exitTransition = {
+                if (targetState.destination.route == MementoDestination.Recording.route) {
+                    fadeOut(tween(200)) + slideOutVertically(tween(240)) { it / 24 }
+                } else null
+            },
+            popEnterTransition = {
+                if (initialState.destination.route == MementoDestination.Recording.route) fadeIn(tween(310)) else null
+            },
+        ) {
             val viewModel: HomeViewModel = viewModel(
                 factory = viewModelFactory {
                     initializer { HomeViewModel(dataContainer.noteRepository, dataContainer.audioDirectory) }
@@ -163,7 +192,6 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
             val recovery by viewModel.recovery.collectAsStateWithLifecycle()
             LaunchedEffect(viewModel) { viewModel.checkForDrafts() }
             HomeScreen(
-                cassetteMotion = Modifier.cassetteMotion(this@Pages, this),
                 recoveredNoteId = recovery.latestId,
                 recoveryFailed = recovery.failed,
                 onDismissRecovery = viewModel::dismissRecovery,
@@ -178,7 +206,11 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
             )
         }
 
-        composable(MementoDestination.Recording.route) {
+        composable(
+            MementoDestination.Recording.route,
+            enterTransition = { fadeIn(tween(270, delayMillis = 65)) },
+            popExitTransition = { fadeOut(tween(190)) },
+        ) {
             val application = LocalContext.current.applicationContext as Application
             val viewModel: RecordingViewModel = viewModel(
                 factory = viewModelFactory {
@@ -193,7 +225,6 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
                 },
             )
             RecordingScreen(
-                cassetteMotion = Modifier.cassetteMotion(this@Pages, this),
                 paperMotion = Modifier.paperMotion(this@Pages, this),
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() },

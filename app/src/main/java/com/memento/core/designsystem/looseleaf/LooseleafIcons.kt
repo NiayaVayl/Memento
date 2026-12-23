@@ -7,12 +7,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.memento.app.R
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -20,7 +18,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.random.Random
 
 /**
  * Looseleaf icon set (ported from `src/lib/ink/art/icons/`, MIT).
@@ -255,6 +252,23 @@ fun LooseleafIcon(
     tint: Color = LL.Ink,
     accent: Color = Color(0xFFF8DC4C),
 ) {
+    val asset = when (name) {
+        "mic" -> R.drawable.ic_mic
+        "arrow-left" -> R.drawable.ic_arrow_back
+        "search" -> R.drawable.ic_search
+        "settings-2" -> R.drawable.ic_settings
+        "rotate-ccw-clock" -> R.drawable.ic_history
+        "copy" -> R.drawable.ic_copy
+        "trash" -> R.drawable.ic_delete
+        "x" -> R.drawable.ic_close
+        else -> null
+    }
+    if (asset != null) {
+        androidx.compose.material3.Icon(
+            androidx.compose.ui.res.painterResource(asset), null, modifier.size(size), tint,
+        )
+        return
+    }
     val def = LooseleafIcons.defs[name] ?: LooseleafIcons.defs.getValue("file-text")
     val px = size.value
     val ink = remember(name, px, tint, accent) {

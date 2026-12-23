@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -16,11 +17,7 @@ import com.memento.core.designsystem.looseleaf.LL
 import com.memento.core.designsystem.looseleaf.LLButton
 import com.memento.core.designsystem.looseleaf.LooseleafIcon
 
-/**
- * Looseleaf icon button: `variant="ghost"` glyph button by default (no disc, no ink outline);
- * `outline` gives a paper-filled button with the hand-drawn ink frame. Maps legacy drawable
- * resources onto the Looseleaf icon set so screens keep their existing call sites and semantics.
- */
+/** The glass disc is inset so that the entire 48 dp control remains tappable. */
 @Composable
 fun MementoIconButton(
     @DrawableRes iconRes: Int,
@@ -30,6 +27,8 @@ fun MementoIconButton(
     tint: Color = LL.Ink,
     variant: ButtonVariant = ButtonVariant.Ghost,
 ) {
+    val fill = LL.Paper.copy(.44f)
+    val rim = Color.White.copy(if (LL.dark) .25f else .5f)
     LLButton(
         text = "",
         onClick = onClick,
@@ -40,6 +39,10 @@ fun MementoIconButton(
         seed = "icon-$iconRes",
         modifier = modifier
             .size(48.dp)
+            .drawBehind {
+                drawCircle(fill, 19.dp.toPx())
+                drawCircle(rim, 19.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
             .semantics { this.contentDescription = contentDescription },
     )
 }

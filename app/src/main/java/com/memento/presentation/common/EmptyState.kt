@@ -14,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.memento.core.designsystem.component.Notebook
+import com.memento.core.designsystem.component.SignalMark
 import com.memento.core.designsystem.looseleaf.LL
 import com.memento.core.designsystem.looseleaf.Paper
 import com.memento.core.designsystem.looseleaf.ShadowKind
@@ -44,7 +44,7 @@ fun EmptyState(
                 .padding(horizontal = 18.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Notebook(Modifier.size(68.dp))
+            SignalMark(Modifier.size(45.dp))
             Spacer(Modifier.height(MementoDimens.Space20))
             Text(
                 text = title,

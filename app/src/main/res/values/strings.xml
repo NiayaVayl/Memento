@@ -3,7 +3,17 @@
     <string name="app_name">Memento</string>
 
     <!-- Home -->
-    <string name="home_greeting">此刻有什么想法？</string>
+    <string name="change_line">换一句问候</string>
+    <string-array name="fairy_lines">
+        <item>今天，有什么想和我说的？</item>
+        <item>我在。先说说最想记住的那件事？</item>
+        <item>不用整理好思绪，想到哪就说到哪。</item>
+    </string-array>
+    <string-array name="jinni_lines">
+        <item>夜深了，说说你的心事吧。</item>
+        <item>今天辛苦啦，慢慢说就好。</item>
+        <item>睡前，有没有想留给明天的话？</item>
+    </string-array>
     <string name="home_recent_title">最近记录</string>
     <string name="home_empty_recent">你的灵感将从这里开始。</string>
     <string name="home_date_format">%1$d月%2$d日 · %3$s</string>

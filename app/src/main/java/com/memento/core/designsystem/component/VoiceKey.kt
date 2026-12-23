@@ -2,17 +2,23 @@ package com.memento.core.designsystem.component
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -20,9 +26,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import com.memento.core.designsystem.looseleaf.LooseleafIcon
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoTextStyles
@@ -38,33 +41,42 @@ fun VoiceKey(
     enabled: Boolean = true,
 ) {
     val colors = MementoColors
-    val ink = colors.OnAccent
+    val ink = if (secondary) colors.Ink else colors.OnAccent
     val haptics = LocalHapticFeedback.current
     val pressed by interactions.collectIsPressedAsState()
     val down by animateFloatAsState(if (pressed) 1f else 0f, spring(.58f, 900f), label = "key_travel")
     Row(
         modifier = modifier
-            .widthIn(min = if (icon == "mic") 190.dp else 72.dp)
-            .heightIn(min = 50.dp)
-            .graphicsLayer { translationY = down * 3.dp.toPx() }
+            .heightIn(min = 51.dp)
+            .graphicsLayer {
+                scaleX = 1f - down * .032f
+                scaleY = scaleX
+                alpha = if (enabled) 1f else .55f
+            }
+            .clip(RoundedCornerShape(32.dp))
             .drawBehind {
-                val corner = CornerRadius(15.dp.toPx())
-                drawRoundRect(ink, Offset(1.dp.toPx(), (4f - 3f * down).dp.toPx()), size, corner)
                 val paint = when {
-                    !secondary -> colors.VoiceKey
-                    icon == "play" -> Color(0xFFFFD772)
-                    else -> Color(0xFFFFF9E9)
+                    secondary -> listOf(colors.Paper, colors.PaperShade)
+                    colors.dark -> listOf(Color(0xFFFFC6ED), Color(0xFFE5ADFF), Color(0xFFB5B4FF))
+                    else -> listOf(Color(0xFF74F5FC), Color(0xFF51D8FF), Color(0xFF73ACFF))
                 }
-                drawRoundRect(paint, cornerRadius = corner)
-                drawLine(Color.White.copy(.56f), Offset(16.dp.toPx(), 3.dp.toPx()),
-                    Offset(size.width - 16.dp.toPx(), 3.dp.toPx()), 1.35.dp.toPx(), StrokeCap.Round)
-                drawRoundRect(ink, cornerRadius = corner, style = Stroke(1.8.dp.toPx()))
+                drawRect(Brush.linearGradient(paint))
+                val corner = CornerRadius(size.height / 2)
+                drawRoundRect(Color.White.copy(.67f), cornerRadius = corner, style = Stroke(2.dp.toPx()))
+                if (!secondary) {
+                    for (i in 0..4) {
+                        val y = size.height * .35f
+                        val x = size.width - (12 + i * 7).dp.toPx()
+                        drawLine(ink.copy(.12f - .018f * i), Offset(x, center.y - y),
+                            Offset(x - 12.dp.toPx(), center.y + y), 3.dp.toPx())
+                    }
+                }
             }
             .clickable(enabled = enabled, interactionSource = interactions, indication = null, role = Role.Button) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = if (icon == "mic") 24.dp else 8.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -83,6 +95,6 @@ fun VoiceKey(
         } else LooseleafIcon(icon, size = 23.dp, tint = ink)
         Spacer(Modifier.width(if (icon == "mic") 9.dp else 5.dp))
         Text(label, style = MementoTextStyles.SectionTitle,
-            fontSize = if (icon == "mic") 20.sp else 18.sp, color = ink)
+            fontSize = if (icon == "mic") 18.sp else 16.sp, color = ink)
     }
 }

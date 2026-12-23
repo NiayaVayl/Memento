@@ -5,42 +5,38 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.layout.heightIn
-import com.memento.core.designsystem.theme.ThemeMode
-import com.memento.core.designsystem.theme.LocalThemeMode
-import com.memento.core.designsystem.theme.themeChoice
-import com.memento.core.designsystem.component.DayStamp
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -49,8 +45,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.memento.app.R
 import com.memento.core.common.TestTags
-import com.memento.core.designsystem.component.deskSurface
+import com.memento.core.designsystem.component.DayStamp
 import com.memento.core.designsystem.component.MarkerHeading
+import com.memento.core.designsystem.component.deskSurface
 import com.memento.core.designsystem.looseleaf.LL
 import com.memento.core.designsystem.looseleaf.LLAlertDialog
 import com.memento.core.designsystem.looseleaf.LLDialog
@@ -60,10 +57,13 @@ import com.memento.core.designsystem.looseleaf.Paper
 import com.memento.core.designsystem.looseleaf.ShadowKind
 import com.memento.core.designsystem.looseleaf.Stock
 import com.memento.core.designsystem.looseleaf.tiltFor
+import com.memento.core.designsystem.theme.LocalThemeMode
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.core.designsystem.theme.MementoTextStyles
+import com.memento.core.designsystem.theme.ThemeMode
+import com.memento.core.designsystem.theme.themeChoice
 import com.memento.data.preferences.RecognitionLanguage
 import com.memento.presentation.common.MementoTopBar
 
@@ -293,7 +293,11 @@ private fun AppearanceOptions() {
             }
             val active = mode == LocalThemeMode.current
             Row(
-                Modifier.weight(1f).heightIn(min = 52.dp).themeChoice(mode),
+                Modifier.weight(1f).heightIn(min = 52.dp).themeChoice(mode)
+                    .background(
+                        if (active) LL.MarkerText.copy(.14f) else Color.Transparent,
+                        androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    ),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -301,8 +305,8 @@ private fun AppearanceOptions() {
                     DayStamp(night = mode == ThemeMode.Dark)
                     Spacer(Modifier.size(3.dp))
                 }
-                if (active) MarkerHeading(stringResource(label))
-                else Text(stringResource(label), style = MementoTextStyles.SectionTitle, color = LL.PencilText)
+                Text(stringResource(label), style = MementoTextStyles.ButtonLabel,
+                    color = if (active) LL.MarkerText else LL.PencilText)
             }
         }
     }

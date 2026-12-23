@@ -1,29 +1,26 @@
 package com.memento.presentation.note
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
-
-import android.content.ClipboardManager
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.media.MediaPlayer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,10 +39,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -56,8 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memento.app.R
 import com.memento.core.common.TestTags
-import com.memento.core.designsystem.component.deskSurface
 import com.memento.core.designsystem.component.MementoIconButton
+import com.memento.core.designsystem.component.deskSurface
 import com.memento.core.designsystem.looseleaf.LL
 import com.memento.core.designsystem.looseleaf.LLAlertDialog
 import com.memento.core.designsystem.looseleaf.LLSeparator
@@ -71,9 +68,9 @@ import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.domain.usecase.NoteTitleGenerator
 import com.memento.presentation.common.EmptyState
+import com.memento.presentation.common.MementoTopBar
 import com.memento.presentation.common.formatDuration
 import com.memento.presentation.common.formatFullDateTime
-import com.memento.presentation.common.MementoTopBar
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -386,7 +383,6 @@ private fun PageField(
     modifier: Modifier,
     title: Boolean = false,
 ) {
-    val rules = LL.RuleBlue
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -395,16 +391,7 @@ private fun PageField(
         minLines = if (title) 1 else 2,
         keyboardOptions = if (title) KeyboardOptions(imeAction = ImeAction.Next) else KeyboardOptions.Default,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .drawBehind {
-                if (!title) {
-                    val pitch = style.lineHeight.toPx()
-                    var y = 10.dp.toPx() + pitch
-                    while (y < size.height) {
-                        drawLine(rules.copy(alpha = .52f), Offset(0f, y), Offset(size.width, y), 1f)
-                        y += pitch
-                    }
-                }
-            }.padding(vertical = 10.dp),
+            .padding(vertical = 10.dp),
         decorationBox = { editor ->
             Box {
                 if (value.isEmpty()) Text(hint, style = style, color = LL.PencilText)

@@ -2,38 +2,32 @@ package com.memento.presentation.common
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -154,26 +148,10 @@ fun NoteCard(
                 }
             }
         }
-        val clip = when ((note.id % 3).toInt()) {
-            0 -> Color(0xFFE76A43)
-            1 -> Color(0xFF438779)
-            else -> Color(0xFF6086BD)
-        }
-        Canvas(Modifier.align(Alignment.TopEnd).offset((-16).dp, (-4).dp).size(20.dp, 32.dp)) {
-            rotate(12f) {
-                val wire = Path().apply {
-                    moveTo(15.dp.toPx(), 5.dp.toPx())
-                    relativeLineTo(0f, 18.dp.toPx())
-                    relativeCubicTo(0f, 9.dp.toPx(), -12.dp.toPx(), 9.dp.toPx(), -12.dp.toPx(), 0f)
-                    relativeLineTo(0f, -18.dp.toPx())
-                    relativeCubicTo(0f, -6.dp.toPx(), 9.dp.toPx(), -6.dp.toPx(), 9.dp.toPx(), 0f)
-                    relativeLineTo(0f, 16.dp.toPx())
-                    relativeCubicTo(0f, 5.dp.toPx(), -6.dp.toPx(), 5.dp.toPx(), -6.dp.toPx(), 0f)
-                    relativeLineTo(0f, -11.dp.toPx())
-                }
-                drawPath(wire, clip, style = Stroke(1.65.dp.toPx(), cap = StrokeCap.Round))
-            }
-        }
+        com.memento.core.designsystem.component.SignalMark(
+            Modifier.align(Alignment.TopEnd).padding(16.dp).size(19.dp),
+            LL.MarkerText.copy(.65f),
+        )
     }
 }
 

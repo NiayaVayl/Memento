@@ -15,7 +15,7 @@
 | `search` | 搜索标题与正文，高亮关键词 |
 | `settings` | 识别语言、保留录音、清空数据、隐私与版本 |
 
-`presentation` 组织页面与 ViewModel，`core/designsystem` 提供主题、纸张、图标和交互组件。`domain` 定义模型、仓库接口与用例，`data` 实现本地存储和语义提炼。
+`presentation` 组织页面与 ViewModel，`core/designsystem` 提供日夜主题、角色立绘、玻璃面板和交互组件。首页和录音页共用导航层背后的 `CompanionStage`。`domain` 定义模型、仓库接口与用例，`data` 实现本地存储和语义提炼。
 
 ## 从录音到便签
 
@@ -27,4 +27,4 @@
 
 ## 本地资源
 
-模型位于 `.tools/models/`，由 `syncAsrAssets` 复制到构建目录。测试录音位于 `app/src/androidTest/assets/`，仅供测试包使用。字体和相关许可位于 `app/src/main/res/font/` 与 `app/src/main/assets/licenses/`。
+模型位于 `.tools/models/`，由 `syncAsrAssets` 复制到构建目录。测试录音位于 `app/src/androidTest/assets/`，仅供测试包使用。界面使用系统字体。第三方许可位于 `app/src/main/assets/licenses/`。

@@ -35,10 +35,10 @@ adb shell am instrument -w -e class com.memento.speech.engine.SenseVoiceEngineAn
 | Android Lint | 0 个错误，6 条依赖、资源目录和 KTX 用法提醒 |
 | 构建 | 调试包、测试包和本地验收包均已生成过。检查发布包时应核对模型文件、词表与权限 |
 
-### 日夜切换
+### 角色界面与日夜切换
 
-- API 36 独立测试包通过 9 项界面测试，覆盖主题触点、无障碍操作、主页面导航、设置和长文回看。触摸和鼠标点击分别使用真实按下坐标，语义点击使用控件中心。
-- 手动检查首页双向切换、深色设置页及重启后的主题恢复。真机流畅度仍需验证。
+- 在 API 36 独立测试包上运行 ThemeSwitchAndroidTest、MementoNavigationTest、MementoUiFlowTest、MementoRecordingUiAndroidTest 和 TranscriptScrollAndroidTest，共 18 项通过。触摸和鼠标以按下位置为圆心，语义点击以控件中心为圆心。
+- 在 720 × 1280 和 720 × 1600 两种模拟器尺寸检查首页。手动检查角色问候、昼夜场景、进入录音和保存详情。真机流畅度仍需验证。
 
 ### 录音界面与分段
 

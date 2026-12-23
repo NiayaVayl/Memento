@@ -1,9 +1,6 @@
 package com.memento.core.designsystem.looseleaf
 
-import com.memento.core.designsystem.theme.MementoColors
-import com.memento.core.designsystem.theme.PaperPalette
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,43 +31,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.memento.core.designsystem.component.glass
+import com.memento.core.designsystem.component.skyline
+import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoTextStyles
-import kotlin.math.PI
-import kotlin.math.cos
+import com.memento.core.designsystem.theme.PaperPalette
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
-import kotlin.random.Random
 
 // ---------------------------------------------------------------------------------------------
 // Looseleaf tokens (ported from src/styles/looseleaf.css and src/lib/ink/paper/stocks.ts)
@@ -115,176 +104,7 @@ fun tiltFor(seed: String, max: Float): Float {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sheet outline (port of src/lib/ink/paper/edges.ts + paper-ink.ts drawSheet)
-// ---------------------------------------------------------------------------------------------
-
-private data class Rough(val b: Float, val lo: Float, val mid: Float, val hi: Float, val f0: Float, val f1: Float, val step: Float)
-
-private val ROUGH = mapOf(
-    "cut" to Rough(0.55f, 0.16f, 0f, 0.05f, 0f, 0f, 14f),
-    "torn" to Rough(2.5f, 1.5f, 1.15f, 0.6f, 0.9f, 0.8f, 1.7f),
-)
-
-private data class EdgeSample(val u: Float, val e: Float, val f: Float)
-
-private fun roughSide(kind: String, len: Float, rng: Rng, amp: Float): List<EdgeSample> {
-    val k = ROUGH.getValue(kind)
-    val lo = noise1(rng.fork("lo"), len, 22f)
-    val mid = noise1(rng.fork("mid"), len, 3.2f)
-    val hi = noise1(rng.fork("hi"), len, 0.9f)
-    val fz = noise1(rng.fork("fz"), len, 1.1f)
-    val cnt = max(2, kotlin.math.round(len / k.step).toInt())
-    val out = ArrayList<EdgeSample>(cnt + 1)
-    for (i in 0..cnt) {
-        val u = (i.toFloat() / cnt) * len
-        val fade = min(1f, min(u / 7f, (len - u) / 7f))
-        val e = max(0.15f, (k.b + k.lo * lo(u) + k.mid * mid(u) + k.hi * hi(u)) * amp) * (0.35f + 0.65f * fade)
-        val f = max(0f, k.f0 + k.f1 * fz(u)) * amp * fade
-        out.add(EdgeSample(u, e, f))
-    }
-    return out
-}
-
-private data class SheetOutline(val pts: List<Pt>, val rim: List<Pt>, val fibrous: Boolean)
-
-private fun sheetOutline(rng: Rng, w: Float, h: Float, edge: String, amp: Float): SheetOutline {
-    val top = roughSide(edge, w, rng.fork("top"), amp)
-    val right = roughSide(edge, h, rng.fork("right"), amp)
-    val bottom = roughSide(edge, w, rng.fork("bottom"), amp)
-    val left = roughSide(edge, h, rng.fork("left"), amp)
-    val pts = ArrayList<Pt>()
-    val rim = ArrayList<Pt>()
-    fun push(p: Pt, r: Pt) { pts.add(p); rim.add(r) }
-    for (q in top) push(Pt(q.u, q.e), Pt(q.u, q.e - q.f))
-    for (q in right) push(Pt(w - q.e, q.u), Pt(w - q.e + q.f, q.u))
-    for (q in bottom) push(Pt(w - q.u, h - q.e), Pt(w - q.u, h - q.e + q.f))
-    for (q in left) push(Pt(q.e, h - q.u), Pt(q.e - q.f, h - q.u))
-    return SheetOutline(pts, rim, edge == "torn" || edge == "deckle")
-}
-
-private fun buildSheetInk(colors: PaperPalette, seed: String, w: Float, h: Float, stock: Stock, edge: String, outlineAlpha: Float, calmed: Boolean): Ink {
-    val ink = Ink(seed, calm = calmed)
-    val rng = ink.next("sheet")
-    val outline = sheetOutline(rng, w, h, edge, if (calmed) 0.3f else 1f)
-    if (outline.fibrous) {
-        // Paper rim (light torn fibres) just inside the ink line.
-        ink.ops.add(InkOp(smoothClosedPath(outline.rim), stock.color(colors), 0.42f, BlendMode.SrcOver))
-    }
-    ink.ops.add(InkOp(smoothClosedPath(outline.pts), colors.Ink, outlineAlpha, BlendMode.SrcOver, strokeWidth = 0.6f))
-    return ink
-}
-
-// ---------------------------------------------------------------------------------------------
-// Shadow + face drawing (all coordinates are dp; the draw scope is scaled by density)
-// ---------------------------------------------------------------------------------------------
-
-private fun buildGrainPath(w: Float, h: Float, seed: Int): Path {
-    val random = Random(seed)
-    val path = Path()
-    for (i in 0 until 90) {
-        val x = random.nextFloat() * w
-        val y = random.nextFloat() * h
-        val r = 0.4f + random.nextFloat() * 0.7f
-        path.addOval(Rect(x - r, y - r, x + r, y + r))
-    }
-    return path
-}
-
-/** Draws the paper face (stock colour, top-left light, grain, gum) and rules in dp space. */
-private fun DrawScope.drawPaperFace(colors: PaperPalette, stock: Stock, rules: RuleKind, wDp: Float, hDp: Float, grain: Path) {
-    val rr = 1f
-    val path = Path().apply {
-        addRoundRect(RoundRect(Rect(0.5f, 0.5f, wDp - 0.5f, hDp - 0.5f), CornerRadius(rr, rr)))
-    }
-    clipPath(path) {
-        drawRect(stock.color(colors), topLeft = Offset.Zero, size = Size(wDp, hDp))
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color.White.copy(alpha = if (colors.dark) 0.045f else 0.38f), Color.Transparent, colors.Umber.copy(alpha = 0.035f)),
-                start = Offset.Zero,
-                end = Offset(wDp, hDp),
-            ),
-            topLeft = Offset.Zero,
-            size = Size(wDp, hDp),
-        )
-        if (stock.gum) {
-            val gh = min(22f, hDp * 0.2f)
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(colors.OrangeText.copy(alpha = 0.10f), colors.OrangeText.copy(alpha = 0f)),
-                    startY = 0f,
-                    endY = gh,
-                ),
-                topLeft = Offset.Zero,
-                size = Size(wDp, gh),
-            )
-        }
-    }
-    drawPath(grain, colors.Ink.copy(alpha = 0.035f))
-    drawRules(colors, rules, wDp, hDp)
-}
-
-private fun DrawScope.drawRules(colors: PaperPalette, kind: RuleKind, wDp: Float, hDp: Float) {
-    when (kind) {
-        RuleKind.None, RuleKind.RuledHand -> Unit
-        RuleKind.Ruled, RuleKind.Pad, RuleKind.Index -> {
-            val pitch = if (kind == RuleKind.Ruled) 28f else 30f
-            val first = when (kind) {
-                RuleKind.Ruled -> 44f
-                RuleKind.Pad -> 40f
-                else -> 79f
-            }
-            val ruleColor = if (kind == RuleKind.Pad) colors.PadRule else colors.RuleBlue.copy(alpha = 0.82f)
-            val red = colors.RuleRed.copy(alpha = 0.88f)
-            if (kind == RuleKind.Ruled) {
-                drawLine(red, Offset(44f, 0f), Offset(44f, hDp), strokeWidth = 1.2f)
-            }
-            if (kind == RuleKind.Index) {
-                drawLine(red, Offset(0f, 50f), Offset(wDp, 50f), strokeWidth = 1.2f)
-            }
-            var y = first
-            while (y < hDp - 4f) {
-                drawLine(ruleColor, Offset(8f, y), Offset(wDp - 8f, y), strokeWidth = 0.9f)
-                y += pitch
-            }
-        }
-        RuleKind.Graph -> {
-            val fine = colors.CheckRule.copy(alpha = 0.16f)
-            val bold = colors.CheckRule.copy(alpha = 0.24f)
-            var x = 0f
-            while (x < wDp) {
-                drawLine(if ((x / 16f).toInt() % 4 == 0) bold else fine, Offset(x, 0f), Offset(x, hDp), strokeWidth = 1f)
-                x += 16f
-            }
-            var y = 0f
-            while (y < hDp) {
-                drawLine(if ((y / 16f).toInt() % 4 == 0) bold else fine, Offset(0f, y), Offset(wDp, y), strokeWidth = 1f)
-                y += 16f
-            }
-        }
-        RuleKind.Dots -> {
-            var y = 10f
-            while (y < hDp) {
-                var x = 10f
-                while (x < wDp) {
-                    drawCircle(colors.PencilMark.copy(alpha = 0.8f), radius = 0.8f, center = Offset(x, y))
-                    x += 20f
-                }
-                y += 20f
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Paper composable (Looseleaf <Paper>)
-// ---------------------------------------------------------------------------------------------
-
-/**
- * A Looseleaf paper sheet: stock colour, optional ruled rules, hand-drawn outline (cut or torn
- * edge), deterministic tilt, layered shadow and optional tape. Decoration is drawn behind the
- * content and excluded from semantics; content is a normal BoxScope.
- */
+// Keep the existing sheet API while the experimental theme uses a shared glass surface.
 @Composable
 fun Paper(
     modifier: Modifier = Modifier,
@@ -299,83 +119,7 @@ fun Paper(
     outlineAlpha: Float = 0.13f,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val colors = LL
-    val deg = tilt ?: tiltFor(seed, stock.tiltMax)
-    Box(
-        modifier = modifier
-            .graphicsLayer { rotationZ = deg }
-            .shadow(
-                elevation = shadow.elevation,
-                shape = RoundedCornerShape(2.dp),
-                clip = false,
-                ambientColor = colors.Umber.copy(alpha = 0.55f),
-                spotColor = colors.Umber.copy(alpha = 0.55f),
-            )
-            .drawWithCache {
-                val wDp = size.width / density
-                val hDp = size.height / density
-                val inkLocal = buildSheetInk(colors, "$seed|sheet", wDp, hDp, stock, edge, outlineAlpha, false)
-                val grain = buildGrainPath(wDp, hDp, 20261221)
-                onDrawBehind {
-                    scale(density, density, pivot = Offset.Zero) {
-                        drawPaperFace(colors, stock, rules, wDp, hDp, grain)
-                        drawInk(inkLocal)
-                    }
-                }
-            },
-    ) {
-        content()
-        when (tape) {
-            TapePlacement.None -> Unit
-            TapePlacement.Top -> {
-                val stick = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (layTape) 0f else 1f) }
-                if (layTape) androidx.compose.runtime.LaunchedEffect(Unit) {
-                    stick.animateTo(1f, androidx.compose.animation.core.tween(320, delayMillis = 220))
-                }
-                Tape(
-                    modifier = Modifier.align(Alignment.TopCenter).offset(y = (-11).dp)
-                        .graphicsLayer {
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
-                            scaleX = stick.value
-                            rotationZ = -10f * (1f - stick.value)
-                        },
-                    length = 72.dp,
-                    height = 22.dp,
-                    angle = -2f,
-                    seed = "$seed|tape",
-                )
-            }
-            TapePlacement.Both -> {
-                Tape(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .offset(x = (-24).dp, y = (-8).dp),
-                    length = 72.dp,
-                    height = 22.dp,
-                    angle = -38f,
-                    seed = "$seed|tape-a",
-                )
-                Tape(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 24.dp, y = (-8).dp),
-                    length = 72.dp,
-                    height = 22.dp,
-                    angle = 36f,
-                    seed = "$seed|tape-b",
-                )
-            }
-            TapePlacement.Corner -> Tape(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = (-24).dp, y = (-8).dp),
-                length = 72.dp,
-                height = 22.dp,
-                angle = -38f,
-                seed = "$seed|tape",
-            )
-        }
-    }
+    Box(modifier.glass(), content = content)
 }
 
 enum class TapePlacement { None, Top, Corner, Both }
@@ -484,55 +228,7 @@ fun Desk(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit
 
 /** Modifier form of the desk background for screens that own their root layout. */
 @Composable
-fun Modifier.desk(): Modifier {
-    val colors = LL
-    val brush = Brush.verticalGradient(listOf(colors.DeskLight, colors.Desk, colors.DeskDeep))
-    return this
-        .background(brush)
-        .drawWithCache {
-            val random = Random(20261221)
-            val dots = Path()
-            for (i in 0 until 160) {
-                val x = random.nextFloat() * size.width
-                val y = random.nextFloat() * size.height
-                val r = (0.4f + random.nextFloat() * 0.8f) * density
-                dots.addOval(Rect(x - r, y - r, x + r, y + r))
-            }
-            val fibres = Path()
-            for (i in 0 until 24) {
-                val x = random.nextFloat() * size.width
-                val y = random.nextFloat() * size.height
-                val len = (0.04f + random.nextFloat() * 0.1f) * size.width
-                fibres.moveTo(x, y)
-                fibres.lineTo(x + len, y + (random.nextFloat() - 0.5f) * 6f)
-            }
-            val stars = Path()
-            if (colors.dark) {
-                repeat(16) {
-                    val x = random.nextFloat() * size.width
-                    val y = random.nextFloat() * size.height
-                    val r = (1f + random.nextFloat() * 2f) * density
-                    stars.moveTo(x, y - r)
-                    stars.quadraticTo(x, y, x + r * .75f, y)
-                    stars.quadraticTo(x, y, x, y + r)
-                    stars.quadraticTo(x, y, x - r * .75f, y)
-                    stars.quadraticTo(x, y, x, y - r)
-                    stars.close()
-                }
-            }
-            val vignette = Brush.radialGradient(
-                colors = listOf(Color.Transparent, colors.Umber.copy(alpha = 0.08f)),
-                center = Offset(size.width * 0.5f, size.height * 0.4f),
-                radius = size.width * 1.15f,
-            )
-            onDrawBehind {
-                drawRect(brush = vignette)
-                drawPath(dots, colors.Ink.copy(alpha = 0.04f))
-                if (colors.dark) drawPath(stars, colors.Ink.copy(alpha = .42f))
-                else drawPath(fibres, Color.White.copy(alpha = 0.06f), style = Stroke(width = 1f))
-            }
-        }
-}
+fun Modifier.desk(): Modifier = skyline()
 
 // ---------------------------------------------------------------------------------------------
 // Button (port of src/lib/ink/recipes/button-ink.ts + components/ui/button.tsx)
@@ -636,49 +332,14 @@ fun LLButton(
 
 /** Draws the Looseleaf button ink at the composable's real size, in dp space. */
 internal fun DrawScope.drawButtonInk(colors: PaperPalette, seed: String, variant: ButtonVariant, enabled: Boolean, pill: Boolean, pressed: Boolean = false) {
-    val w = size.width / density
-    val h = size.height / density
-    val ink = Ink("button|$seed", dark = colors.dark)
-    val r = if (pill && variant != ButtonVariant.Link) min(h, w) / 2f - 0.5f else clampF(h * 0.09f, 2.5f, 4.4f)
-    val body = Geo.roundRectPoly(0.5f, 0.5f, w - 1f, h - 1f, r)
-    val small = min(w, h) < 30f || pill
-    val outlinePen = if (variant == ButtonVariant.Destructive) "redfelt" else "ink"
-    if (variant == ButtonVariant.Outline) ink.poly(body, colors.Slip, 0.9f, BlendMode.SrcOver)
-    if (variant == ButtonVariant.Default) {
-        if (small) ink.blobFill(body, colors.Marker, 0.9f) else ink.solidFill(roughPoly(body, ink.next("band"), 0.1f, 4f), colors.Marker, 0.84f)
-    } else if (variant == ButtonVariant.Secondary) {
-        if (small) ink.blobFill(body, colors.Hi, 0.85f) else ink.solidFill(roughPoly(body, ink.next("band"), 0.1f, 4f), colors.Hi, 0.8f)
-    } else if (variant == ButtonVariant.Destructive) {
-        if (small) ink.blobFill(body, colors.Red, 0.97f) else ink.solidFill(roughPoly(body, ink.next("band"), 0.1f, 4f), colors.Red, 0.97f)
+    val paint = when (variant) {
+        ButtonVariant.Default -> colors.Marker
+        ButtonVariant.Destructive -> colors.Red
+        ButtonVariant.Secondary -> colors.Hi
+        ButtonVariant.Outline -> colors.Paper
+        else -> if (pressed) colors.Ink.copy(.09f) else Color.Transparent
     }
-    if (variant == ButtonVariant.Link) {
-        val y = h / 2f + 16f * 0.56f
-        ink.underline(w * 0.1f, y, w * 0.8f, "blue.fine")
-    } else if (variant != ButtonVariant.Ghost) {
-        ink.box(0f, 0f, w, h, outlinePen, corner = r, o = StrokeOpts(width = 1f))
-    }
-    if (pressed && enabled) {
-        when (variant) {
-            ButtonVariant.Ghost -> ink.highlight(6f, h * 0.22f, w - 12f, h * 0.56f)
-            ButtonVariant.Link -> ink.underline(w * 0.06f, h / 2f + 16f * 0.56f + 0.5f, w * 0.88f, "blue.brush")
-            ButtonVariant.Outline -> ink.wash(body, colors.Hi, 0.5f)
-            else -> ink.poly(body, colors.Marker, if (variant == ButtonVariant.Destructive) 0.18f else 0.34f, BlendMode.Multiply)
-        }
-    }
-    if (enabled && variant != ButtonVariant.Ghost && variant != ButtonVariant.Link) {
-        // Looseleaf's "drop" line under the button (a hand-drawn contact shadow).
-        val d = 3.6f + h / 40f
-        val drop = Shapes.chain(
-            listOf(Pt(r + d + 2f, h + d), Pt(w + d, h + d), Pt(w + d, r + d + 2f)),
-            listOf(0.25f, -0.2f),
-            max(2.5f, r + 1f),
-            ink.next("drop"),
-        )
-        ink.stroke(drop, "ink.fine", StrokeOpts(width = 1.35f, simple = w > 360f, start = "soft", end = "soft", wobble = 0.25f))
-    }
-    scale(density, density, pivot = Offset.Zero) {
-        drawInk(ink)
-    }
+    drawRoundRect(paint, cornerRadius = CornerRadius(size.height / 2))
 }
 
 private fun clampF(v: Float, a: Float, b: Float): Float = if (v < a) a else if (v > b) b else v
@@ -868,66 +529,15 @@ fun LLSwitch(
     modifier: Modifier = Modifier,
     seed: String = "switch",
 ) {
-    val colors = LL
-    val slide by animateFloatAsState(if (checked) 1f else 0f, label = "switch_slide")
-    Box(
-        modifier = modifier
-            .height(24.dp)
-            .width(44.dp)
-            .drawWithCache {
-                val w = size.width / density
-                val h = size.height / density
-                val ink = Ink("switch|$seed", dark = colors.dark)
-                val r = h / 2f
-                val body = Geo.pillPoly(0.5f, 0.5f, w - 1f, h - 1f)
-                ink.poly(body, colors.Slip, 0.85f, BlendMode.SrcOver)
-                if (checked) ink.solidFill(body, colors.Marker, 0.94f)
-                val pts = ArrayList<Pt>()
-                pts.add(Pt(w / 2f, 0.5f))
-                fun end(cx: Float, a0: Float) {
-                    for (i in 0..12) {
-                        val a = a0 + (i / 12f) * PI.toFloat()
-                        pts.add(Pt(cx + cos(a) * r, 0.5f + r + sin(a) * r))
-                    }
-                }
-                end(w - 0.5f - r, -PI.toFloat() / 2f)
-                end(0.5f + r, PI.toFloat() / 2f)
-                pts.add(Pt(w / 2f + min(3f, w * 0.08f), 0.5f))
-                ink.stroke(pts, "ink", StrokeOpts(simple = true, poly = true, wobble = 0.1f))
-                onDrawBehind {
-                    scale(density, density, pivot = Offset.Zero) { drawInk(ink) }
-                }
-            }
-            .then(if (onCheckedChange == null) Modifier else Modifier.toggleable(
-                value = checked,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            )),
-    ) {
-        // Thumb
-        Box(
-            modifier = Modifier
-                .offset { androidx.compose.ui.unit.IntOffset((2.dp + 20.dp * slide).roundToPx(), 2.dp.roundToPx()) }
-                .size(20.dp)
-                .drawWithCache {
-                    val d = size.minDimension / density
-                    val c = d / 2f
-                    val rad = c - 0.8f
-                    val ink = Ink("thumb|$seed", dark = colors.dark)
-                    val disc = List(24) { i ->
-                        val a = (i / 24f) * 2f * PI.toFloat()
-                        Pt(c + cos(a) * (rad + 0.4f), c + sin(a) * (rad + 0.4f))
-                    }
-                    ink.poly(disc, colors.Slip, 1f, BlendMode.SrcOver)
-                    ink.loop(c, c, rad, rad, "ink", clean = true, o = StrokeOpts(simple = true))
-                    onDrawBehind {
-                        scale(density, density, pivot = Offset.Zero) { drawInk(ink) }
-                    }
-                },
-        )
-    }
+    val active = LL.MarkerText
+    androidx.compose.material3.Switch(
+        checked = checked, onCheckedChange = onCheckedChange, modifier = modifier,
+        colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedTrackColor = active, checkedThumbColor = LL.Paper,
+            uncheckedThumbColor = LL.PencilText, uncheckedTrackColor = LL.PaperShade,
+            uncheckedBorderColor = LL.Divider,
+        ),
+    )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -940,25 +550,7 @@ fun LLSeparator(
     seed: String = "sep",
     alpha: Float = 0.25f,
 ) {
-    val colors = LL
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(2.dp)
-            .drawWithCache {
-                val w = size.width / density
-                val ink = Ink("sep|$seed", dark = colors.dark)
-                val rng = ink.next("line")
-                val pts = ArrayList<Pt>()
-                for (i in 0..18) {
-                    pts.add(Pt(w * i / 18f, 1f + rng.gauss(0f, 0.35f)))
-                }
-                ink.stroke(pts, "pencil", StrokeOpts(alpha = alpha, simple = true, wobble = 0.3f))
-                onDrawBehind {
-                    scale(density, density, pivot = Offset.Zero) { drawInk(ink) }
-                }
-            },
-    )
+    Box(modifier.fillMaxWidth().height(1.dp).background(LL.Divider.copy(alpha = alpha * .45f)))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1013,20 +605,6 @@ fun IndexCard(
 // ---------------------------------------------------------------------------------------------
 
 /** Draws the Looseleaf input-group frame (a rounded field frame with an optional rule edge). */
-private fun DrawScope.drawInputGroupFrame(colors: PaperPalette, w: Float, h: Float, seed: String, focused: Boolean) {
-    val frame = Ink("input-group|$seed", dark = colors.dark)
-    val r = clampF(min(w, h) * 0.08f, 2f, 4f)
-    val body = Geo.roundRectPoly(1.5f, 1.5f, w - 3f, h - 3f, r)
-    frame.poly(body, colors.Slip, 0.7f, BlendMode.SrcOver)
-    frame.box(0f, 0f, w, h, "pencil", corner = r, o = StrokeOpts(width = 1.15f))
-    if (focused) frame.focusRing(0f, 0f, w, h, corner = r)
-    scale(density, density, pivot = Offset.Zero) { drawInk(frame) }
-}
-
-/**
- * Looseleaf InputGroup: a hand-drawn field frame with a leading icon and optional trailing
- * addon (e.g. a clear button). The text control itself is borderless and handed to [inner].
- */
 @Composable
 fun LLInputGroup(
     value: String,
@@ -1042,7 +620,6 @@ fun LLInputGroup(
 ) {
     val colors = LL
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -1056,11 +633,7 @@ fun LLInputGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(height)
-                    .drawWithCache {
-                        val w = size.width / density
-                        val h = size.height / density
-                        onDrawBehind { drawInputGroupFrame(colors, w, h, seed, focused) }
-                    }
+                    .glass(18.dp)
                     .padding(start = if (leadingIcon != null) 12.dp else 0.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1117,26 +690,7 @@ fun LLDialog(
                 shadow = ShadowKind.Paper,
             ) {
                 Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp), content = content)
-                if (dangerTape) {
-                    Tape(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .offset(x = (-20).dp, y = (-8).dp),
-                        length = 68.dp,
-                        height = 20.dp,
-                        angle = -38f,
-                        seed = "$seed|hz-a",
-                    )
-                    Tape(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 20.dp, y = (-8).dp),
-                        length = 68.dp,
-                        height = 20.dp,
-                        angle = 36f,
-                        seed = "$seed|hz-b",
-                    )
-                }
+
             }
         }
     }
@@ -1214,32 +768,10 @@ fun LLRadio(
     modifier: Modifier = Modifier,
     seed: String = "radio",
 ) {
-    val colors = LL
-    Box(
-        modifier = modifier
-            .size(22.dp)
-            .drawWithCache {
-                val s = size.minDimension / density
-                val c = s / 2f
-                val r = s / 2f - 1f
-                val ink = Ink("radio|$seed|$selected", dark = colors.dark)
-                val disc = List(24) { i ->
-                    val a = (i / 24f) * 2f * PI.toFloat()
-                    Pt(c + cos(a) * r, c + sin(a) * r)
-                }
-                ink.poly(disc, colors.Slip, 0.85f, BlendMode.SrcOver)
-                if (selected) {
-                    val dotR = clampF(r * 0.68f, 2.6f, 14f)
-                    val dot = List(20) { i ->
-                        val a = (i / 20f) * 2f * PI.toFloat()
-                        Pt(c + cos(a) * dotR, c + sin(a) * dotR)
-                    }
-                    ink.blobFill(dot, colors.Marker, 0.88f)
-                }
-                ink.loop(c, c, r, r, "ink", clean = true, o = StrokeOpts(width = 1.1f, simple = true))
-                onDrawBehind {
-                    scale(density, density, pivot = Offset.Zero) { drawInk(ink) }
-                }
-            },
+    androidx.compose.material3.RadioButton(
+        selected, onClick = null, modifier = modifier,
+        colors = androidx.compose.material3.RadioButtonDefaults.colors(
+            selectedColor = LL.MarkerText, unselectedColor = LL.PencilText,
+        ),
     )
 }

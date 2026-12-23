@@ -2,13 +2,17 @@
 
 Android 离线语音便签。点击录音即可实时转写，结束时保存到本机。支持搜索、编辑、复制和可选的 WAV 回放。应用不申请 `INTERNET` 权限。
 
-| 首页 | 实时录音 | 短便签 | 本地 AI 标题 |
-| --- | --- | --- | --- |
-| ![首页](docs/screenshots/ui-cassette-home.png) | ![录音](docs/screenshots/ui-cassette-recording.png) | ![短便签](docs/screenshots/ui-note-short.png) | ![长便签](docs/screenshots/ui-note-ai-title.png) |
+| Fairy · 白昼 | Jinni · 夜晚 | 实时录音 |
+| --- | --- | --- |
+| ![白昼](docs/screenshots/fairy.png) | ![夜晚](docs/screenshots/jinni.png) | ![录音](docs/screenshots/listening.png) |
 
 ## 日夜切换
 
-点击首页磁带上方的日期或日月图标，就能在浅色和[深色](docs/screenshots/ui-cassette-night.png)之间切换。默认跟随系统，手动切换后记住选择。要恢复自动切换，请到「设置 → 外观 → 跟随系统」。关闭系统动画时，主题直接切换。
+点首页右上方的日月图标切换角色和场景。默认跟随系统，手动切换后记住选择。到「设置 → 外观 → 跟随系统」可恢复自动切换。关闭系统动画时，主题直接切换。
+
+点人物可以换一句预设问候。进入录音时，人物留在原位，转写面板从下方展开。只有点击「开始录音」并授权后才采集声音。人物不会生成聊天回复。录音时，光环和波形会随音量变化。
+
+Fairy–Jinni 是正式界面，使用项目提供的两张角色二创插画和生成的天台背景。公开发布前请确认插画的使用与分发授权。
 
 ## 录音与恢复
 
