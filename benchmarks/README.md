@@ -1,5 +1,7 @@
 # 语音模型评测与测试数据
 
+[长文本标点与漏字对照实验](results/punctuation/README.md)包含 Android 四组回放、逐窗文本、离线标点评分和双阶段验证。
+
 **结论与选型建议见 [`docs/MODEL_REPORT.md`](../docs/MODEL_REPORT.md)**；模型文件获取见 [`models/README.md`](models/README.md)；测试音频来源见 [`audio/SOURCES.md`](audio/SOURCES.md)。
 
 所有测试音频均为真实人声录音；中英混合片段是两段真实录音的拼接，不是自然语码转换（见 SOURCES）。

@@ -10,7 +10,10 @@ import org.junit.Test
 
 class SenseVoiceTranscriptAssemblerTest {
     private val tokens = SenseVoiceTokens(
-        mapOf(1 to "▁你", 2 to "▁好", 3 to "▁世", 4 to "▁界", 5 to "▁hello", 6 to "▁world"),
+        mapOf(
+            1 to "▁你", 2 to "▁好", 3 to "▁世", 4 to "▁界", 5 to "▁hello", 6 to "▁world",
+            7 to "识", 8 to "别", 9 to "率",
+        ),
     )
     private val decoder = SenseVoiceDecoder(tokens)
     private val config = AsrEngineConfig()
@@ -137,6 +140,22 @@ class SenseVoiceTranscriptAssemblerTest {
         val final = assembler.finish(null)
         assertEquals("你好世界hello world", final.confirmedText)
         assertEquals("", final.partialText)
+    }
+
+    @Test
+    fun repeatedWordAcrossCutoff_isPreservedWhenBothWindowsHearItTwice() {
+        val words = arrayOf(token(7, 3.04), token(8, 3.22), token(7, 3.40), token(8, 3.58), token(9, 3.76))
+        assembler.accept(window(0.3, 4.0, *words))
+        val tick = assembler.accept(window(1.3, 5.0, *words))
+        assertEquals("识别", tick.confirmedText)
+        assertEquals("识别率", tick.partialText)
+        assertEquals("识别识别率", assembler.finish(null).text)
+    }
+
+    @Test
+    fun immediateRepetitionInOneWindow_isPreserved() {
+        assembler.accept(window(0.0, 1.0, token(1, 0.24), token(1, 0.36), token(2, 0.54)))
+        assertEquals("你你好", assembler.finish(null).text)
     }
 
     @Test

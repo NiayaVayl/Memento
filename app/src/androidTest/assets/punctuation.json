@@ -1,0 +1,11 @@
+[
+  {"id":"paced", "clips":["zh_05","zh_24","zh_14"], "gapMs":120, "paced":true},
+  {"id":"long", "clips":["zh_15","zh_17","zh_28","zh_23"], "gapMs":0},
+  {"id":"fast", "clips":["zh_18","zh_20","zh_04","zh_08"], "gapMs":0},
+  {"id":"pause", "clips":["zh_05","zh_24","zh_14"], "gapMs":1200},
+  {"id":"repeat", "clips":["zh_02","zh_01","zh_30","zh_02"], "gapMs":80},
+  {"id":"names", "clips":["zh_06","zh_09","zh_10","zh_11"], "gapMs":240},
+  {"id":"mixed", "clips":["zh_03","zh_07","zh_12","zh_13","zh_19"], "gapMs":160},
+  {"id":"heldout", "clips":["zh_16","zh_21","zh_22","zh_25","zh_26","zh_27","zh_29"], "gapMs":320},
+  {"id":"spoken", "clips":["cs_01","cs_05","cs_16","cs_19"], "gapMs":80}
+]
