@@ -1,7 +1,7 @@
 package com.memento.data.repository
 
 import com.memento.data.dao.NoteDao
-import com.memento.data.entity.NoteEntity
+import com.memento.data.entity.IndexedNote
 import com.memento.domain.model.Note
 import com.memento.domain.repository.NoteRepository
 import kotlinx.coroutines.flow.Flow
@@ -22,20 +22,28 @@ class NoteRepositoryImpl(
     private val audioDirectory: File? = null,
 ) : NoteRepository {
     override fun observeNotes(): Flow<List<Note>> =
-        dao.observeAll().map { entities -> entities.map(NoteEntity::toDomain) }
+        dao.observeAll().map { entities -> entities.map(IndexedNote::toDomain) }
 
     override fun observeRecentNotes(limit: Int): Flow<List<Note>> {
         require(limit > 0) { "limit must be positive" }
-        return dao.observeRecent(limit).map { entities -> entities.map(NoteEntity::toDomain) }
+        return dao.observeRecent(limit).map { entities -> entities.map(IndexedNote::toDomain) }
     }
 
     override fun observeNote(id: Long): Flow<Note?> =
         dao.observeById(id).map { it?.toDomain() }
 
     override fun observeNotesMatching(query: String): Flow<List<Note>> =
-        dao.observeSearch(query.trim()).map { entities -> entities.map(NoteEntity::toDomain) }
+        dao.observeSearch(query.trim()).map { entities -> entities.map(IndexedNote::toDomain) }
 
-    override suspend fun getNote(id: Long): Note? = dao.getById(id)?.toDomain()
+    override fun observeKeyword(term: String): Flow<List<Note>> =
+        dao.byKeyword(term).map { rows -> rows.map(IndexedNote::toDomain) }
+
+    override fun observeRelated(id: Long): Flow<List<Note>> =
+        dao.relatedIds(id).map { ids -> ids.mapNotNull { getNote(it) } }
+
+    override suspend fun getNote(id: Long): Note? = dao.indexed(id)?.toDomain()
+
+    override suspend fun findRecording(path: String): Note? = dao.findRecording(path)?.toDomain()
 
     override suspend fun insertNote(note: Note): Long = dao.insert(note.toEntity())
 

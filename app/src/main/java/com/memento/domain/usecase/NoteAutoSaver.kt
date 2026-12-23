@@ -93,6 +93,7 @@ class NoteAutoSaver(
                 val newId = repository.insertNote(
                     Note(
                         title = title,
+                        manual = title == RecoverRecordings.RECOVERED_TITLE,
                         content = content,
                         audioPath = audioPath,
                         createdAt = timestamp,
@@ -111,7 +112,7 @@ class NoteAutoSaver(
                 }
                 val updated = existing.copy(
                     title = title,
-                    aiTitle = null,
+                    manual = title == RecoverRecordings.RECOVERED_TITLE,
                     content = content,
                     audioPath = audioPath ?: existing.audioPath,
                     updatedAt = timestamp,

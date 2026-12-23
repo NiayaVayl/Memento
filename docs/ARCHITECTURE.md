@@ -4,7 +4,7 @@
 
 ## 导航和职责
 
-`MainActivity` 加载 `MementoApp`，由 `AppDataContainer` 提供数据库、便签仓库、标题提炼服务和录音偏好。页面通过 `StateFlow` 观察状态。
+`MainActivity` 加载 `MementoApp`，由 `AppDataContainer` 提供数据库、便签仓库、关键词索引器和录音偏好。页面通过 `StateFlow` 观察状态。
 
 | 路由 | 职责 |
 | --- | --- |
@@ -12,19 +12,20 @@
 | `recording` | 权限、录音、转写、停止与保存 |
 | `note/{noteId}` | 编辑、回放、复制、删除 |
 | `history` | 按创建日期分组 |
-| `search` | 搜索标题与正文，高亮关键词 |
+| `search` | 搜索标题、正文和关键词，支持 #标签 精确筛选 |
 | `settings` | 识别语言、保留录音、清空数据、隐私与版本 |
 
-`presentation` 组织页面与 ViewModel，`core/designsystem` 提供主题、纸张、图标和交互组件。`domain` 定义模型、仓库接口与用例，`data` 实现本地存储和语义提炼。
+`presentation` 组织页面与 ViewModel，`core/designsystem` 提供日夜主题、角色立绘、玻璃面板和交互组件。首页和录音页共用导航层背后的 `CompanionStage`。`domain` 定义模型、仓库接口与用例，`data` 实现本地存储和语义提炼。
 
 ## 从录音到便签
 
 1. `speech/audio` 用 AudioRecord 采集 16 kHz 单声道 PCM16。录音页根据音量刷新波形。开启保留录音后，应用还会写入 WAV。
 2. `RecordingViewModel` 把音频块按顺序送入[语音引擎](MODEL_INTEGRATION.md)。识别结果分为已确认文字和临时文字，只有前者进入周期性草稿。
-3. `NoteAutoSaver` 在一次录音中复用同一个便签 ID。停止时完成识别并保存，随后进入详情。异常中断时尽量保留已确认文字。
-4. `NoteDetailViewModel` 在编辑暂停 450 ms 后保存，返回前刷新最新内容。语义提炼在后台独立执行，不延迟保存。
-5. Room 的观察流更新首页、历史和搜索。标题缓存、写入条件及清理规则见[数据库说明](DATABASE_SCHEMA.md)。
+3. 暂停标记排在已采集音频之后。消费到标记时只结束当前识别段一次，并触发草稿保存。续录收到首个音频块后才开新段。停止会等队列和正在写入的草稿处理完毕，再保存最终结果。
+4. `NoteAutoSaver` 在一次录音中复用同一个便签 ID。暂停期间已保存且未变化的草稿跳过重复写入，写入失败则按 1.5 秒间隔重试。最终保存失败时释放识别模型，保留转写结果和可用的 WAV 路径供用户重试。
+5. `NoteDetailViewModel` 在编辑暂停 450 ms 后保存。新输入只取消等待中的计时，已开始的写入与删除通过互斥锁依次执行。返回时立即尝试保存，失败时保留草稿并提示用户。后台索引更新不会覆盖未保存的编辑。
+6. Room 的观察流更新首页、历史和搜索。[离线索引](KEYWORD_INDEX.md)的存储、写入条件及清理规则见[数据库说明](DATABASE_SCHEMA.md)。
 
 ## 本地资源
 
-模型位于 `.tools/models/`，由 `syncAsrAssets` 复制到构建目录。测试录音位于 `app/src/androidTest/assets/`，仅供测试包使用。字体和相关许可位于 `app/src/main/res/font/` 与 `app/src/main/assets/licenses/`。
+模型位于 `.tools/models/`，由 `syncAsrAssets` 复制到构建目录。测试录音位于 `app/src/androidTest/assets/`，仅供测试包使用。界面使用系统字体。第三方许可位于 `app/src/main/assets/licenses/`。

@@ -128,7 +128,8 @@ class Phase11FirstOutputLatencyAndroidTest {
             SenseVoiceAndroidRuntime.isModelBundled(targetContext),
         )
         val clips = selectClips()
-        val earlyCandidates = listOf(0, 500)
+        val earlyCandidates = listOf(0, AsrEngineConfig.SPEECH_PREVIEW_MS)
+        val baseline = mutableMapOf<String, String>()
         for (earlyMs in earlyCandidates) {
             val config = AsrEngineConfig(earlyFirstWindowMs = earlyMs)
             val engine = withTimeout(240_000) {
@@ -151,9 +152,13 @@ class Phase11FirstOutputLatencyAndroidTest {
                     var firstText = ""
                     var lastWindowCount = 0
                     var firstInferenceMs = -1L
-                    withTimeout(180_000) {
+                    val final = withTimeout(180_000) {
                         while (offset < audio.size) {
                             val end = minOf(offset + CHUNK_SAMPLES, audio.size)
+                            // Deliver each chunk only after its last sample has been captured.
+                            val due = sessionStart + end * 1_000L / SAMPLE_RATE
+                            val waitMs = due - SystemClock.elapsedRealtime()
+                            if (waitMs > 0) SystemClock.sleep(waitMs)
                             val result = engine.acceptAudio(audio.copyOfRange(offset, end))
                             fedSamples += end - offset
                             val windowCount = engine.performance.value.windowCount
@@ -167,13 +172,12 @@ class Phase11FirstOutputLatencyAndroidTest {
                                 firstText = result.text
                             }
                             offset = end
-                            // Pace delivery to the audio clock (chunk = 20 ms at 16 kHz).
-                            val due = sessionStart + fedSamples * 1_000L / SAMPLE_RATE
-                            val waitMs = due - SystemClock.elapsedRealtime()
-                            if (waitMs > 0) SystemClock.sleep(waitMs)
                         }
                         engine.finishSession()
                     }
+                    assertTrue("Missing output for ${clip.id}", firstWallMs >= 0 && final.text.isNotBlank())
+                    if (earlyMs == 0) baseline[clip.id] = final.text
+                    else org.junit.Assert.assertEquals(clip.id, baseline.getValue(clip.id), final.text)
                     wallLatencies += firstWallMs
                     audioLatencies += firstAudioMs
                     firstTexts += firstText

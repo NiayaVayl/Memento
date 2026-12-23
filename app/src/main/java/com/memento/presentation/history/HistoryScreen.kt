@@ -3,14 +3,14 @@ package com.memento.presentation.history
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,8 +18,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.memento.app.R
 import com.memento.core.common.TestTags
-import com.memento.core.designsystem.component.deskSurface
 import com.memento.core.designsystem.component.MarkerHeading
+import com.memento.core.designsystem.component.skyline
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.domain.model.HistoryGroup
 import com.memento.domain.model.HistorySection
@@ -29,6 +29,7 @@ import com.memento.presentation.common.NoteCard
 
 @Composable
 fun HistoryScreen(
+    onKeyword: (String) -> Unit,
     groups: List<HistoryGroup>,
     onNoteClick: (Long) -> Unit,
     onBack: () -> Unit,
@@ -37,7 +38,7 @@ fun HistoryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .deskSurface()
+            .skyline()
             .systemBarsPadding()
             .testTag(TestTags.HISTORY_SCREEN),
     ) {
@@ -78,6 +79,7 @@ fun HistoryScreen(
                         NoteCard(
                             note = note,
                             onClick = { onNoteClick(note.id) },
+                            onKeyword = onKeyword,
                             testTag = TestTags.historyNoteItem(note.id),
                             timestampMs = note.createdAt,
                         )

@@ -1,24 +1,26 @@
 package com.memento.presentation.note
 
-import android.content.ClipboardManager
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.media.MediaPlayer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,10 +39,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -51,24 +53,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memento.app.R
 import com.memento.core.common.TestTags
-import com.memento.core.designsystem.component.deskSurface
+import com.memento.core.designsystem.component.GlassAlertDialog
+import com.memento.core.designsystem.component.GlassPanel
+import com.memento.core.designsystem.component.GlassSeparator
+import com.memento.core.designsystem.component.MementoIcon
 import com.memento.core.designsystem.component.MementoIconButton
-import com.memento.core.designsystem.looseleaf.LL
-import com.memento.core.designsystem.looseleaf.LLAlertDialog
-import com.memento.core.designsystem.looseleaf.LLSeparator
-import com.memento.core.designsystem.looseleaf.LooseleafIcon
-import com.memento.core.designsystem.looseleaf.Paper
-import com.memento.core.designsystem.looseleaf.ShadowKind
-import com.memento.core.designsystem.looseleaf.Stock
-import com.memento.core.designsystem.looseleaf.TapePlacement
+import com.memento.core.designsystem.component.skyline
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.domain.usecase.NoteTitleGenerator
+import com.memento.presentation.common.KeywordChips
 import com.memento.presentation.common.EmptyState
+import com.memento.presentation.common.MementoTopBar
 import com.memento.presentation.common.formatDuration
 import com.memento.presentation.common.formatFullDateTime
-import com.memento.presentation.common.MementoTopBar
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,17 +75,22 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun NoteDetailScreen(
+    onKeyword: (String) -> Unit,
+    onRelated: (Long) -> Unit,
     viewModel: NoteDetailViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    paperMotion: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val heading = remember(state.manualTitle, state.aiTitle, state.content) {
-        state.manualTitle ?: state.aiTitle ?: NoteTitleGenerator.automaticHeading(state.content)
-    }
+    val heading = state.manualTitle
+    var editingTitle by rememberSaveable { mutableStateOf(false) }
+    val related by viewModel.related.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
     var playingAudio by remember { mutableStateOf(false) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
@@ -136,9 +140,17 @@ fun NoteDetailScreen(
     }
 
     fun handleBack() {
-        scope.launch {
-            viewModel.flushPendingSave()
-            withContext(Dispatchers.Main.immediate) { onBack() }
+        if (leaving) return
+        leaving = true
+        // Keep navigation on the main thread after Room suspends the save.
+        scope.launch(Dispatchers.Main.immediate) {
+            if (viewModel.flushPendingSave()) {
+                onBack()
+            } else {
+                leaving = false
+                // A newer edit may also have arrived while the write was in flight.
+                showDiscardDialog = viewModel.uiState.value.saveError != null
+            }
         }
     }
 
@@ -159,7 +171,7 @@ fun NoteDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .deskSurface()
+            .skyline()
             .systemBarsPadding()
             .imePadding()
             .testTag(TestTags.NOTE_DETAIL_SCREEN),
@@ -186,11 +198,7 @@ fun NoteDetailScreen(
             },
         )
         when {
-            state.isLoading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MementoColors.AccentDeep)
-            }
-
-            state.notFound -> Box(
+            state.notFound && !state.isLoading -> Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = MementoDimens.ScreenHorizontal, vertical = MementoDimens.Space24),
@@ -202,17 +210,26 @@ fun NoteDetailScreen(
                 )
             }
 
-            else -> Paper(
+            else -> GlassPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = MementoDimens.ScreenHorizontal, vertical = MementoDimens.Space8)
+                    .then(paperMotion)
                     .testTag(TestTags.NOTE_PAPER),
-                stock = Stock.Paper,
-                seed = "note-detail",
-                tilt = 0f,
-                shadow = ShadowKind.Paper,
-                tape = TapePlacement.Top,
             ) {
+                // Keep the destination sheet mounted from the first transition frame, even
+                // while Room is opening. Quick reads should never flash a loading spinner.
+                if (state.isLoading) {
+                    var slow by remember { mutableStateOf(false) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        kotlinx.coroutines.delay(500)
+                        slow = true
+                    }
+                    Box(Modifier.fillMaxWidth().height(162.dp), contentAlignment = Alignment.Center) {
+                        if (slow) CircularProgressIndicator(color = MementoColors.AccentDeep)
+                    }
+                    return@GlassPanel
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -268,8 +285,8 @@ fun NoteDetailScreen(
                                     .testTag(TestTags.NOTE_AUDIO_BUTTON),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                LooseleafIcon(
-                                    if (playingAudio) "square" else "play", size = 18.dp, tint = LL.OrangeText,
+                                MementoIcon(
+                                    if (playingAudio) R.drawable.ic_stop else R.drawable.ic_play, size = 18.dp, tint = MementoColors.OrangeText,
                                 )
                                 Spacer(Modifier.size(MementoDimens.Space8))
                                 Text(
@@ -282,12 +299,27 @@ fun NoteDetailScreen(
                             }
                         }
                     }
-                    if (heading != null) {
+                    KeywordChips(state.keywords) { term ->
+                        scope.launch { if (viewModel.flushPendingSave()) onKeyword(term) }
+                    }
+                    if (heading != null || editingTitle) {
                         PageField(
-                            heading, viewModel::onTitleChange, stringResource(R.string.note_title_hint),
+                            heading.orEmpty(),
+                            {
+                                editingTitle = true
+                                viewModel.onTitleChange(it)
+                            },
+                            stringResource(R.string.note_title_hint),
                             MementoTextStyles.NoteTitle, Modifier.testTag(TestTags.NOTE_TITLE_FIELD), title = true,
                         )
-                        LLSeparator(alpha = .5f)
+                        GlassSeparator(alpha = .5f)
+                    } else if (NoteTitleGenerator.isLong(state.content)) {
+                        Text(
+                            stringResource(R.string.add_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MementoColors.PencilText,
+                            modifier = Modifier.clickable { editingTitle = true }.padding(vertical = 10.dp),
+                        )
                     }
                     PageField(
                         state.content, viewModel::onContentChange, stringResource(R.string.note_content_hint),
@@ -298,7 +330,16 @@ fun NoteDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (!state.isSaving && state.saveError == null) {
-                            LooseleafIcon("check", size = 17.dp, tint = LL.Green)
+                            val check = remember { Animatable(0f) }
+                            androidx.compose.runtime.LaunchedEffect(Unit) {
+                                check.animateTo(1f, tween(230, delayMillis = 300))
+                            }
+                            MementoIcon(
+                                R.drawable.ic_check, size = 17.dp, tint = MementoColors.Green,
+                                modifier = Modifier.drawWithContent {
+                                    clipRect(right = size.width * check.value) { this@drawWithContent.drawContent() }
+                                },
+                            )
                             Spacer(Modifier.size(6.dp))
                         }
                         Text(
@@ -308,17 +349,49 @@ fun NoteDetailScreen(
                                 else -> stringResource(R.string.note_saved)
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (state.saveError != null) LL.Red else LL.PencilText,
+                            color = if (state.saveError != null) MementoColors.Red else MementoColors.PencilText,
                             modifier = Modifier.testTag(TestTags.NOTE_SAVE_STATUS),
                         )
+                    }
+                    if (state.keywords.isNotEmpty() && related.isNotEmpty()) {
+                        Spacer(Modifier.size(16.dp))
+                        GlassSeparator(alpha = .5f)
+                        Text(stringResource(R.string.related_notes), style = MaterialTheme.typography.labelMedium,
+                            color = MementoColors.PencilText, modifier = Modifier.padding(top = 14.dp))
+                        for (note in related) {
+                            Text(
+                                NoteTitleGenerator.visibleTitle(note) ?: note.content,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                color = MementoColors.AccentDeep,
+                                modifier = Modifier.fillMaxWidth().testTag("related-" + note.id).clickable {
+                                    scope.launch { if (viewModel.flushPendingSave()) onRelated(note.id) }
+                                }.padding(vertical = 12.dp),
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
+    if (showDiscardDialog && state.saveError != null) {
+        GlassAlertDialog(
+            title = stringResource(R.string.note_unsaved_title),
+            message = stringResource(R.string.note_unsaved_message),
+            confirmText = stringResource(R.string.note_discard),
+            dismissText = stringResource(R.string.note_keep_editing),
+            onConfirm = {
+                showDiscardDialog = false
+                onBack()
+            },
+            onDismiss = { showDiscardDialog = false },
+            danger = true,
+        )
+    }
+
     if (showDeleteDialog) {
-        LLAlertDialog(
+        GlassAlertDialog(
             title = stringResource(R.string.note_delete_title),
             message = stringResource(R.string.note_delete_message),
             confirmText = stringResource(R.string.note_delete_confirm),
@@ -346,7 +419,6 @@ fun NoteDetailScreen(
             onDismiss = { showDeleteDialog = false },
             danger = true,
             confirmTestTag = TestTags.NOTE_DELETE_CONFIRM,
-            seed = "note-delete-dialog",
         )
     }
 }
@@ -363,24 +435,15 @@ private fun PageField(
     BasicTextField(
         value = value,
         onValueChange = onChange,
-        textStyle = style.copy(color = LL.Ink),
-        cursorBrush = SolidColor(LL.Focus),
+        textStyle = style.copy(color = MementoColors.Ink),
+        cursorBrush = SolidColor(MementoColors.Focus),
         minLines = if (title) 1 else 2,
         keyboardOptions = if (title) KeyboardOptions(imeAction = ImeAction.Next) else KeyboardOptions.Default,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .drawBehind {
-                if (!title) {
-                    val pitch = style.lineHeight.toPx()
-                    var y = 10.dp.toPx() + pitch
-                    while (y < size.height) {
-                        drawLine(LL.RuleBlue.copy(alpha = .52f), Offset(0f, y), Offset(size.width, y), 1f)
-                        y += pitch
-                    }
-                }
-            }.padding(vertical = 10.dp),
+            .padding(vertical = 10.dp),
         decorationBox = { editor ->
             Box {
-                if (value.isEmpty()) Text(hint, style = style, color = LL.PencilText)
+                if (value.isEmpty()) Text(hint, style = style, color = MementoColors.PencilText)
                 editor()
             }
         },

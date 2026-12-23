@@ -16,6 +16,12 @@ internal class SpeechGate(private var detector: VoiceDetector?) : AutoCloseable 
     private var previousHigh = false
     private var speaking = false
     private var lastVoiceEnd = 0L
+    private var analyzedUntil = 0L
+    private var voicedFrames = 0
+    // Don't preview the first few frames of a soft attack or a brief isolated sound.
+    val canPreview: Boolean get() = voicedFrames >= 6
+    var speechDetected = false
+        private set
 
     fun reset() {
         detector?.reset()
@@ -23,11 +29,17 @@ internal class SpeechGate(private var detector: VoiceDetector?) : AutoCloseable 
         previousHigh = false
         speaking = false
         lastVoiceEnd = 0L
+        analyzedUntil = 0L
+        voicedFrames = 0
+        speechDetected = false
     }
 
     fun needsDecode(samples: FloatArray, offset: Int, count: Int, start: Long, final: Boolean): Boolean {
-        var read = 0
-        while (read < count) {
+        // A preview may have consumed the beginning of this stride. Never feed those
+        // samples to the recurrent detector again, even when stopping at the preview.
+        var read = (analyzedUntil - start).toInt()
+        check(read in 0..count)
+        while (read < count || (final && filled > 0)) {
             val take = minOf(FRAME_SIZE - filled, count - read)
             samples.copyInto(frame, filled, offset + read, offset + read + take)
             filled += take
@@ -38,11 +50,16 @@ internal class SpeechGate(private var detector: VoiceDetector?) : AutoCloseable 
                 // Require two consecutive high frames to open, then keep softer syllables.
                 val high = probability >= 0.70f
                 speaking = if (speaking) probability >= 0.35f else high && previousHigh
-                if (speaking) lastVoiceEnd = start + read
+                if (speaking) {
+                    lastVoiceEnd = start + read
+                    voicedFrames++
+                }
                 previousHigh = high
                 filled = 0
             }
         }
+        analyzedUntil = start + count
+        speechDetected = lastVoiceEnd > start
         // Allow one last decode if the previous tick ended too close to the last syllable.
         return lastVoiceEnd > 0L && lastVoiceEnd + END_CONTEXT > start
     }

@@ -2,6 +2,7 @@ package com.memento.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.memento.core.common.TestTags
 import com.memento.data.database.AppDatabase
+import com.memento.data.title.KeywordIndexer
 import com.memento.data.repository.NoteRepositoryImpl
 import com.memento.domain.model.Note
 import kotlinx.coroutines.runBlocking
@@ -122,13 +124,13 @@ class MementoUiFlowTest {
             launch()
             composeRule.onNodeWithTag(TestTags.SETTINGS_BUTTON).performClick()
             waitForTag(TestTags.SETTINGS_SCREEN)
-            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).performScrollTo().assertIsDisplayed().performClick()
             waitForText("已开启")
             assertEquals(
                 true,
                 context.getSharedPreferences("memento_settings", 0).getBoolean("save_audio", false),
             )
-            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).performClick()
+            composeRule.onNodeWithTag(TestTags.SETTINGS_SAVE_AUDIO_ROW).performScrollTo().performClick()
             waitForText("已关闭")
             assertEquals(
                 false,
@@ -183,6 +185,28 @@ class MementoUiFlowTest {
     }
 
     @Test
+    fun interruptedAudioAppearsOnHomeAndOpensPlayableNote() {
+        val draft = com.memento.speech.audio.RecordingDraft.begin(java.io.File(context.filesDir, "audio"), "zh")
+        try {
+            writeValidWav(draft.file)
+            draft.release()
+            launch()
+            val label = context.getString(R.string.home_recovered_audio)
+            waitForText(label, 30)
+            val action = composeRule.onNodeWithText(label).assertIsDisplayed()
+            val header = composeRule.onNodeWithTag(TestTags.SETTINGS_BUTTON).getUnclippedBoundsInRoot()
+            assertTrue(action.getUnclippedBoundsInRoot().top >= header.bottom)
+            action.performClick()
+            waitForTag(TestTags.NOTE_AUDIO_BUTTON, 20)
+            composeRule.onNodeWithTag(TestTags.NOTE_AUDIO_BUTTON).assertIsDisplayed()
+            assertEquals(1, countRows())
+        } finally {
+            draft.complete()
+            draft.file.delete()
+        }
+    }
+
+    @Test
     fun homeHistoryAndSearchShowRealRows_andOpenDetail() {
         val now = System.currentTimeMillis()
         val (projectId, meetingId, oldId) = seed(
@@ -217,53 +241,71 @@ class MementoUiFlowTest {
         composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).assertTextContains("Discuss the API design")
     }
 
-    @Test
-    fun offlineSummaryRanksTopicsWithoutExplicitMarkers() {
-        val body = "下午去朋友家喝茶。周末露营需要防雨，帐篷要加防水布，下雨的露营装备得带齐，再准备一套干衣服。"
-        val id = seed(note("下午去朋友家喝茶", body)).single()
-        launch()
-        waitForTag(TestTags.noteItem(id))
-        composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
-        waitForTag(TestTags.NOTE_CONTENT_FIELD)
-        val db = AppDatabase.create(context).also { verifier = it }
-        composeRule.waitUntil(30_000) { runBlocking { db.noteDao().getById(id)?.aiTitle != null } }
-        val title = runBlocking { db.noteDao().getById(id)!!.aiTitle!! }
-        assertTrue(title, title.contains("露营") && title.contains("雨"))
-        waitForText(title)
-        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
-        waitForTag(TestTags.noteItem(id))
-        composeRule.onNodeWithTag(TestTags.noteItem(id)).assertTextContains(title)
-    }
-
-    @Test
-    fun offlineSummaryFindsLateDecisionAndRespectsManualEdits() {
-        val content = "上午开会聊了很久。原本打算周五发布，测试时发现了几处闪退。大家最后决定新版推迟到下周一发布，这周先集中修复问题。"
-        val expected = "新版推迟到下周一发布"
-        val id = seed(note("上午开会聊了很久", content)).single()
-        launch()
-        waitForTag(TestTags.noteItem(id))
-        composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
-        waitForTag(TestTags.NOTE_CONTENT_FIELD)
-        val db = AppDatabase.create(context).also { verifier = it }
-        composeRule.waitUntil(30_000) { runBlocking { db.noteDao().getById(id)?.aiTitle != null } }
-        val saved = runBlocking { db.noteDao().getById(id)!! }
-        assertEquals(expected, saved.aiTitle)
-        assertEquals(content, saved.content)
-        assertEquals(saved.createdAt, saved.updatedAt)
-        waitForText(expected)
-        composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).performTextReplacement("发布复盘")
-        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
-        waitForText("发布复盘")
-        runBlocking {
-            val edited = db.noteDao().getById(id)!!
-            assertEquals(null, edited.aiTitle)
-            assertEquals(0, db.noteDao().attachSummary(id, content, saved.title, saved.updatedAt, expected))
-            assertEquals("发布复盘", db.noteDao().getById(id)!!.title)
+    private fun screenshot(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("screenshots") != "true") return
+        composeRule.waitForIdle()
+        android.os.SystemClock.sleep(650)
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        java.io.File(context.filesDir, "$name.png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
+        bitmap.recycle()
     }
 
     @Test
-    fun automaticHeadingFollowsBodyLengthAcrossEdits() {
+    fun indexedNotesFilterAndOpenRelated() {
+        val now = System.currentTimeMillis()
+        val (id, other) = seed(
+            note("", "今天试了两种语音识别的解码策略。就立刻输出速度快，但容易漏字。明天再比较速度和准确率，选一个适合离线语音识别的方案。", now),
+            note("通勤录音实测", "地铁里的语音识别容易漏掉第一个字。下次带上麦克风，分别在站台和车厢里试试语音识别。", now - 3600000),
+            note("", "语音识别的短便签，只能从正文搜到。", now - 7200000),
+        )
+        launch()
+        waitForTag(TestTags.noteItem(id), 25)
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
+        waitForTag("related-$other", 90)
+        composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertDoesNotExist()
+        screenshot("keywords-detail")
+        composeRule.onNodeWithTag("keyword-语音识别").assertTextEquals("语音识别").performClick()
+        waitForTag(TestTags.searchResult(id))
+        waitForTag(TestTags.searchResult(other))
+        composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).assertTextEquals("语音识别")
+        waitForText(context.getString(R.string.keyword_result_count, 2))
+        screenshot("keywords-filter")
+        composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).performTextReplacement("语音识")
+        waitForText(context.getString(R.string.search_result_count, 3))
+        composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).performTextReplacement("#语音识别")
+        waitForText(context.getString(R.string.keyword_result_count, 2))
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag("related-$other")
+        composeRule.onNodeWithTag("related-$other").performScrollTo().performClick()
+        waitForTag(TestTags.NOTE_TITLE_FIELD)
+        composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertTextContains("通勤录音实测")
+    }
+
+    @Test
+    fun manualTitleSurvivesReindex() {
+        val body = "明天讨论语音识别的解码策略，记录识别过程中的首字延迟，再对比速度和准确率。"
+        val id = seed(note("", body)).single()
+        launch()
+        waitForTag(TestTags.noteItem(id), 25)
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
+        waitForText(context.getString(R.string.add_title))
+        composeRule.onNodeWithText(context.getString(R.string.add_title)).performClick()
+        composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).performTextReplacement("手动笔记")
+        composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).performTextReplacement(body + "下周再验证。")
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.noteItem(id))
+        val db = AppDatabase.create(context).also { verifier = it }
+        composeRule.waitUntil(60_000) { runBlocking { db.noteDao().getById(id)?.keywordVersion == KeywordIndexer.VERSION } }
+        val saved = runBlocking { db.noteDao().getById(id)!! }
+        assertEquals("手动笔记", saved.title)
+        assertEquals(true, saved.manual)
+        assertEquals(body + "下周再验证。", saved.content)
+    }
+
+    @Test
+    fun keywordsFollowBodyLengthAcrossEdits() {
         val short = "下班路上买一束向日葵。"
         val long = "嗯，关于周末露营计划，周六早上八点在公园门口集合。记得带上帐篷和野餐垫，回程顺路去看日落。"
         val now = System.currentTimeMillis()
@@ -279,13 +321,15 @@ class MementoUiFlowTest {
         val title = composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD)
         val body = composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD)
         title.assertDoesNotExist()
+        screenshot("keywords-short")
         body.assertTextContains(short).performTextReplacement(long)
-        waitForTag(TestTags.NOTE_TITLE_FIELD)
-        title.assertTextContains("周末露营计划")
+        title.assertDoesNotExist()
+        val db = AppDatabase.create(context).also { verifier = it }
+        composeRule.waitUntil(60_000) { runBlocking { db.noteDao().indexed(id)!!.tags.isNotEmpty() } }
         composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
 
         waitForTag(TestTags.noteItem(id))
-        composeRule.onNodeWithTag(TestTags.noteItem(id)).assertTextContains("周末露营计划").performClick()
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).assertTextContains(long).performClick()
         waitForTag(TestTags.NOTE_CONTENT_FIELD)
         body.performTextReplacement(short)
         title.assertDoesNotExist()
@@ -294,7 +338,7 @@ class MementoUiFlowTest {
         openHistory()
         waitForTag(TestTags.historyNoteItem(longId))
         composeRule.onNodeWithTag(TestTags.historyNoteItem(id)).assertTextContains(short)
-        composeRule.onNodeWithTag(TestTags.historyNoteItem(longId)).assertTextContains("周末露营计划")
+        composeRule.onNodeWithTag(TestTags.historyNoteItem(longId)).assertTextContains(long)
         composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
         waitForTag(TestTags.SEARCH_BUTTON)
         composeRule.onNodeWithTag(TestTags.SEARCH_BUTTON).performClick()
@@ -386,7 +430,7 @@ class MementoUiFlowTest {
             context.getSharedPreferences("memento_settings", 0).getString("recognition_language", null),
         )
 
-        composeRule.onNodeWithTag(TestTags.SETTINGS_DELETE_ALL_ROW).performClick()
+        composeRule.onNodeWithTag(TestTags.SETTINGS_DELETE_ALL_ROW).performScrollTo().performClick()
         waitForTag(TestTags.SETTINGS_DELETE_DIALOG)
         composeRule.onNodeWithTag(TestTags.SETTINGS_DELETE_CONFIRM).performClick()
         composeRule.waitUntil(TimeUnit.SECONDS.toMillis(8)) { countRows() == 0 }

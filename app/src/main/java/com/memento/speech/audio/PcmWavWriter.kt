@@ -28,6 +28,7 @@ class PcmWavWriter(
 
     private var output: RandomAccessFile? = null
     private var dataBytes: Long = 0L
+    private var pcmBuffer = ByteArray(0)
     private var closed = false
     private var failed: Throwable? = null
 
@@ -46,9 +47,9 @@ class PcmWavWriter(
         try {
             file.parentFile?.let { parent -> if (!parent.isDirectory) parent.mkdirs() }
             val handle = RandomAccessFile(file, "rw")
+            output = handle
             handle.setLength(0L)
             handle.write(buildHeader(dataBytes = 0L))
-            output = handle
         } catch (error: Throwable) {
             failed = error
             runCatching { output?.close() }
@@ -62,16 +63,17 @@ class PcmWavWriter(
     fun write(samples: FloatArray, count: Int = samples.size) {
         val handle = output ?: return
         if (closed || failed != null || count <= 0) return
+        require(count <= samples.size)
         val byteCount = count * BYTES_PER_SAMPLE
-        val bytes = ByteArray(byteCount)
+        if (pcmBuffer.size < byteCount) pcmBuffer = ByteArray(byteCount)
+        val bytes = pcmBuffer
         for (index in 0 until count) {
             val pcm = (samples[index] * PCM16_SCALE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             bytes[index * 2] = (pcm and 0xff).toByte()
             bytes[index * 2 + 1] = ((pcm shr 8) and 0xff).toByte()
         }
         try {
-            handle.seek(HEADER_BYTES + dataBytes)
-            handle.write(bytes)
+            handle.write(bytes, 0, byteCount)
             dataBytes += byteCount
         } catch (error: Throwable) {
             markFailed(error)
@@ -85,6 +87,8 @@ class PcmWavWriter(
         if (closed || failed != null) return
         try {
             patchHeader(handle, dataBytes)
+            // Restore the append position once per checkpoint, not for every 20 ms chunk.
+            handle.seek(HEADER_BYTES + dataBytes)
         } catch (error: Throwable) {
             markFailed(error)
         }
@@ -92,7 +96,7 @@ class PcmWavWriter(
 
     /**
      * Finalizes the file. Returns true when a non-empty WAV was written; empty/aborted output is
-     * deleted. A writer that already failed cannot be recovered and deletes its partial file.
+     * deleted. Keep partial PCM on I/O failure so a pending recording can be recovered.
      */
     @Synchronized
     fun finish(): Boolean {
@@ -114,7 +118,6 @@ class PcmWavWriter(
         } catch (error: Throwable) {
             failed = error
             runCatching { handle.close() }
-            runCatching { file.delete() }
             false
         }
     }
@@ -135,7 +138,6 @@ class PcmWavWriter(
         output = null
         closed = true
         runCatching { handle?.close() }
-        runCatching { if (file.exists()) file.delete() }
     }
 
     private fun patchHeader(handle: RandomAccessFile, dataSize: Long) {
@@ -189,6 +191,22 @@ class PcmWavWriter(
         ((value shr 16) and 0xff).toByte(),
         ((value shr 24) and 0xff).toByte(),
     )
+
+    /** Repair only our own fixed-format mono files. A killed write may leave one half-sample. */
+    fun repairDurationMs(): Long {
+        check(output == null && file.isFile)
+        RandomAccessFile(file, "rw").use { handle ->
+            val bytes = (handle.length() - HEADER_BYTES) / BYTES_PER_SAMPLE * BYTES_PER_SAMPLE
+            require(bytes in 2L..(Int.MAX_VALUE - HEADER_BYTES).toLong())
+            val expected = buildHeader(0L)
+            val actual = ByteArray(HEADER_BYTES)
+            handle.readFully(actual)
+            require(actual.indices.all { it in 4..7 || it in 40..43 || actual[it] == expected[it] })
+            handle.setLength(HEADER_BYTES + bytes)
+            patchHeader(handle, bytes)
+            return bytes * 1000L / (sampleRateHz * BYTES_PER_SAMPLE)
+        }
+    }
 
     companion object {
         const val HEADER_BYTES = 44

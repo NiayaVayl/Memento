@@ -4,7 +4,7 @@ import android.content.Context
 import com.memento.data.database.AppDatabase
 import com.memento.data.preferences.RecognitionPreferences
 import com.memento.data.repository.NoteRepositoryImpl
-import com.memento.data.title.TitleSummarizer
+import com.memento.data.title.KeywordIndexer
 import com.memento.domain.repository.NoteRepository
 import java.io.File
 
@@ -28,7 +28,7 @@ class AppDataContainer(context: Context) {
         )
     }
 
-    internal val titleSummarizer by lazy { TitleSummarizer(appContext.assets, database.noteDao()) }
+    internal val keywordIndexer by lazy { KeywordIndexer(database.noteDao(), appContext.assets) }
 
     val recognitionPreferences: RecognitionPreferences by lazy {
         RecognitionPreferences(appContext)

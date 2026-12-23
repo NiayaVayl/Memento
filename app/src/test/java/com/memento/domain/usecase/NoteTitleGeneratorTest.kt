@@ -50,7 +50,7 @@ class NoteTitleGeneratorTest {
     @Test
     fun extractsSpokenTopicAndRecognizesBothStoredTitleFormats() {
         val body = "嗯，关于周末露营计划，周六早上八点在公园门口集合。记得带上帐篷和野餐垫，回程顺路去看日落。"
-        assertEquals("周末露营计划", NoteTitleGenerator.fromContent(body))
+        assertEquals("", NoteTitleGenerator.fromContent(body))
         assertNull(NoteTitleGenerator.manualTitle(body.substringBefore("。"), body))
         assertNull(NoteTitleGenerator.manualTitle("周末露营计划", body))
         assertEquals("看日落", NoteTitleGenerator.manualTitle("看日落", body))
@@ -66,14 +66,8 @@ class NoteTitleGeneratorTest {
     }
 
     @Test
-    fun longContent_isTruncatedToMaxCodePoints() {
-        val content = "一二三四五六七八九十".repeat(4) // 40 CJK characters
-        val title = NoteTitleGenerator.fromContent(content)
-        assertEquals(12, title.codePointCount(0, title.length))
-
-        val emoji = "😀".repeat(33)
-        val emojiTitle = NoteTitleGenerator.fromContent(emoji)
-        assertEquals(NoteTitleGenerator.MAX_TITLE_LENGTH, emojiTitle.codePointCount(0, emojiTitle.length))
-        assertEquals(48, emojiTitle.length) // 24 surrogate-pair code points → 48 UTF-16 chars
+    fun longContentHasNoGeneratedTitle() {
+        assertEquals("", NoteTitleGenerator.fromContent("一二三四五六七八九十".repeat(4)))
+        assertEquals("", NoteTitleGenerator.fromContent("😀".repeat(33)))
     }
 }

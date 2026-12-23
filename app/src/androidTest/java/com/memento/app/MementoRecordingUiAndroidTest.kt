@@ -70,6 +70,18 @@ class MementoRecordingUiAndroidTest {
             val seconds = timer?.split(":")?.lastOrNull()?.toIntOrNull() ?: 0
             seconds >= 2
         }
+        composeRule.onNodeWithTag(TestTags.RECORDING_PAUSE).assertIsDisplayed().performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(targetContext.getString(R.string.recording_status_paused))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        fun timerText() = composeRule.onNodeWithTag(TestTags.RECORDING_TIMER)
+            .fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        val pausedAt = timerText()
+        Thread.sleep(1150)
+        org.junit.Assert.assertEquals(pausedAt, timerText())
+        composeRule.onNodeWithTag(TestTags.RECORDING_PAUSE).performClick()
+        composeRule.waitUntil(10_000) { timerText() != pausedAt }
         composeRule.onNodeWithTag(TestTags.RECORDING_MIC_BUTTON).assertIsDisplayed().performClick()
         composeRule.waitUntil(180_000) {
             composeRule.onAllNodesWithTag(TestTags.NOTE_CONTENT_FIELD).fetchSemanticsNodes().isNotEmpty()

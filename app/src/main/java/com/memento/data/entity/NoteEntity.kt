@@ -1,5 +1,8 @@
 package com.memento.data.entity
 
+import androidx.room.Embedded
+import androidx.room.ForeignKey
+import androidx.room.Relation
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -24,4 +27,23 @@ data class NoteEntity(
     val duration: Long,
     val language: String = "auto",
     val aiTitle: String? = null,
+    val manual: Boolean? = null,
+    val keywordVersion: Int? = null,
+)
+
+@Entity(
+    tableName = "note_keywords",
+    primaryKeys = ["noteId", "term"],
+    indices = [Index("term")],
+    foreignKeys = [ForeignKey(
+        entity = NoteEntity::class,
+        parentColumns = ["id"], childColumns = ["noteId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+)
+data class KeywordEntity(val noteId: Long, val term: String, val position: Int)
+
+data class IndexedNote(
+    @Embedded val note: NoteEntity,
+    @Relation(parentColumn = "id", entityColumn = "noteId") val tags: List<KeywordEntity>,
 )

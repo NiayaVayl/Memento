@@ -3,7 +3,17 @@
     <string name="app_name">Memento</string>
 
     <!-- Home -->
-    <string name="home_greeting">此刻有什么想法？</string>
+    <string name="change_line">换一句问候</string>
+    <string-array name="fairy_lines">
+        <item>今天，有什么想和我说的？</item>
+        <item>我在。先说说最想记住的那件事？</item>
+        <item>不用整理好思绪，想到哪就说到哪。</item>
+    </string-array>
+    <string-array name="jinni_lines">
+        <item>夜深了，说说你的心事吧。</item>
+        <item>今天辛苦啦，慢慢说就好。</item>
+        <item>睡前，有没有想留给明天的话？</item>
+    </string-array>
     <string name="home_recent_title">最近记录</string>
     <string name="home_empty_recent">你的灵感将从这里开始。</string>
     <string name="home_date_format">%1$d月%2$d日 · %3$s</string>
@@ -36,12 +46,12 @@
 
     <!-- Recording -->
     <string name="recording_title">实时录音</string>
-    <string name="recording_status_preparing">正在准备离线识别…</string>
+    <string name="recording_status_preparing">正在准备…</string>
     <string name="recording_status_listening">正在聆听</string>
     <string name="recording_status_finishing">正在整理文字…</string>
     <string name="recording_status_saved">已保存</string>
     <string name="recording_status_idle">准备开始</string>
-    <string name="recording_placeholder">说点什么吧，文字会出现在这里。</string>
+    <string name="recording_placeholder">说点什么吧，我在听。</string>
     <string name="recording_hint_stop">结束并保存</string>
     <string name="recording_waveform_description">实时音量波形</string>
     <string name="recording_permission_title">需要麦克风权限</string>
@@ -53,11 +63,16 @@
     <string name="recording_failure_permission_title">没有麦克风权限</string>
     <string name="recording_failure_permission_message">请允许 Memento 使用麦克风后再开始录音。</string>
     <string name="recording_failure_save_title">保存失败</string>
-    <string name="recording_failure_save_message">已保留识别出的文字。请重试保存，或稍后返回。</string>
+    <string name="recording_failure_save_message">便签未能保存，请留在此页重试。</string>
+    <string name="recording_copy_text">复制转写文字</string>
+    <string name="recording_unsaved_title">便签尚未保存，确定离开？</string>
+    <string name="recording_unsaved_message">离开后将无法在此页重试，尚未保存的内容可能丢失。</string>
+    <string name="recording_leave">仍要离开</string>
     <string name="recording_failure_processing_title">录音未能完成</string>
     <string name="recording_failure_processing_message">发生了本地处理错误，已保留已确认的文字。</string>
     <string name="recording_failure_detail">详情：%1$s</string>
     <string name="recording_retry_save">重试保存</string>
+    <string name="recording_draft_retry">暂时无法保存草稿，会自动重试。</string>
     <string name="recording_audio_warning">原始录音写入失败：%1$s</string>
 
     <!-- History -->
@@ -70,11 +85,12 @@
 
     <!-- Search -->
     <string name="search_title">搜索</string>
-    <string name="search_hint">搜索标题与正文</string>
+    <string name="search_hint">搜索标题、正文或关键词</string>
     <string name="search_prompt_title">搜索你的便签</string>
-    <string name="search_prompt_desc">输入标题或正文里的关键词。</string>
+    <string name="search_prompt_desc">输入文字搜索，或用 #关键词 精确筛选。</string>
     <string name="search_empty_title">没有找到匹配的便签</string>
     <string name="search_empty_desc">换个关键词再试试。</string>
+    <string name="keyword_result_count">标签筛选 · %1$d 条便签</string>
     <string name="search_result_count">找到 %1$d 条便签</string>
 
     <!-- Note detail / edit -->
@@ -82,6 +98,10 @@
     <string name="note_title_hint">标题</string>
     <string name="note_content_hint">正文</string>
     <string name="note_not_found">这条便签不存在或已被删除。</string>
+    <string name="note_unsaved_title">修改未保存</string>
+    <string name="note_unsaved_message">继续编辑后，再次返回会重试保存。现在退出会丢失未保存的修改。</string>
+    <string name="note_discard">放弃修改</string>
+    <string name="note_keep_editing">继续编辑</string>
     <string name="note_saving">保存中…</string>
     <string name="note_saved">已自动保存</string>
     <string name="note_save_error">自动保存失败：%1$s</string>
@@ -94,6 +114,12 @@
     <string name="note_delete_description">删除便签</string>
 
     <!-- Settings -->
+    <string name="theme_title">外观</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_switch_dark">切换到深色模式</string>
+    <string name="theme_switch_light">切换到浅色模式</string>
     <string name="settings_title">设置</string>
     <string name="settings_section_recognition">识别</string>
     <string name="settings_language_title">识别语言</string>
@@ -136,4 +162,17 @@
     <string name="settings_version_value">%1$s</string>
     <string name="settings_privacy_title">隐私声明</string>
     <string name="settings_privacy_body">Memento 在设备本地完成录音、识别与存储；不申请网络权限，不上传语音或便签。</string>
+    <string name="recording_buffering">录音中 · 加载中</string>
+    <string name="recording_interrupted_saved">录音中断，已保存录到的内容</string>
+    <string name="home_recovered_audio">已找回中断的录音，点此查看 →</string>
+    <string name="home_recovery_failed">部分录音暂时无法恢复，已保留原文件。</string>
+    <string name="home_recovery_dismiss">知道了</string>
+    <string name="recording_pause">暂停</string>
+    <string name="recording_continue">继续</string>
+    <string name="recording_status_paused">已暂停</string>
+    <string name="recording_status_speech">正在转写</string>
+    <string name="recording_latest">回到最新 ↓</string>
+    <string name="recording_paused_hint">想好了，就继续说吧。</string>
+    <string name="add_title">＋ 添加标题</string>
+    <string name="related_notes">相关便签</string>
 </resources>

@@ -3,6 +3,7 @@ package com.memento.app
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -89,6 +90,12 @@ class MementoNavigationTest {
             .assertTextEquals(expected)
 
         composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        if (actionTag == TestTags.MIC_BUTTON) {
+            // A live microphone first drains pending speech and saves in Room before popping.
+            composeRule.waitUntil(60_000) {
+                composeRule.onAllNodesWithTag(TestTags.HOME_SCREEN).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
         composeRule.onNodeWithTag(TestTags.HOME_SCREEN).assertIsDisplayed()
     }
 }

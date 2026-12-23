@@ -5,8 +5,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.rememberNavController
 import com.memento.app.navigation.MementoNavHost
-import com.memento.core.designsystem.theme.MementoTheme
 import com.memento.data.AppDataContainer
+import com.memento.core.designsystem.component.CompanionArt
 
 /**
  * Root composable: applies the product theme, creates the local data container once per
@@ -18,10 +18,12 @@ fun MementoApp() {
     val dataContainer = remember(context.applicationContext) {
         AppDataContainer(context.applicationContext)
     }
-    MementoTheme {
-        MementoNavHost(
-            navController = rememberNavController(),
-            dataContainer = dataContainer,
-        )
+    CompanionArt {
+        ThemeHost {
+            MementoNavHost(
+                navController = rememberNavController(),
+                dataContainer = dataContainer,
+            )
+        }
     }
 }
