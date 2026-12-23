@@ -85,9 +85,9 @@
 
     <!-- Search -->
     <string name="search_title">搜索</string>
-    <string name="search_hint">搜索标题与正文</string>
+    <string name="search_hint">搜索标题、正文或关键词</string>
     <string name="search_prompt_title">搜索你的便签</string>
-    <string name="search_prompt_desc">输入标题或正文里的关键词。</string>
+    <string name="search_prompt_desc">输入文字搜索，或用 #关键词 精确筛选。</string>
     <string name="search_empty_title">没有找到匹配的便签</string>
     <string name="search_empty_desc">换个关键词再试试。</string>
     <string name="search_result_count">找到 %1$d 条便签</string>
@@ -172,4 +172,6 @@
     <string name="recording_status_speech">正在转写</string>
     <string name="recording_latest">回到最新 ↓</string>
     <string name="recording_paused_hint">想好了，就继续说吧。</string>
+    <string name="add_title">＋ 添加标题</string>
+    <string name="related_notes">相关便签</string>
 </resources>

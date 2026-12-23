@@ -7,7 +7,7 @@ import kotlinx.coroutines.CancellationException
 /**
  * Persists edits to an existing note (Phase 5 editors call this on a debounce for auto-save).
  * Keeps the original createdAt/audioPath/duration/language and advances updatedAt. A blank/null
- * title regenerates the automatic title from content.
+ * title removes the visible heading.
  */
 class EditNoteUseCase(
     private val repository: NoteRepository,
@@ -21,7 +21,8 @@ class EditNoteUseCase(
             val resolvedTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: titleForContent(content)
             val updated = existing.copy(
                 title = resolvedTitle,
-                aiTitle = null,
+                manual = !title.isNullOrBlank(),
+                keywords = if (content == existing.content) existing.keywords else emptyList(),
                 content = content,
                 updatedAt = now(),
             )

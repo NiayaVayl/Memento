@@ -33,10 +33,17 @@ class FakeNoteRepository : NoteRepository {
     override fun observeNotesMatching(query: String): Flow<List<Note>> =
         state.map { notes ->
             notes.asSequence()
-                .filter { it.title.contains(query, ignoreCase = true) || it.content.contains(query, ignoreCase = true) }
+                .filter { it.title.contains(query, ignoreCase = true) || it.content.contains(query, ignoreCase = true) || it.keywords.any { term -> term.contains(query, true) } }
                 .sortedWith(compareByDescending<Note> { it.updatedAt }.thenByDescending { it.id })
                 .toList()
         }
+
+    override fun observeKeyword(term: String) = state.map { notes -> notes.filter { term in it.keywords } }
+
+    override fun observeRelated(id: Long) = state.map { notes ->
+        val terms = notes.firstOrNull { it.id == id }?.keywords.orEmpty()
+        notes.filter { it.id != id && it.keywords.any(terms::contains) }.take(3)
+    }
 
     override suspend fun getNote(id: Long): Note? {
         failNextGet?.let { failure ->

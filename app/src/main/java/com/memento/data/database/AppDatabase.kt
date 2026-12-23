@@ -7,12 +7,13 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.memento.data.dao.NoteDao
 import com.memento.data.entity.NoteEntity
+import com.memento.data.entity.KeywordEntity
 
-/** v2 adds a nullable, derived heading. v1 titles and note content are preserved. */
+/** v3 adds only nullable metadata and a child table. No destructive fallback. */
 @Database(
-    entities = [NoteEntity::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    entities = [NoteEntity::class, KeywordEntity::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

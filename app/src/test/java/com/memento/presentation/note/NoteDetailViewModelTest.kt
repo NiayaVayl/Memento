@@ -34,7 +34,7 @@ class NoteDetailViewModelTest {
     ) = runTest {
         val id = repo.insertNote(Note(title = "原文", content = "原文", createdAt = 1, updatedAt = 1, durationMs = 0))
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val editor = NoteDetailViewModel(id, store, EditNoteUseCase(store), DeleteNoteUseCase(store), {})
+        val editor = NoteDetailViewModel(id, store, EditNoteUseCase(store), DeleteNoteUseCase(store))
         try {
             runCurrent()
             block(editor)
@@ -51,7 +51,7 @@ class NoteDetailViewModelTest {
         repo.failNextUpdate = IllegalStateException("disk full")
         assertFalse(editor.flushPendingSave())
         assertEquals("disk full", editor.uiState.value.saveError)
-        repo.updateNote(repo.allNotes.single().copy(aiTitle = "迟到的摘要"))
+        repo.updateNote(repo.allNotes.single().copy(keywords = listOf("迟到的索引")))
         runCurrent()
         assertEquals("本地草稿", editor.uiState.value.content)
         assertEquals("手动标题", editor.uiState.value.manualTitle)

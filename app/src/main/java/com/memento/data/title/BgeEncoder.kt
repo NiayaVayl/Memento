@@ -11,7 +11,7 @@ import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.sqrt
 
-/** CPU-only, quantized BGE-small-zh-v1.5. One session per summary, off the UI thread. */
+/** CPU-only, quantized BGE-small-zh-v1.5. One session per indexing batch, off the UI thread. */
 internal class BgeEncoder(assets: AssetManager) : Closeable {
     private val vocab = assets.open("title/vocab.txt").bufferedReader().useLines { lines ->
         lines.withIndex().associate { it.value to it.index.toLong() }

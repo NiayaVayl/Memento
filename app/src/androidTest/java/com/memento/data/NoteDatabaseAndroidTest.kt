@@ -5,6 +5,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.memento.data.database.AppDatabase
 import com.memento.data.repository.NoteRepositoryImpl
+import com.memento.data.title.KeywordIndexer
+import com.memento.domain.usecase.KeywordExtractor
 import com.memento.domain.model.Note
 import com.memento.domain.repository.NoteRepository
 import com.memento.domain.usecase.NoteAutoSaver
@@ -52,7 +54,12 @@ class NoteDatabaseAndroidTest {
     }
 
     @Test
-    fun versionOneNotesSurviveSummaryMigration() = runBlocking {
+    fun versionOneNotesSurviveMigration() = verifyMigration(1)
+
+    @Test
+    fun versionTwoNotesSurviveMigration() = verifyMigration(2)
+
+    private fun verifyMigration(version: Int) = runBlocking {
         val name = "summary-migration-" + System.nanoTime() + ".db"
         try {
             context.openOrCreateDatabase(name, 0, null).use { db ->
@@ -62,7 +69,11 @@ class NoteDatabaseAndroidTest {
                 db.execSQL("CREATE INDEX index_notes_createdAt ON notes (createdAt)")
                 db.execSQL("CREATE INDEX index_notes_updatedAt ON notes (updatedAt)")
                 db.execSQL("INSERT INTO notes VALUES (1, '旧标题', '旧正文', 'voice.wav', 10, 20, 30, 'zh')")
-                db.version = 1
+                if (version == 2) {
+                    db.execSQL("ALTER TABLE notes ADD COLUMN aiTitle TEXT")
+                    db.execSQL("UPDATE notes SET aiTitle = '历史摘要'")
+                }
+                db.version = version
             }
             val migrated = AppDatabase.create(context, name)
             try {
@@ -70,15 +81,59 @@ class NoteDatabaseAndroidTest {
                 assertEquals("旧标题", row.title)
                 assertEquals("旧正文", row.content)
                 assertEquals("voice.wav", row.audioPath)
-                assertEquals(null, row.aiTitle)
-                assertEquals(1, migrated.noteDao().attachSummary(1, row.content, row.title, 20, "新主题"))
-                assertEquals(20L, migrated.noteDao().observeSearch("新主题").first().single().updatedAt)
+                assertEquals(if (version == 2) "历史摘要" else null, row.aiTitle)
+                assertEquals(20L, row.updatedAt)
+                assertEquals(30L, row.duration)
+                assertEquals(null, row.keywordVersion)
+                assertEquals(null, row.manual)
+                assertTrue(migrated.noteDao().indexed(1)!!.tags.isEmpty())
             } finally {
                 migrated.close()
             }
         } finally {
             context.deleteDatabase(name)
         }
+    }
+
+    @Test
+    fun staleIndexCannotOverwriteDraftOrRepopulateDeletedKeywords() = runBlocking {
+        val dao = database.noteDao()
+        val id = repository.insertNote(note("手写", "较长的原文".repeat(10), 1))
+        val old = dao.getById(id)!!
+        val edited = old.copy(title = "新的标题", manual = true)
+        dao.update(edited)
+        assertFalse(dao.attachKeywords(old, listOf("过期"), 1))
+        val draft = edited.copy(content = "另一段正文".repeat(10))
+        dao.update(draft)
+        assertFalse(dao.attachKeywords(edited, listOf("过期"), 1))
+        assertTrue(dao.attachKeywords(draft, listOf("测试主题", "语音识别"), 1))
+        assertFalse(dao.attachKeywords(draft, listOf("重复任务"), 1))
+        assertEquals(draft.copy(keywordVersion = 1), dao.getById(id))
+        val other = repository.insertNote(note("B", "另一条长便签".repeat(8), 2))
+        dao.attachKeywords(dao.getById(other)!!, listOf("测试主题"), 1)
+        assertEquals(listOf(other), dao.relatedIds(id).first())
+        assertEquals(listOf(other, id), repository.observeKeyword("测试主题").first().map { it.id })
+        assertEquals(2, repository.observeNotesMatching("试主").first().size)
+        assertTrue(repository.observeKeyword("试主").first().isEmpty())
+        dao.update(draft.copy(content = "变短"))
+        assertTrue(dao.indexed(id)!!.tags.isEmpty())
+        assertEquals(null, dao.getById(id)!!.keywordVersion)
+        dao.deleteById(other)
+        assertTrue(repository.observeKeyword("测试主题").first().isEmpty())
+        assertFalse(dao.attachKeywords(draft, listOf("旧结果"), 1))
+    }
+
+    @Test
+    fun modelFailureYieldsSearchableFallbackAndAllowsRetry() = runBlocking {
+        val dao = database.noteDao()
+        val id = repository.insertNote(note("手写", "语音识别的解码策略需要比较速度和准确率。".repeat(3), 1))
+        val worker = KeywordIndexer(dao, context.assets)
+        val row = dao.getById(id)!!
+        assertFalse(worker.index(row, KeywordExtractor { error("missing model") }))
+        assertEquals(row.copy(keywordVersion = 0), dao.nextFallback(0))
+        assertEquals(id, repository.observeKeyword("速度与准确率").first().single().id)
+        assertTrue(worker.index(dao.getById(id)!!, KeywordExtractor { floatArrayOf(1f) }))
+        assertEquals(row.copy(keywordVersion = 1), dao.getById(id))
     }
 
     private fun note(

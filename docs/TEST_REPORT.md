@@ -1,5 +1,7 @@
 # 测试指南与验证记录
 
+本轮[离线关键词索引验收](KEYWORD_INDEX.md)包含迁移、冲突、断网测试和模拟器截图。
+
 ## 常用检查
 
 在仓库根目录运行。PowerShell 下将 `./gradlew` 换成 `.\gradlew.bat`。
@@ -9,7 +11,7 @@
 ./gradlew :app:assembleRelease
 ```
 
-单元测试覆盖语音特征、解码与流式拼接、草稿保存、编辑和标题提取。详细结果见构建后生成的 `app/build/reports/`。
+单元测试覆盖语音特征、解码与流式拼接、草稿保存、编辑和关键词提取。详细结果见构建后生成的 `app/build/reports/`。
 
 ## 独立模拟器测试
 
@@ -23,7 +25,7 @@ adb shell am instrument -w -e class com.memento.data.NoteDatabaseAndroidTest,com
 adb shell am instrument -w -e class com.memento.app.MementoRecordingUiAndroidTest,com.memento.integration.RecordingPipelineAndroidTest,com.memento.speech.engine.SenseVoiceEngineAndroidTest com.memento.app.papercheck.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-该配置为调试包添加 `.papercheck`。完成后去掉 `-I` 参数并重新构建即可生成常规包。录音流程测试需要内置语音模型，AI 标题测试还需要内置词表和语义模型。
+该配置为调试包添加 `.papercheck`。完成后去掉 `-I` 参数并重新构建即可生成常规包。录音流程测试需要内置语音模型，关键词集成测试还需要内置词表和语义模型。
 
 ## 最近验证
 
@@ -58,7 +60,7 @@ adb logcat -d -s Phase11Latency:I
 
 ### 角色界面与日夜切换
 
-- 触摸和鼠标以按下位置为圆心，语义点击以控件中心为圆心。验证编辑短便签和长便签后返回，检查自动标题、手动标题和正文是否按预期保留。
+- 触摸和鼠标以按下位置为圆心，语义点击以控件中心为圆心。验证编辑短便签和长便签后返回，检查关键词、手动标题和正文是否按预期保留。
 - 在 720 × 1280 和 720 × 1600 两种模拟器尺寸检查首页。手动检查角色问候、昼夜场景、进入录音和保存详情。真机流畅度仍需验证。
 
 ### 录音界面与分段

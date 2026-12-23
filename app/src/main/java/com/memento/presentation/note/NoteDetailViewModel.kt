@@ -2,7 +2,8 @@ package com.memento.presentation.note
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.memento.domain.model.Note
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import com.memento.domain.repository.NoteRepository
 import com.memento.domain.usecase.DeleteNoteUseCase
 import com.memento.domain.usecase.EditNoteUseCase
@@ -21,7 +22,7 @@ data class NoteDetailUiState(
     val isLoading: Boolean = true,
     val notFound: Boolean = false,
     val manualTitle: String? = null,
-    val aiTitle: String? = null,
+    val keywords: List<String> = emptyList(),
     val content: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
@@ -46,14 +47,17 @@ class NoteDetailViewModel(
     private val repository: NoteRepository,
     private val editNoteUseCase: EditNoteUseCase,
     private val deleteNoteUseCase: DeleteNoteUseCase,
-    private val requestSummary: (Note) -> Unit,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(NoteDetailUiState())
     val uiState: StateFlow<NoteDetailUiState> = _uiState.asStateFlow()
 
+    val related = repository.observeRelated(noteId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private var loaded = false
     private var lastPersistedTitle: String? = null
     private var lastPersistedContent = ""
+    private var persistedKeywords = emptyList<String>()
     private var debounceJob: Job? = null
     private val saveMutex = Mutex()
 
@@ -68,17 +72,17 @@ class NoteDetailViewModel(
                     }
                     return@collect
                 }
-                // Room can emit a new AI title even after a failed write. Keep the local draft.
+                persistedKeywords = note.keywords
+                // Room can emit new keywords even after a failed write. Keep the local draft.
                 val currentlyPending = _uiState.value.isSaving || hasChanges()
                 if (!loaded || !currentlyPending) {
-                    if (!loaded) requestSummary(note)
                     loaded = true
-                    lastPersistedTitle = NoteTitleGenerator.manualTitle(note.title, note.content)
+                    lastPersistedTitle = NoteTitleGenerator.visibleTitle(note)
                     lastPersistedContent = note.content
                     _uiState.value = NoteDetailUiState(
                         isLoading = false,
                         manualTitle = lastPersistedTitle,
-                        aiTitle = note.aiTitle,
+                        keywords = note.keywords,
                         content = note.content,
                         createdAt = note.createdAt,
                         updatedAt = note.updatedAt,
@@ -88,6 +92,7 @@ class NoteDetailViewModel(
                 } else {
                     _uiState.update {
                         it.copy(
+                            keywords = if (note.content == it.content) note.keywords else emptyList(),
                             createdAt = note.createdAt,
                             updatedAt = note.updatedAt,
                             durationMs = note.durationMs,
@@ -107,7 +112,13 @@ class NoteDetailViewModel(
 
     fun onContentChange(value: String) {
         if (!canEdit()) return
-        _uiState.update { it.copy(content = value, aiTitle = null, saveError = null) }
+        _uiState.update {
+            it.copy(
+                content = value,
+                keywords = if (value == lastPersistedContent) persistedKeywords else emptyList(),
+                saveError = null,
+            )
+        }
         scheduleSave()
     }
 
@@ -143,20 +154,18 @@ class NoteDetailViewModel(
             )
             result.fold(
                 onSuccess = { saved ->
-                    lastPersistedTitle = NoteTitleGenerator.manualTitle(saved.title, saved.content)
+                    lastPersistedTitle = NoteTitleGenerator.visibleTitle(saved)
                     lastPersistedContent = saved.content
                     _uiState.update { current ->
                         val next = current.copy(
                             saveError = null,
                             updatedAt = saved.updatedAt,
-                            aiTitle = null,
                             manualTitle = if (current.manualTitle == snapshot.manualTitle) {
                                 lastPersistedTitle
                             } else current.manualTitle,
                         )
                         next.copy(isSaving = hasChanges(next))
                     }
-                    requestSummary(saved)
                 },
                 onFailure = { error ->
                     _uiState.update {

@@ -15,6 +15,8 @@ data class Note(
     val durationMs: Long,
     val language: String = DEFAULT_LANGUAGE,
     val aiTitle: String? = null,
+    val manual: Boolean? = null,
+    val keywords: List<String> = emptyList(),
 ) {
     init {
         require(id >= 0L) { "id must be non-negative" }

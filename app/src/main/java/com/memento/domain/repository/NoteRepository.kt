@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.first
  * Ordering:
  *  - [observeNotes] returns all notes newest-created first (history order);
  *  - [observeRecentNotes] returns the most recently modified notes first (home "recent");
- *  - [observeNotesMatching] searches title + content and returns newest-modified first.
+ *  - [observeNotesMatching] searches titles, content and keywords and returns newest-modified first.
  */
 interface NoteRepository {
     fun observeNotes(): Flow<List<Note>>
@@ -21,6 +21,10 @@ interface NoteRepository {
     fun observeNote(id: Long): Flow<Note?>
 
     fun observeNotesMatching(query: String): Flow<List<Note>>
+
+    fun observeKeyword(term: String): Flow<List<Note>>
+
+    fun observeRelated(id: Long): Flow<List<Note>>
 
     suspend fun getNote(id: Long): Note?
 

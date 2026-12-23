@@ -39,7 +39,7 @@ python scripts/fetch_title_model.py
 
 - Windows PowerShell 使用 `.\gradlew.bat`。Git Bash 可用 `./scripts/build.sh`，它会使用工作区内的 Gradle 与 Android 缓存。
 - 两个脚本会校验 SenseVoice-Small Q8（约 257 MB）、[Silero VAD](https://github.com/snakers4/silero-vad/tree/v6.2)（约 1.29 MB）和 [BGE-small-zh-v1.5](https://huggingface.co/Xenova/bge-small-zh-v1.5)（约 24 MB，另含 ONNX Runtime Android）。下载结果位于 `.tools/`，不加入 Git。Silero 从 GitHub 下载，其他模型可通过 `HF_ENDPOINT` 指定仓库。
-- 首次准备依赖需要联网。缺少 SenseVoice 时无法转写，缺少 BGE 时使用规则标题。超过 32 个非空白字符的便签会在后台提炼标题，手动标题优先。
+- 首次准备依赖需要联网。缺少 SenseVoice 时无法转写，超过 32 个非空白字符的便签会在后台建立[离线关键词索引](docs/KEYWORD_INDEX.md)，缺少 BGE 时降级为本地规则。可点标签筛选、查看相关便签或自选手动标题。
 - 调试包位于 `app/build/outputs/apk/debug/app-debug.apk`。运行 `:app:assembleRelease` 生成 `app/build/outputs/apk/release/app-release.apk`。当前发布构建使用调试签名，仅供本地验收。
 
 ## 目录与文档

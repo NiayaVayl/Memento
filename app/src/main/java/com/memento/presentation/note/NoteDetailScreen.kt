@@ -63,6 +63,7 @@ import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.domain.usecase.NoteTitleGenerator
+import com.memento.presentation.common.KeywordChips
 import com.memento.presentation.common.EmptyState
 import com.memento.presentation.common.MementoTopBar
 import com.memento.presentation.common.formatDuration
@@ -74,15 +75,17 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun NoteDetailScreen(
+    onKeyword: (String) -> Unit,
+    onRelated: (Long) -> Unit,
     viewModel: NoteDetailViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     paperMotion: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val heading = remember(state.manualTitle, state.aiTitle, state.content) {
-        state.manualTitle ?: state.aiTitle ?: NoteTitleGenerator.automaticHeading(state.content)
-    }
+    val heading = state.manualTitle
+    var editingTitle by rememberSaveable { mutableStateOf(false) }
+    val related by viewModel.related.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
@@ -296,12 +299,27 @@ fun NoteDetailScreen(
                             }
                         }
                     }
-                    if (heading != null) {
+                    KeywordChips(state.keywords) { term ->
+                        scope.launch { if (viewModel.flushPendingSave()) onKeyword(term) }
+                    }
+                    if (heading != null || editingTitle) {
                         PageField(
-                            heading, viewModel::onTitleChange, stringResource(R.string.note_title_hint),
+                            heading.orEmpty(),
+                            {
+                                editingTitle = true
+                                viewModel.onTitleChange(it)
+                            },
+                            stringResource(R.string.note_title_hint),
                             MementoTextStyles.NoteTitle, Modifier.testTag(TestTags.NOTE_TITLE_FIELD), title = true,
                         )
                         GlassSeparator(alpha = .5f)
+                    } else if (NoteTitleGenerator.isLong(state.content)) {
+                        Text(
+                            stringResource(R.string.add_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MementoColors.PencilText,
+                            modifier = Modifier.clickable { editingTitle = true }.padding(vertical = 10.dp),
+                        )
                     }
                     PageField(
                         state.content, viewModel::onContentChange, stringResource(R.string.note_content_hint),
@@ -334,6 +352,23 @@ fun NoteDetailScreen(
                             color = if (state.saveError != null) MementoColors.Red else MementoColors.PencilText,
                             modifier = Modifier.testTag(TestTags.NOTE_SAVE_STATUS),
                         )
+                    }
+                    if (state.keywords.isNotEmpty() && related.isNotEmpty()) {
+                        Spacer(Modifier.size(16.dp))
+                        GlassSeparator(alpha = .5f)
+                        Text(stringResource(R.string.related_notes), style = MaterialTheme.typography.labelMedium,
+                            color = MementoColors.PencilText, modifier = Modifier.padding(top = 14.dp))
+                        for (note in related) {
+                            Text(
+                                NoteTitleGenerator.visibleTitle(note) ?: note.content,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                color = MementoColors.AccentDeep,
+                                modifier = Modifier.fillMaxWidth().testTag("related-" + note.id).clickable {
+                                    scope.launch { if (viewModel.flushPendingSave()) onRelated(note.id) }
+                                }.padding(vertical = 12.dp),
+                            )
+                        }
                     }
                 }
             }

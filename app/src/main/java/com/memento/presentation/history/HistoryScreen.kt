@@ -29,6 +29,7 @@ import com.memento.presentation.common.NoteCard
 
 @Composable
 fun HistoryScreen(
+    onKeyword: (String) -> Unit,
     groups: List<HistoryGroup>,
     onNoteClick: (Long) -> Unit,
     onBack: () -> Unit,
@@ -78,6 +79,7 @@ fun HistoryScreen(
                         NoteCard(
                             note = note,
                             onClick = { onNoteClick(note.id) },
+                            onKeyword = onKeyword,
                             testTag = TestTags.historyNoteItem(note.id),
                             timestampMs = note.createdAt,
                         )

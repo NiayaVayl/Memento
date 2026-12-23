@@ -39,6 +39,7 @@ import java.time.LocalDate
 
 @Composable
 fun HomeScreen(
+    onKeyword: (String) -> Unit,
     onStartRecording: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -166,6 +167,7 @@ fun HomeScreen(
                 items(recentNotes, key = { it.id }) { note ->
                     NoteCard(
                         note, { onOpenNote(note.id) }, Modifier.animateItem().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        onKeyword = onKeyword,
                         testTag = TestTags.noteItem(note.id),
                     )
                 }

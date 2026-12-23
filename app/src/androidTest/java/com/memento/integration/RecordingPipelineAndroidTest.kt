@@ -173,13 +173,13 @@ class RecordingPipelineAndroidTest {
         assertEquals("recorded duration should match the fixture", durationMs, note.durationMs)
         assertEquals("recording must create exactly one note (no duplicate draft)", 1, repository.observeNotes().first().size)
         assertEquals("auto", note.language)
-        assertTrue("title should be generated", note.title.isNotBlank())
+        assertEquals(false, note.manual)
 
         // Verify the saved note flows into Home/History/Search exactly as the UI observes it.
         assertTrue(ObserveRecentNotesUseCase(repository)().first().any { it.id == noteId })
         assertTrue(ObserveHistoryUseCase(repository)().first().flatMap { it.notes }.any { it.id == noteId })
-        val query = note.title.take(2)
-        assertTrue("search by generated title ($query) did not return the note", SearchNotesUseCase(repository)(query).first().any { it.id == noteId })
+        val query = note.content.take(2)
+        assertTrue("search by content ($query) did not return the note", SearchNotesUseCase(repository)(query).first().any { it.id == noteId })
     }
 
     @Test

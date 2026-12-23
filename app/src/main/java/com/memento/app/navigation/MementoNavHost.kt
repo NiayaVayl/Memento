@@ -24,6 +24,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +77,13 @@ fun MementoNavHost(
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val recording = route == MementoDestination.Recording.route
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val priority = entry?.arguments?.getLong(MementoDestination.NoteDetail.ARG_NOTE_ID) ?: 0L
+    LaunchedEffect(lifecycle, recording, priority) {
+        if (!recording) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            dataContainer.keywordIndexer.run(priority)
+        }
+    }
     val list = rememberLazyListState()
     val scene = remember(list) { CompanionSceneState(list) }
     CompositionLocalProvider(LocalScene provides scene) {
@@ -104,6 +114,9 @@ private fun Modifier.paperMotion(scope: SharedTransitionScope, page: AnimatedVis
 
 @Composable
 private fun SharedTransitionScope.Pages(navController: NavHostController, dataContainer: AppDataContainer) {
+    val openKeyword: (String) -> Unit = {
+        navController.navigate(MementoDestination.Search.route + "?keyword=" + android.net.Uri.encode(it))
+    }
     NavHost(
         navController = navController,
         startDestination = MementoDestination.Home.route,
@@ -200,6 +213,7 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
                 onOpenSearch = { navController.navigate(MementoDestination.Search.route) },
                 onOpenSettings = { navController.navigate(MementoDestination.Settings.route) },
                 recentNotes = recentNotes,
+                onKeyword = openKeyword,
                 onOpenNote = { noteId ->
                     navController.navigate(MementoDestination.NoteDetail.createRoute(noteId))
                 },
@@ -245,6 +259,7 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
             val groups by viewModel.groups.collectAsStateWithLifecycle()
             HistoryScreen(
                 groups = groups,
+                onKeyword = openKeyword,
                 onNoteClick = { noteId ->
                     navController.navigate(MementoDestination.NoteDetail.createRoute(noteId))
                 },
@@ -252,10 +267,17 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
             )
         }
 
-        composable(MementoDestination.Search.route) {
+        composable(
+            MementoDestination.Search.route + "?keyword={keyword}",
+            arguments = listOf(navArgument("keyword") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            }),
+        ) { entry ->
             val viewModel: SearchViewModel = viewModel(
                 factory = viewModelFactory {
-                    initializer { SearchViewModel(dataContainer.noteRepository) }
+                    initializer { SearchViewModel(dataContainer.noteRepository, entry.arguments?.getString("keyword")) }
                 },
             )
             val query by viewModel.query.collectAsStateWithLifecycle()
@@ -321,13 +343,14 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
                             noteId = noteId,
                             repository = dataContainer.noteRepository,
                             editNoteUseCase = EditNoteUseCase(dataContainer.noteRepository),
-                            requestSummary = dataContainer.titleSummarizer::request,
                             deleteNoteUseCase = DeleteNoteUseCase(dataContainer.noteRepository),
                         )
                     }
                 },
             )
             NoteDetailScreen(
+                onKeyword = openKeyword,
+                onRelated = { navController.navigate(MementoDestination.NoteDetail.createRoute(it)) },
                 paperMotion = Modifier.paperMotion(this@Pages, this),
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() },

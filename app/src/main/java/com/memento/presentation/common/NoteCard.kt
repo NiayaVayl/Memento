@@ -47,6 +47,7 @@ fun NoteCard(
     note: Note,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onKeyword: (String) -> Unit,
     testTag: String? = null,
     query: String? = null,
     timestampMs: Long = note.updatedAt,
@@ -58,10 +59,7 @@ fun NoteCard(
         animationSpec = tween(durationMillis = 90, easing = MementoMotion.Standard),
         label = "note_card_sink",
     )
-    val title = remember(note.title, note.content, note.aiTitle) {
-        NoteTitleGenerator.manualTitle(note.title, note.content)
-            ?: note.aiTitle ?: NoteTitleGenerator.automaticHeading(note.content)
-    }
+    val title = remember(note) { NoteTitleGenerator.visibleTitle(note) }
     val preview = remember(note.content, query) { searchPreview(note.content, query) }
     GlassPanel(
         modifier = modifier
@@ -105,6 +103,7 @@ fun NoteCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            KeywordChips(note.keywords, onKeyword)
             Spacer(Modifier.height(MementoDimens.Space8))
             Row(
                 modifier = Modifier.fillMaxWidth(),

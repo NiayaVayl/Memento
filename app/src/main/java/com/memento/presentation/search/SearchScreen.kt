@@ -122,7 +122,8 @@ fun SearchScreen(
                         note = note,
                         onClick = { onNoteClick(note.id) },
                         testTag = TestTags.searchResult(note.id),
-                        query = query,
+                        query = query.removePrefix("#"),
+                        onKeyword = { onQueryChange("#$it") },
                     )
                 }
             }

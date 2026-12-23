@@ -1,6 +1,6 @@
 package com.memento.domain.usecase
 
-/** Offline headings. Short notes keep a searchable index title but render only their body. */
+/** Preserves short search titles and detects historical automatic headings on read. */
 object NoteTitleGenerator {
     const val DEFAULT_TITLE = "语音便签"
     const val MAX_TITLE_LENGTH = 24
@@ -19,7 +19,13 @@ object NoteTitleGenerator {
     private val topicSeparator = Regex("：|:(?![\\d/])")
     private val cjk = Regex("[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsHangul}]")
 
-    fun fromContent(content: String): String = automaticHeading(content) ?: firstSentenceTitle(content)
+    fun fromContent(content: String): String = if (isLong(content)) "" else firstSentenceTitle(content)
+
+    fun visibleTitle(note: com.memento.domain.model.Note): String? = when (note.manual) {
+        true -> note.title.takeIf { it.isNotBlank() }
+        false -> null
+        null -> manualTitle(note.title, note.content)
+    }
 
     // Older rows have no title origin flag. Recognize both automatic formats without rewriting them.
     fun manualTitle(title: String, content: String): String? = title.trim().takeUnless {
