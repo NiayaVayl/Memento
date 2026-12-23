@@ -15,18 +15,18 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.memento.core.designsystem.looseleaf.LL
+import androidx.compose.ui.unit.sp
+import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoTextStyles
 
 @Composable
 fun Modifier.glass(radius: Dp = 22.dp, subtle: Boolean = false, dialogue: Boolean = false): Modifier {
     val shape = RoundedCornerShape(radius)
-    val night = LL.dark
+    val night = MementoColors.dark
     val rim = Brush.linearGradient(listOf(
-        Color.White.copy(if (night) .46f else .98f), Color.White.copy(.13f), LL.VoiceKey.copy(.46f),
+        Color.White.copy(if (night) .46f else .98f), Color.White.copy(.13f), MementoColors.VoiceKey.copy(.46f),
     ))
     val tint = if (night) listOf(Color(0xFF3B345B), Color(0xFF18162D))
         else listOf(Color.White, Color(0xFFE6F3FF))
@@ -41,7 +41,7 @@ fun Modifier.glass(radius: Dp = 22.dp, subtle: Boolean = false, dialogue: Boolea
 }
 
 @Composable
-fun SignalMark(modifier: Modifier = Modifier, tint: Color = LL.Ink) {
+fun SignalMark(modifier: Modifier = Modifier, tint: Color = MementoColors.Ink) {
     Canvas(modifier) {
         val w = size.width / 32
         val h = size.height / 32
@@ -56,7 +56,7 @@ fun SignalMark(modifier: Modifier = Modifier, tint: Color = LL.Ink) {
 
 @Composable
 fun MarkerHeading(text: String, modifier: Modifier = Modifier) {
-    val color = LL.MarkerText
+    val color = MementoColors.MarkerText
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(12.dp, 16.dp)) {
             val w = size.width
@@ -64,13 +64,13 @@ fun MarkerHeading(text: String, modifier: Modifier = Modifier) {
             drawLine(color.copy(.45f), Offset(w * .48f, size.height), Offset(w * .90f, 1f), 2.dp.toPx())
         }
         Spacer(Modifier.width(7.dp))
-        Text(text, style = MementoTextStyles.SectionTitle, color = LL.Ink)
+        Text(text, style = MementoTextStyles.SectionTitle, color = MementoColors.Ink)
     }
 }
 
 @Composable
 fun DayStamp(night: Boolean) {
-    val tint = LL.Ink
+    val tint = MementoColors.Ink
     Canvas(Modifier.size(21.dp)) {
         val stroke = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round)
         if (night) {
@@ -96,7 +96,7 @@ fun DayStamp(night: Boolean) {
 
 @Composable
 fun SpeakerTag() {
-    val color = LL.VoiceKey
+    val color = MementoColors.VoiceKey
     Row(
         Modifier.background(Color(0xFF101427), RoundedCornerShape(7.dp))
             .padding(horizontal = 10.dp, vertical = 3.dp),
@@ -104,7 +104,7 @@ fun SpeakerTag() {
     ) {
         SignalMark(Modifier.size(15.dp), color)
         Spacer(Modifier.width(6.dp))
-        Text(if (LL.dark) "JINNI" else "FAIRY", color = Color.White,
+        Text(if (MementoColors.dark) "JINNI" else "FAIRY", color = Color.White,
             fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, fontSize = 14.sp, letterSpacing = 1.sp)
         Spacer(Modifier.width(9.dp))
         Canvas(Modifier.size(12.dp, 11.dp)) {

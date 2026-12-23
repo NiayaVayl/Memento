@@ -136,15 +136,6 @@ object MementoTextStyles {
         letterSpacing = 0.3.sp,
     )
 
-    /** Hero question; the single most prominent line on Home. */
-    val Greeting = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 27.sp,
-        lineHeight = 36.sp,
-        letterSpacing = 0.55.sp,
-    )
-
     /** Small supporting line under the greeting. */
     val HeroSubtitle = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -206,15 +197,6 @@ object MementoTextStyles {
         fontWeight = FontWeight.Bold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
-        letterSpacing = 0.1.sp,
-    )
-
-    /** Looseleaf badge label (14px default). */
-    val BadgeLabel = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
         letterSpacing = 0.1.sp,
     )
 }

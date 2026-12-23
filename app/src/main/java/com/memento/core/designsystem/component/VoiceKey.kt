@@ -26,14 +26,16 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.memento.core.designsystem.looseleaf.LooseleafIcon
+import com.memento.app.R
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoTextStyles
+
+enum class VoiceIcon { Mic, Play, Pause, Stop }
 
 @Composable
 fun VoiceKey(
     label: String,
-    icon: String,
+    icon: VoiceIcon,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     interactions: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -80,9 +82,9 @@ fun VoiceKey(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon == "pause" || icon == "square") {
+        if (icon == VoiceIcon.Pause || icon == VoiceIcon.Stop) {
             Canvas(Modifier.size(21.dp)) {
-                if (icon == "square") {
+                if (icon == VoiceIcon.Stop) {
                     drawRoundRect(ink, Offset(size.width * .18f, size.height * .18f),
                         size * .64f, CornerRadius(3.dp.toPx()))
                 } else {
@@ -92,9 +94,11 @@ fun VoiceKey(
                     }
                 }
             }
-        } else LooseleafIcon(icon, size = 23.dp, tint = ink)
-        Spacer(Modifier.width(if (icon == "mic") 9.dp else 5.dp))
+        } else {
+            MementoIcon(if (icon == VoiceIcon.Mic) R.drawable.ic_mic else R.drawable.ic_play, size = 23.dp, tint = ink)
+        }
+        Spacer(Modifier.width(if (icon == VoiceIcon.Mic) 9.dp else 5.dp))
         Text(label, style = MementoTextStyles.SectionTitle,
-            fontSize = if (icon == "mic") 18.sp else 16.sp, color = ink)
+            fontSize = if (icon == VoiceIcon.Mic) 18.sp else 16.sp, color = ink)
     }
 }

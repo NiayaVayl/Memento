@@ -6,10 +6,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 
-private fun PaperPalette.scheme() = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+private fun MementoPalette.scheme() = (if (dark) darkColorScheme() else lightColorScheme()).copy(
     primary = if (dark) Accent else AccentDeep,
     onPrimary = if (dark) OnAccent else Paper,
-    primaryContainer = StickyOrange,
+    primaryContainer = WarmContainer,
     onPrimaryContainer = Ink,
     secondary = MarkerText,
     onSecondary = Paper,

@@ -46,17 +46,13 @@ import androidx.compose.ui.unit.dp
 import com.memento.app.R
 import com.memento.core.common.TestTags
 import com.memento.core.designsystem.component.DayStamp
+import com.memento.core.designsystem.component.GlassAlertDialog
+import com.memento.core.designsystem.component.GlassDialog
+import com.memento.core.designsystem.component.GlassPanel
+import com.memento.core.designsystem.component.GlassRadio
+import com.memento.core.designsystem.component.GlassSwitch
 import com.memento.core.designsystem.component.MarkerHeading
-import com.memento.core.designsystem.component.deskSurface
-import com.memento.core.designsystem.looseleaf.LL
-import com.memento.core.designsystem.looseleaf.LLAlertDialog
-import com.memento.core.designsystem.looseleaf.LLDialog
-import com.memento.core.designsystem.looseleaf.LLRadio
-import com.memento.core.designsystem.looseleaf.LLSwitch
-import com.memento.core.designsystem.looseleaf.Paper
-import com.memento.core.designsystem.looseleaf.ShadowKind
-import com.memento.core.designsystem.looseleaf.Stock
-import com.memento.core.designsystem.looseleaf.tiltFor
+import com.memento.core.designsystem.component.skyline
 import com.memento.core.designsystem.theme.LocalThemeMode
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
@@ -114,7 +110,7 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .deskSurface()
+            .skyline()
             .systemBarsPadding()
             .testTag(TestTags.SETTINGS_SCREEN),
     ) {
@@ -231,15 +227,14 @@ fun SettingsScreen(
     }
 
     if (showLanguageDialog) {
-        LLDialog(
+        GlassDialog(
             onDismiss = { showLanguageDialog = false },
             dialogTestTag = TestTags.SETTINGS_LANGUAGE_DIALOG,
-            seed = "language-dialog",
         ) {
             Text(
                 text = stringResource(R.string.settings_language_dialog_title),
                 style = MementoTextStyles.SectionTitle,
-                color = LL.Ink,
+                color = MementoColors.Ink,
             )
             Spacer(Modifier.height(MementoDimens.Space12))
             Column {
@@ -257,14 +252,14 @@ fun SettingsScreen(
             Spacer(Modifier.height(MementoDimens.Space8))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { showLanguageDialog = false }) {
-                    Text(text = stringResource(R.string.common_cancel), color = LL.InkSoft)
+                    Text(text = stringResource(R.string.common_cancel), color = MementoColors.InkSoft)
                 }
             }
         }
     }
 
     if (showDeleteDialog) {
-        LLAlertDialog(
+        GlassAlertDialog(
             title = stringResource(R.string.settings_delete_all_confirm_title),
             message = stringResource(R.string.settings_delete_all_confirm_message),
             confirmText = stringResource(R.string.common_delete),
@@ -277,7 +272,6 @@ fun SettingsScreen(
             danger = true,
             dialogTestTag = TestTags.SETTINGS_DELETE_DIALOG,
             confirmTestTag = TestTags.SETTINGS_DELETE_CONFIRM,
-            seed = "delete-all-dialog",
         )
     }
 }
@@ -295,7 +289,7 @@ private fun AppearanceOptions() {
             Row(
                 Modifier.weight(1f).heightIn(min = 52.dp).themeChoice(mode)
                     .background(
-                        if (active) LL.MarkerText.copy(.14f) else Color.Transparent,
+                        if (active) MementoColors.MarkerText.copy(.14f) else Color.Transparent,
                         androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     ),
                 horizontalArrangement = Arrangement.Center,
@@ -306,7 +300,7 @@ private fun AppearanceOptions() {
                     Spacer(Modifier.size(3.dp))
                 }
                 Text(stringResource(label), style = MementoTextStyles.ButtonLabel,
-                    color = if (active) LL.MarkerText else LL.PencilText)
+                    color = if (active) MementoColors.MarkerText else MementoColors.PencilText)
             }
         }
     }
@@ -319,12 +313,8 @@ private fun SettingsSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MementoDimens.Space12)) {
         MarkerHeading(title, Modifier.padding(start = 4.dp))
-        Paper(
+        GlassPanel(
             modifier = Modifier.fillMaxWidth(),
-            stock = Stock.Paper,
-            seed = "settings-$title",
-            tilt = tiltFor("settings-$title", 0.3f),
-            shadow = ShadowKind.Card,
         ) {
             Column(Modifier.fillMaxWidth()) { content() }
         }
@@ -399,7 +389,7 @@ private fun SettingsRow(
         }
         if (checked != null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(start = 12.dp)) {
-                LLSwitch(checked, onCheckedChange = null)
+                GlassSwitch(checked, onCheckedChange = null)
                 Spacer(Modifier.height(4.dp))
                 Text(value.orEmpty(), style = MaterialTheme.typography.bodySmall, color = valueColor)
             }
@@ -443,12 +433,12 @@ private fun LanguageOption(
             .padding(vertical = MementoDimens.Space12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LLRadio(selected = selected, seed = "lang-${language.storageValue}")
+        GlassRadio(selected = selected)
         Spacer(Modifier.size(MementoDimens.Space12))
         Text(
             text = languageLabel(language),
             style = MementoTextStyles.ReadingBody,
-            color = LL.Ink,
+            color = MementoColors.Ink,
         )
     }
 }

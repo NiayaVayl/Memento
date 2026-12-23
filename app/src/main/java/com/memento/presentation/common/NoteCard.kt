@@ -33,24 +33,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.memento.app.R
-import com.memento.core.designsystem.looseleaf.LL
-import com.memento.core.designsystem.looseleaf.LooseleafIcon
-import com.memento.core.designsystem.looseleaf.Paper
-import com.memento.core.designsystem.looseleaf.ShadowKind
-import com.memento.core.designsystem.looseleaf.Stock
-import com.memento.core.designsystem.looseleaf.TapePlacement
-import com.memento.core.designsystem.looseleaf.tiltFor
+import com.memento.core.designsystem.component.GlassPanel
+import com.memento.core.designsystem.component.MementoIcon
+import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.domain.model.Note
 import com.memento.domain.usecase.NoteTitleGenerator
 
-/**
- * Paper note card used by Home, History and Search — a Looseleaf [Paper] sheet with stock cycling,
- * deterministic tilt and the library's soft shadow. On press it sinks 1dp like a Looseleaf
- * paper object. Optional [query] highlights matches with a marker swipe.
- */
 @Composable
 fun NoteCard(
     note: Note,
@@ -72,16 +63,7 @@ fun NoteCard(
             ?: note.aiTitle ?: NoteTitleGenerator.automaticHeading(note.content)
     }
     val preview = remember(note.content, query) { searchPreview(note.content, query) }
-    val stock = when ((note.id % 5).toInt()) {
-        0 -> Stock.Card
-        1 -> Stock.Paper
-        2 -> Stock.Slip
-        3 -> Stock.Pad
-        else -> Stock.Photo
-    }
-    val seed = "note-${note.id}"
-
-    Paper(
+    GlassPanel(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -96,11 +78,6 @@ fun NoteCard(
                 onClick = onClick,
             )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-        stock = stock,
-        tilt = tiltFor(seed, stock.tiltMax * 0.5f),
-        seed = seed,
-        shadow = ShadowKind.Card,
-        tape = TapePlacement.None,
     ) {
         Column(
             modifier = Modifier.padding(
@@ -114,7 +91,7 @@ fun NoteCard(
                 style = if (title == null) {
                     MementoTextStyles.ReadingBody.copy(fontSize = 18.sp, lineHeight = 26.sp)
                 } else MementoTextStyles.NoteTitle.copy(fontSize = 19.sp, lineHeight = 25.sp),
-                color = LL.Ink,
+                color = MementoColors.Ink,
                 maxLines = if (title == null) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -123,7 +100,7 @@ fun NoteCard(
                 Text(
                     text = highlightMatches(preview, query),
                     style = MementoTextStyles.ReadingBody.copy(fontSize = 16.sp, lineHeight = 24.sp),
-                    color = LL.InkSoft,
+                    color = MementoColors.InkSoft,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -137,20 +114,20 @@ fun NoteCard(
                 Text(
                     text = formatShortDateTime(timestampMs),
                     style = MementoTextStyles.DateLabel.copy(fontSize = 13.sp),
-                    color = LL.PencilText,
+                    color = MementoColors.PencilText,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LooseleafIcon("mic", size = 15.dp, tint = LL.OrangeText)
+                    MementoIcon(R.drawable.ic_mic, size = 15.dp, tint = MementoColors.OrangeText)
                     Text(
                         formatDuration(note.durationMs), Modifier.padding(start = 4.dp),
-                        style = MementoTextStyles.DateLabel.copy(fontSize = 13.sp), color = LL.InkSoft,
+                        style = MementoTextStyles.DateLabel.copy(fontSize = 13.sp), color = MementoColors.InkSoft,
                     )
                 }
             }
         }
         com.memento.core.designsystem.component.SignalMark(
             Modifier.align(Alignment.TopEnd).padding(16.dp).size(19.dp),
-            LL.MarkerText.copy(.65f),
+            MementoColors.MarkerText.copy(.65f),
         )
     }
 }
@@ -164,11 +141,11 @@ fun NoteCard(
 fun highlightMatches(
     text: String,
     query: String?,
-    highlightColor: Color = LL.Hi,
+    highlightColor: Color = MementoColors.Hi,
 ): AnnotatedString {
     val needle = query?.trim().orEmpty()
     if (needle.isEmpty()) return AnnotatedString(text)
-    val matchInk = LL.OnAccent
+    val matchInk = MementoColors.OnAccent
     return buildAnnotatedString {
         var cursor = 0
         while (cursor < text.length) {

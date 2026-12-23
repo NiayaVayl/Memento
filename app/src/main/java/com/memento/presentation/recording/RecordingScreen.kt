@@ -47,11 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -72,19 +72,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memento.app.R
 import com.memento.core.common.TestTags
+import com.memento.core.designsystem.component.GlassPanel
 import com.memento.core.designsystem.component.LocalScene
-import com.memento.core.designsystem.component.portraitHeight
 import com.memento.core.designsystem.component.MementoPrimaryButton
 import com.memento.core.designsystem.component.SpeakerTag
+import com.memento.core.designsystem.component.VoiceIcon
 import com.memento.core.designsystem.component.VoiceKey
 import com.memento.core.designsystem.component.glass
+import com.memento.core.designsystem.component.portraitHeight
 import com.memento.core.designsystem.component.skyline
-import com.memento.core.designsystem.looseleaf.LL
-import com.memento.core.designsystem.looseleaf.Paper
-import com.memento.core.designsystem.looseleaf.RuleKind
-import com.memento.core.designsystem.looseleaf.ShadowKind
-import com.memento.core.designsystem.looseleaf.Stock
-import com.memento.core.designsystem.looseleaf.TapePlacement
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoTextStyles
@@ -291,7 +287,7 @@ private fun RecordingBody(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     StatusLight(active)
                     Spacer(Modifier.width(7.dp))
-                    Text(status, style = MementoTextStyles.HeroSubtitle, color = LL.InkSoft,
+                    Text(status, style = MementoTextStyles.HeroSubtitle, color = MementoColors.InkSoft,
                         modifier = Modifier.weight(1f).testTag(TestTags.RECORDING_STATUS))
                     Text(
                         formatDuration(state.elapsedMs),
@@ -299,7 +295,7 @@ private fun RecordingBody(
                             fontSize = if (compact) 19.sp else 24.sp, lineHeight = 30.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         ),
-                        color = LL.Ink, maxLines = 1, modifier = Modifier.testTag(TestTags.RECORDING_TIMER),
+                        color = MementoColors.Ink, maxLines = 1, modifier = Modifier.testTag(TestTags.RECORDING_TIMER),
                     )
                 }
                 WaveformBars(
@@ -318,12 +314,12 @@ private fun RecordingBody(
                 ) {
                     VoiceKey(
                         stringResource(if (state.paused) R.string.recording_continue else R.string.recording_pause),
-                        if (state.paused) "play" else "pause", onPause,
+                        if (state.paused) VoiceIcon.Play else VoiceIcon.Pause, onPause,
                         Modifier.weight(1f).fillMaxHeight().testTag(TestTags.RECORDING_PAUSE),
                         secondary = true, enabled = !state.changingCapture,
                     )
                     VoiceKey(
-                        stringResource(R.string.recording_hint_stop), "square", onStop,
+                        stringResource(R.string.recording_hint_stop), VoiceIcon.Stop, onStop,
                         Modifier.weight(1.55f).fillMaxHeight().testTag(TestTags.RECORDING_MIC_BUTTON),
                     )
                 }
@@ -344,7 +340,7 @@ private fun StatusLight(active: Boolean) {
     val beat = rememberInfiniteTransition(label = "record_light").animateFloat(
         0f, 1f, infiniteRepeatable(tween(920), RepeatMode.Reverse), label = "pulse",
     )
-    val color = if (active) Color(0xFFE25439) else LL.PencilText
+    val color = if (active) Color(0xFFE25439) else MementoColors.PencilText
     Canvas(Modifier.size(12.dp)) {
         if (active) drawCircle(color.copy(.22f * beat.value), size.width * .50f)
         drawCircle(color, size.width * .29f)
@@ -372,7 +368,7 @@ private fun WaveformBars(
         blend.snapTo(0f)
         blend.animateTo(1f, tween(95, easing = LinearEasing))
     }
-    val ink = if (active) LL.Wave else LL.PencilText
+    val ink = if (active) MementoColors.Wave else MementoColors.PencilText
     Canvas(modifier.semantics { contentDescription = description }) {
         if (target.isEmpty()) return@Canvas
         val step = size.width / target.size
@@ -428,14 +424,8 @@ internal fun TranscriptCard(
             scrollState.animateScrollTo(scrollState.maxValue, tween(210))
         }
     }
-    Paper(
+    GlassPanel(
         modifier = modifier.testTag(TestTags.RECORDING_TRANSCRIPT),
-        stock = Stock.Slip,
-        tape = TapePlacement.Top,
-        rules = RuleKind.None,
-        seed = "recording-transcript",
-        tilt = 0f,
-        shadow = ShadowKind.Pad,
     ) {
         Column(
             modifier = Modifier
@@ -504,10 +494,10 @@ internal fun TranscriptCard(
             TextButton(
                 onClick = { following = true },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                    .background(LL.VoiceKey, RoundedCornerShape(20.dp))
+                    .background(MementoColors.VoiceKey, RoundedCornerShape(20.dp))
                     .testTag(TestTags.RECORDING_LATEST),
             ) {
-                Text(stringResource(R.string.recording_latest), color = LL.OnAccent, style = MementoTextStyles.ButtonLabel)
+                Text(stringResource(R.string.recording_latest), color = MementoColors.OnAccent, style = MementoTextStyles.ButtonLabel)
             }
         }
     }
@@ -541,7 +531,7 @@ private fun PermissionContent(
         val topSpace = if (maxHeight < 380.dp) 12.dp else portraitHeight(maxHeight + 56.dp, maxWidth) - 20.dp
         Column(Modifier.widthIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
             Spacer(Modifier.height(topSpace))
-            Paper(Modifier.fillMaxWidth(), stock = Stock.Slip, seed = "permission", tape = TapePlacement.Top) {
+            GlassPanel(Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -561,7 +551,7 @@ private fun PermissionContent(
                     )
                     Spacer(Modifier.height(MementoDimens.Space24))
                     VoiceKey(
-                        icon = "mic",
+                        icon = VoiceIcon.Mic,
                         label = stringResource(R.string.recording_permission_allow),
                         onClick = onRequestPermission,
                         modifier = Modifier

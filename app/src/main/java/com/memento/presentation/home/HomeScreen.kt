@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.memento.app.R
 import com.memento.core.common.TestTags
 import com.memento.core.designsystem.component.*
-import com.memento.core.designsystem.looseleaf.*
+import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.core.designsystem.theme.ThemeMode
 import com.memento.core.designsystem.theme.themeChoice
@@ -78,9 +78,9 @@ fun HomeScreen(
                     "MEMENTO", Modifier.weight(1f).padding(start = 6.dp),
                     style = MementoTextStyles.Wordmark.copy(fontSize = 19.sp, letterSpacing = (-.8).sp,
                         fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic),
-                    color = LL.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MementoColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                val night = LL.dark
+                val night = MementoColors.dark
                 val action = stringResource(if (night) R.string.theme_switch_light else R.string.theme_switch_dark)
                 Box(
                     Modifier.size(48.dp).testTag(TestTags.THEME_BUTTON).semantics { contentDescription = action }
@@ -115,15 +115,15 @@ fun HomeScreen(
                                             onDismissRecovery()
                                             onOpenNote(recoveredNoteId)
                                         }.heightIn(min = 48.dp).padding(vertical = 10.dp),
-                                        style = MementoTextStyles.HeroSubtitle, color = LL.Ink,
+                                        style = MementoTextStyles.HeroSubtitle, color = MementoColors.Ink,
                                     )
                                 }
                                 if (recoveryFailed) {
-                                    Text(stringResource(R.string.home_recovery_failed), color = LL.Ink)
+                                    Text(stringResource(R.string.home_recovery_failed), color = MementoColors.Ink)
                                 }
                             }
                             androidx.compose.material3.TextButton(onClick = onDismissRecovery) {
-                                Text(stringResource(R.string.home_recovery_dismiss), color = LL.InkSoft)
+                                Text(stringResource(R.string.home_recovery_dismiss), color = MementoColors.InkSoft)
                             }
                         }
                     }
@@ -143,22 +143,22 @@ fun HomeScreen(
                                 .clickable(role = Role.Button, onClick = onOpenHistory),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(stringResource(R.string.action_history), style = MementoTextStyles.HeroSubtitle, color = LL.Ink)
+                            Text(stringResource(R.string.action_history), style = MementoTextStyles.HeroSubtitle, color = MementoColors.Ink)
                             Spacer(Modifier.width(4.dp))
-                            LooseleafIcon("arrow-left", Modifier.graphicsLayer { rotationZ = 180f }, size = 18.dp)
+                            MementoIcon(R.drawable.ic_arrow_back, Modifier.graphicsLayer { rotationZ = 180f }, size = 18.dp)
                         }
                     }
                 }
                 if (recentNotes.isEmpty()) {
                     item(key = "empty") {
-                        Paper(Modifier.fillMaxWidth().padding(horizontal = 16.dp), stock = Stock.Pad, seed = "first-note", tilt = .7f) {
+                        GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                             Row(
                                 Modifier.padding(horizontal = 17.dp, vertical = 15.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                SignalMark(Modifier.size(23.dp), LL.MarkerText)
+                                SignalMark(Modifier.size(23.dp), MementoColors.MarkerText)
                                 Spacer(Modifier.width(12.dp))
-                                Text(stringResource(R.string.home_empty_recent), style = MementoTextStyles.PoeticBody, color = LL.InkSoft)
+                                Text(stringResource(R.string.home_empty_recent), style = MementoTextStyles.PoeticBody, color = MementoColors.InkSoft)
                             }
                         }
                     }
@@ -180,7 +180,7 @@ private fun CapturePage(
     onStartRecording: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dark = LL.dark
+    val dark = MementoColors.dark
     val today = LocalDate.now()
     val weekday = stringArrayResource(R.array.weekdays)[today.dayOfWeek.value - 1]
     val lines = stringArrayResource(if (dark) R.array.jinni_lines else R.array.fairy_lines)
@@ -193,7 +193,7 @@ private fun CapturePage(
         val shape = RoundedCornerShape(25.dp)
         Box(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .shadow(12.dp, shape, ambientColor = LL.DeskDeep, spotColor = LL.MarkerText.copy(.4f))
+                .shadow(12.dp, shape, ambientColor = MementoColors.DeskDeep, spotColor = MementoColors.MarkerText.copy(.4f))
                 .clip(shape),
         ) {
             // Frosted reflection behind the dialogue.
@@ -211,15 +211,15 @@ private fun CapturePage(
                     Text(
                         stringResource(R.string.home_date_format, today.monthValue, today.dayOfMonth, weekday),
                         style = MementoTextStyles.DateLabel.copy(fontSize = 12.sp),
-                        color = LL.InkSoft,
+                        color = MementoColors.InkSoft,
                     )
                 }
                 AnimatedContent(lines[greeting], label = "greeting", modifier = Modifier.padding(vertical = 10.dp)) { line ->
-                    Text(line, color = LL.Ink, fontSize = 18.sp, lineHeight = 26.sp,
+                    Text(line, color = MementoColors.Ink, fontSize = 18.sp, lineHeight = 26.sp,
                         fontWeight = FontWeight.Bold)
                 }
                 VoiceKey(
-                    stringResource(R.string.action_start_recording), "mic", onStartRecording,
+                    stringResource(R.string.action_start_recording), VoiceIcon.Mic, onStartRecording,
                     Modifier.fillMaxWidth().testTag(TestTags.MIC_BUTTON),
                 )
             }

@@ -7,11 +7,13 @@ import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.file.Files
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 
 class PcmWavWriterTest {
-    private fun tempFile(): File =
-        File(Files.createTempDirectory("memento-wav-test").toFile(), "recording.wav")
+    @get:Rule val temporary = TemporaryFolder()
+
+    private fun tempFile() = File(temporary.newFolder(), "recording.wav")
 
     @Test
     fun writesValidMonoPcm16WavHeaderAndSamples() {
@@ -41,7 +43,6 @@ class PcmWavWriterTest {
         assertEquals(samples.size * 2, buffer.getInt(40))
         val pcm = ShortArray(samples.size) { index -> buffer.getShort(44 + index * 2) }
         assertTrue(pcm.contentEquals(shortArrayOf(0, 16_384, -16_384, 32_767, -32_768)))
-        file.parentFile?.deleteRecursively()
     }
 
     @Test
@@ -63,7 +64,6 @@ class PcmWavWriterTest {
         assertEquals(1_280, secondBuffer.getInt(40))
         assertTrue(writer.finish())
         assertEquals(44 + 1_280, file.length().toInt())
-        file.parentFile?.deleteRecursively()
     }
 
     @Test
@@ -87,6 +87,5 @@ class PcmWavWriterTest {
         emptyAbortWriter.open()
         emptyAbortWriter.abort()
         assertFalse(emptyAbort.exists())
-        abortedFile.parentFile?.deleteRecursively()
     }
 }

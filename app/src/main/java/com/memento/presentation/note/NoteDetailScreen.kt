@@ -53,16 +53,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memento.app.R
 import com.memento.core.common.TestTags
+import com.memento.core.designsystem.component.GlassAlertDialog
+import com.memento.core.designsystem.component.GlassPanel
+import com.memento.core.designsystem.component.GlassSeparator
+import com.memento.core.designsystem.component.MementoIcon
 import com.memento.core.designsystem.component.MementoIconButton
-import com.memento.core.designsystem.component.deskSurface
-import com.memento.core.designsystem.looseleaf.LL
-import com.memento.core.designsystem.looseleaf.LLAlertDialog
-import com.memento.core.designsystem.looseleaf.LLSeparator
-import com.memento.core.designsystem.looseleaf.LooseleafIcon
-import com.memento.core.designsystem.looseleaf.Paper
-import com.memento.core.designsystem.looseleaf.ShadowKind
-import com.memento.core.designsystem.looseleaf.Stock
-import com.memento.core.designsystem.looseleaf.TapePlacement
+import com.memento.core.designsystem.component.skyline
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoTextStyles
@@ -162,7 +158,7 @@ fun NoteDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .deskSurface()
+            .skyline()
             .systemBarsPadding()
             .imePadding()
             .testTag(TestTags.NOTE_DETAIL_SCREEN),
@@ -201,18 +197,12 @@ fun NoteDetailScreen(
                 )
             }
 
-            else -> Paper(
+            else -> GlassPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = MementoDimens.ScreenHorizontal, vertical = MementoDimens.Space8)
                     .then(paperMotion)
                     .testTag(TestTags.NOTE_PAPER),
-                stock = Stock.Paper,
-                seed = "note-detail",
-                layTape = true,
-                tilt = 0f,
-                shadow = ShadowKind.Paper,
-                tape = TapePlacement.Top,
             ) {
                 // Keep the destination sheet mounted from the first transition frame, even
                 // while Room is opening. Quick reads should never flash a loading spinner.
@@ -225,7 +215,7 @@ fun NoteDetailScreen(
                     Box(Modifier.fillMaxWidth().height(162.dp), contentAlignment = Alignment.Center) {
                         if (slow) CircularProgressIndicator(color = MementoColors.AccentDeep)
                     }
-                    return@Paper
+                    return@GlassPanel
                 }
                 Column(
                     modifier = Modifier
@@ -282,8 +272,8 @@ fun NoteDetailScreen(
                                     .testTag(TestTags.NOTE_AUDIO_BUTTON),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                LooseleafIcon(
-                                    if (playingAudio) "square" else "play", size = 18.dp, tint = LL.OrangeText,
+                                MementoIcon(
+                                    if (playingAudio) R.drawable.ic_stop else R.drawable.ic_play, size = 18.dp, tint = MementoColors.OrangeText,
                                 )
                                 Spacer(Modifier.size(MementoDimens.Space8))
                                 Text(
@@ -301,7 +291,7 @@ fun NoteDetailScreen(
                             heading, viewModel::onTitleChange, stringResource(R.string.note_title_hint),
                             MementoTextStyles.NoteTitle, Modifier.testTag(TestTags.NOTE_TITLE_FIELD), title = true,
                         )
-                        LLSeparator(alpha = .5f)
+                        GlassSeparator(alpha = .5f)
                     }
                     PageField(
                         state.content, viewModel::onContentChange, stringResource(R.string.note_content_hint),
@@ -316,8 +306,8 @@ fun NoteDetailScreen(
                             androidx.compose.runtime.LaunchedEffect(Unit) {
                                 check.animateTo(1f, tween(230, delayMillis = 300))
                             }
-                            LooseleafIcon(
-                                "check", size = 17.dp, tint = LL.Green,
+                            MementoIcon(
+                                R.drawable.ic_check, size = 17.dp, tint = MementoColors.Green,
                                 modifier = Modifier.drawWithContent {
                                     clipRect(right = size.width * check.value) { this@drawWithContent.drawContent() }
                                 },
@@ -331,7 +321,7 @@ fun NoteDetailScreen(
                                 else -> stringResource(R.string.note_saved)
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (state.saveError != null) LL.Red else LL.PencilText,
+                            color = if (state.saveError != null) MementoColors.Red else MementoColors.PencilText,
                             modifier = Modifier.testTag(TestTags.NOTE_SAVE_STATUS),
                         )
                     }
@@ -341,7 +331,7 @@ fun NoteDetailScreen(
     }
 
     if (showDeleteDialog) {
-        LLAlertDialog(
+        GlassAlertDialog(
             title = stringResource(R.string.note_delete_title),
             message = stringResource(R.string.note_delete_message),
             confirmText = stringResource(R.string.note_delete_confirm),
@@ -369,7 +359,6 @@ fun NoteDetailScreen(
             onDismiss = { showDeleteDialog = false },
             danger = true,
             confirmTestTag = TestTags.NOTE_DELETE_CONFIRM,
-            seed = "note-delete-dialog",
         )
     }
 }
@@ -386,15 +375,15 @@ private fun PageField(
     BasicTextField(
         value = value,
         onValueChange = onChange,
-        textStyle = style.copy(color = LL.Ink),
-        cursorBrush = SolidColor(LL.Focus),
+        textStyle = style.copy(color = MementoColors.Ink),
+        cursorBrush = SolidColor(MementoColors.Focus),
         minLines = if (title) 1 else 2,
         keyboardOptions = if (title) KeyboardOptions(imeAction = ImeAction.Next) else KeyboardOptions.Default,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
             .padding(vertical = 10.dp),
         decorationBox = { editor ->
             Box {
-                if (value.isEmpty()) Text(hint, style = style, color = LL.PencilText)
+                if (value.isEmpty()) Text(hint, style = style, color = MementoColors.PencilText)
                 editor()
             }
         },

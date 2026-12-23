@@ -8,9 +8,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -19,12 +18,13 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
 import com.memento.app.R
-import com.memento.core.designsystem.looseleaf.LL
+import com.memento.core.designsystem.theme.MementoColors
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -62,7 +62,7 @@ fun CompanionArt(content: @Composable () -> Unit) {
 @Composable
 fun Modifier.skyline(immersive: Boolean = false): Modifier {
     val sky = LocalArt.current?.sky
-    val colors = LL
+    val colors = MementoColors
     return background(colors.Desk).drawWithCache {
         val haze = if (immersive) Brush.verticalGradient(
             0f to colors.Desk.copy(if (colors.dark) .24f else .78f),
@@ -142,7 +142,7 @@ internal fun CompanionStage(recording: Boolean) {
 
 @Composable
 internal fun CompanionPortrait(modifier: Modifier, visibleFraction: Float) {
-    val dark = LL.dark
+    val dark = MementoColors.dark
     val art = LocalArt.current
     val bitmap = if (dark) art?.jinni else art?.fairy
     val outline = remember(dark) {
@@ -181,7 +181,7 @@ internal fun CompanionPortrait(modifier: Modifier, visibleFraction: Float) {
 fun SignalOrbit(modifier: Modifier, level: () -> Float = { 0f }) {
     val motion = rememberInfiniteTransition(label = "air")
     val phase = motion.animateFloat(0f, 1f, infiniteRepeatable(tween(12000, easing = LinearEasing)), label = "drift")
-    val tint = LL.VoiceKey
+    val tint = MementoColors.VoiceKey
     Canvas(modifier) {
         val t = phase.value
         val d = size.minDimension * (.91f + .04f * level().coerceIn(0f, 1f))

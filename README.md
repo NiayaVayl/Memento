@@ -45,7 +45,7 @@ python scripts/fetch_title_model.py
 | 位置 | 内容 |
 | --- | --- |
 | [app](app/) | Kotlin 与 Compose 应用、Room 迁移、单元和仪器测试 |
-| [scripts](scripts/) | 构建、模型下载、字体裁剪及隔离测试配置 |
+| [scripts](scripts/) | 构建、模型下载及隔离测试配置 |
 | [benchmarks](benchmarks/README.md) | 语音模型对照评测、语料来源、样本生成和原始结果 |
 | [gradle](gradle/) | 版本目录及 Gradle Wrapper |
 | [原始方案](writing-block.md) · [当前需求](docs/PRD.md) · [界面](docs/UI_DESIGN.md) | 项目背景、交互约定和模拟器截图 |

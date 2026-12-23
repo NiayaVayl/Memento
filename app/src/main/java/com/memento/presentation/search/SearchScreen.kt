@@ -1,20 +1,21 @@
 package com.memento.presentation.search
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,13 +27,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.memento.app.R
 import com.memento.core.common.TestTags
-import com.memento.core.designsystem.component.deskSurface
-import com.memento.core.designsystem.component.SketchUnderline
-import com.memento.core.designsystem.looseleaf.ButtonSize
-import com.memento.core.designsystem.looseleaf.ButtonVariant
-import com.memento.core.designsystem.looseleaf.LL
-import com.memento.core.designsystem.looseleaf.LLButton
-import com.memento.core.designsystem.looseleaf.LLInputGroup
+import com.memento.core.designsystem.component.ButtonSize
+import com.memento.core.designsystem.component.ButtonVariant
+import com.memento.core.designsystem.component.GlassButton
+import com.memento.core.designsystem.component.GlassInputGroup
+import com.memento.core.designsystem.component.skyline
+import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.domain.model.Note
@@ -54,7 +54,7 @@ fun SearchScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .deskSurface()
+            .skyline()
             .systemBarsPadding()
             .imePadding()
             .testTag(TestTags.SEARCH_SCREEN),
@@ -111,10 +111,10 @@ fun SearchScreen(
                         Text(
                             text = stringResource(R.string.search_result_count, results.size),
                             style = MementoTextStyles.DateLabel,
-                            color = LL.InkSoft,
+                            color = MementoColors.InkSoft,
                         )
                         Spacer(Modifier.width(MementoDimens.Space12))
-                        SketchUnderline(width = 24.dp, seed = 8)
+                        Spacer(Modifier.width(24.dp).height(2.dp).background(MementoColors.Marker))
                     }
                 }
                 items(items = results, key = { note -> note.id }) { note ->
@@ -138,7 +138,7 @@ private fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val hint = stringResource(R.string.search_hint)
-    LLInputGroup(
+    GlassInputGroup(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier
@@ -147,20 +147,18 @@ private fun SearchField(
             .semantics { contentDescription = hint },
         placeholder = hint,
         textStyle = MementoTextStyles.ReadingBody,
-        leadingIcon = "search",
-        seed = "search-field",
+        leadingIcon = R.drawable.ic_search,
         height = 50.dp,
         trailing = {
             if (query.isNotEmpty()) {
                 val clearDescription = stringResource(R.string.common_clear)
-                LLButton(
+                GlassButton(
                     text = "",
                     onClick = onClearQuery,
                     variant = ButtonVariant.Ghost,
                     size = ButtonSize.IconSm,
-                    icon = "x",
-                    contentColor = LL.InkSoft,
-                    seed = "search-clear",
+                    icon = R.drawable.ic_close,
+                    contentColor = MementoColors.InkSoft,
                     modifier = Modifier
                         .semantics { contentDescription = clearDescription }
                         .testTag(TestTags.SEARCH_CLEAR),
