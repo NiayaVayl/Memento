@@ -29,11 +29,32 @@ adb shell am instrument -w -e class com.memento.app.MementoRecordingUiAndroidTes
 
 | 范围 | 已验证结果 |
 | --- | --- |
-| JVM | 120 项通过。移除旧绘制引擎的 7 项测试，新增 7 项便签编辑测试，覆盖失败重试、后台摘要、连续写入、撤销及删除 |
+| JVM | 125 项通过，新增覆盖静音后的首段预览、检测帧复用、预览失败降级和 WAV 短尾块 |
 | Android 16，API 36，x86_64 模拟器 | 第一组 27 项通过，覆盖数据库升级、日夜切换、导航、搜索、编辑返回、手动标题保护、离线摘要与转写滚动 |
-| 录音和语音识别（同一模拟器） | 第二组 21 项通过，覆盖麦克风录音、暂停续录、中断恢复、静音、底噪、单字“我”、长停顿和轻声识别 |
+| 录音和语音识别（同一模拟器） | 第二组 25 项通过，含暂停收尾失败、续录失败、模型加载中暂停、暂停时写入失败重试，以及静音、底噪、单字“我”和轻声识别 |
 | Android Lint | 0 个错误，4 条依赖升级提醒，涉及 Lifecycle 和 LiteRT |
 | 构建 | Debug、独立测试包和 Release 均构建成功。确认 Release 包内含 SenseVoice、Silero VAD、BGE 及所需词表，未声明 INTERNET 权限。当前使用调试签名 |
+
+### 首次出字对比（2026-12-23）
+
+使用同一台 API 36 x86_64 模拟器，每 20 ms 送入一块音频，对比关闭预览与启用 640 ms 人声检查。每个配置运行 3 段中文和 3 段英文 FLEURS 语料各一次，从开始送音计到首个非空结果，包含开头静音，不含模型加载和界面绘制。
+
+| 语料 | 关闭预览（ms） | 启用预览（ms） |
+| --- | ---: | ---: |
+| zh_01 | 3461 | 3032 |
+| zh_02 | 2439 | 2063 |
+| zh_03 | 1311 | 1397 |
+| en_01 | 2295 | 1939 |
+| en_02 | 1303 | 1320 |
+| en_03 | 1319 | 984 |
+| 平均 | 2021 | 1789 |
+
+4 段提前出字，另 2 段略慢。临时文字可能被修正，6 段最终文本在两个配置下逐字相同。样本量有限，未达到首字 P95 ≤ 500 ms 的目标。复测时先安装独立包，再运行以下命令。
+
+```sh
+adb shell am instrument -w -e class 'com.memento.performance.Phase11FirstOutputLatencyAndroidTest#measureRealTimePacedFirstOutputLatency' com.memento.app.papercheck.test/androidx.test.runner.AndroidJUnitRunner
+adb logcat -d -s Phase11Latency:I
+```
 
 ### 角色界面与日夜切换
 
