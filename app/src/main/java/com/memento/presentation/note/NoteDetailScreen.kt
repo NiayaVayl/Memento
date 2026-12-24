@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -85,7 +86,6 @@ import com.memento.presentation.common.formatFullDateTime
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun NoteDetailScreen(
@@ -95,7 +95,11 @@ fun NoteDetailScreen(
     modifier: Modifier = Modifier,
     paperMotion: Modifier = Modifier,
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val live by viewModel.uiState.collectAsStateWithLifecycle()
+    // Keep the outgoing page intact while Room emits the deletion and the panel folds away.
+    var deleting by remember { mutableStateOf<NoteDetailUiState?>(null) }
+    val removal = remember { Animatable(0f) }
+    val state = deleting ?: live
     val heading = state.manualTitle
     val originalScroll = rememberScrollState()
     val focus = LocalFocusManager.current
@@ -156,7 +160,7 @@ fun NoteDetailScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { leaving = false }
 
     fun leaveAfterSave(navigate: suspend () -> Unit) {
-        if (leaving) return
+        if (leaving || deleting != null) return
         leaving = true
         focus.clearFocus()
         // Keep navigation on the main thread after Room suspends the save.
@@ -219,7 +223,7 @@ fun NoteDetailScreen(
                     MementoIconButton(
                         iconRes = R.drawable.ic_delete,
                         contentDescription = stringResource(R.string.note_delete_description),
-                        onClick = { showDeleteDialog = true },
+                        onClick = { if (!leaving && deleting == null) showDeleteDialog = true },
                         modifier = Modifier.testTag(TestTags.NOTE_DELETE_BUTTON),
                         tint = MementoColors.Error,
                     )
@@ -243,6 +247,13 @@ fun NoteDetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = MementoDimens.ScreenHorizontal, vertical = MementoDimens.Space8)
+                    .graphicsLayer {
+                        val progress = removal.value
+                        alpha = 1f - progress
+                        scaleX = 1f - progress * .08f
+                        scaleY = 1f - progress * .18f
+                        translationY = progress * 12.dp.toPx()
+                    }
                     .then(paperMotion)
                     .testTag(TestTags.NOTE_PAPER),
             ) {
@@ -262,7 +273,7 @@ fun NoteDetailScreen(
                 NotePages(state, viewModel.originId, originalScroll) { page, scroll ->
                     // Outgoing text fields can still deliver IME callbacks during the overlap.
                     val pageTransition = transition
-                    fun active() = page.noteId == viewModel.uiState.value.noteId
+                    fun active() = deleting == null && page.noteId == viewModel.uiState.value.noteId
                     var editingTitle by rememberSaveable { mutableStateOf(false) }
                     Column(
                         modifier = Modifier
@@ -437,21 +448,19 @@ fun NoteDetailScreen(
             dismissText = stringResource(R.string.common_cancel),
             onConfirm = {
                 showDeleteDialog = false
+                deleting = state
+                focus.clearFocus()
+                stopAudio()
                 scope.launch {
-                    val result = viewModel.deleteNote()
-                    withContext(Dispatchers.Main.immediate) {
-                        result.fold(
-                            onSuccess = { deleted ->
-                                if (deleted) {
-                                    returnFromNote()
-                                } else {
-                                    Toast.makeText(context, R.string.common_error_generic, Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onFailure = {
-                                Toast.makeText(context, R.string.common_error_generic, Toast.LENGTH_SHORT).show()
-                            },
-                        )
+                    if (!viewModel.deleteNote().getOrDefault(false)) {
+                        deleting = null
+                        Toast.makeText(context, R.string.common_error_generic, Toast.LENGTH_SHORT).show()
+                    } else if (state.noteId == viewModel.originId) {
+                        removal.animateTo(1f, tween(160, easing = MementoMotion.Standard))
+                        onBack()
+                    } else {
+                        // Related notes already have their own reverse in-panel transition.
+                        if (viewModel.openRelated(viewModel.originId)) deleting = null else onBack()
                     }
                 }
             },

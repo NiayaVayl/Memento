@@ -25,6 +25,7 @@ import com.memento.domain.model.HistorySection
 import com.memento.presentation.common.EmptyState
 import com.memento.presentation.common.MementoTopBar
 import com.memento.presentation.common.NoteCard
+import com.memento.presentation.common.noteMotion
 
 @Composable
 fun HistoryScreen(
@@ -77,6 +78,7 @@ fun HistoryScreen(
                     items(items = group.notes, key = { note -> "note-${note.id}" }) { note ->
                         NoteCard(
                             note = note,
+                            modifier = Modifier.noteMotion(this),
                             onClick = { onNoteClick(note.id) },
                             onKeyword = onKeyword,
                             testTag = TestTags.historyNoteItem(note.id),

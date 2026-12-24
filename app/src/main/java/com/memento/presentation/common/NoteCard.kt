@@ -3,6 +3,7 @@ package com.memento.presentation.common
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,14 @@ import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.domain.model.Note
 import com.memento.domain.usecase.NoteTitleGenerator
 
+internal fun Modifier.noteMotion(item: LazyItemScope): Modifier = with(item) {
+    animateItem(
+        fadeInSpec = tween(200),
+        placementSpec = tween(300, easing = MementoMotion.Emphasized),
+        fadeOutSpec = tween(140),
+    )
+}
+
 @Composable
 fun NoteCard(
     note: Note,
@@ -56,7 +65,7 @@ fun NoteCard(
     val pressed by interactionSource.collectIsPressedAsState()
     val sink by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
-        animationSpec = tween(durationMillis = 90, easing = MementoMotion.Standard),
+        animationSpec = MementoMotion.press(pressed),
         label = "note_card_sink",
     )
     val title = remember(note) { NoteTitleGenerator.visibleTitle(note) }

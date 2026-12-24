@@ -1,6 +1,8 @@
 package com.memento.presentation.home
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,11 +35,13 @@ import com.memento.app.R
 import com.memento.core.common.TestTags
 import com.memento.core.designsystem.component.*
 import com.memento.core.designsystem.theme.MementoColors
+import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.core.designsystem.theme.ThemeMode
 import com.memento.core.designsystem.theme.themeChoice
 import com.memento.domain.model.Note
 import com.memento.presentation.common.NoteCard
+import com.memento.presentation.common.noteMotion
 import java.time.LocalDate
 
 @Composable
@@ -56,7 +63,8 @@ fun HomeScreen(
         contentAlignment = Alignment.TopCenter,
     ) {
         val artHeight = portraitHeight(maxHeight, maxWidth)
-        val list = LocalScene.current.list
+        val scene = LocalScene.current
+        val list = scene.list
         // LazyColumn otherwise keeps "capture" anchored and inserts the recovery notice offscreen.
         LaunchedEffect(recoveredNoteId, recoveryFailed) {
             if (recoveredNoteId != null || recoveryFailed) list.scrollToItem(0)
@@ -166,13 +174,38 @@ fun HomeScreen(
                 }
                 items(recentNotes, key = { it.id }) { note ->
                     NoteCard(
-                        note, { onOpenNote(note.id) }, Modifier.animateItem().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        note, { onOpenNote(note.id) },
+                        Modifier.noteMotion(this).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                            .newRecording(scene, note.id),
                         onKeyword = onKeyword,
                         testTag = TestTags.noteItem(note.id),
                     )
                 }
             }
         }
+    }
+}
+
+/** Follow just the newly saved recording across the trip through detail. */
+@Composable
+private fun Modifier.newRecording(scene: CompanionSceneState, id: Long): Modifier {
+    if (scene.newNoteId != id) return this
+    val arrival = remember(id) { Animatable(0f) }
+    val edge = MementoColors.AccentDeep
+    LaunchedEffect(id) {
+        arrival.animateTo(1f, tween(680, easing = androidx.compose.animation.core.LinearEasing))
+        if (scene.newNoteId == id) scene.newNoteId = null
+    }
+    return graphicsLayer {
+        val remaining = 1f - MementoMotion.Emphasized.transform((arrival.value * 2f).coerceAtMost(1f))
+        translationY = 14.dp.toPx() * remaining
+        scaleX = 1f - .025f * remaining
+        scaleY = scaleX
+    }.drawWithContent {
+        drawContent()
+        val shine = kotlin.math.sin(arrival.value * 3.1415927f).coerceAtLeast(0f)
+        drawRoundRect(edge.copy(.48f * shine), cornerRadius = CornerRadius(22.dp.toPx()),
+            style = Stroke(1.5.dp.toPx()))
     }
 }
 
@@ -186,12 +219,16 @@ private fun CapturePage(
     val today = LocalDate.now()
     val weekday = stringArrayResource(R.array.weekdays)[today.dayOfWeek.value - 1]
     val lines = stringArrayResource(if (dark) R.array.jinni_lines else R.array.fairy_lines)
+    val scene = LocalScene.current
     var greeting by remember(dark) { mutableIntStateOf(0) }
     Column(modifier.fillMaxWidth()) {
         Spacer(Modifier.fillMaxWidth().height(artHeight).clickable(
             role = Role.Button, onClickLabel = stringResource(R.string.change_line),
             interactionSource = null, indication = null,
-        ) { greeting = (greeting + 1) % lines.size })
+        ) {
+            greeting = (greeting + 1) % lines.size
+            scene.greetingTick++
+        })
         val shape = RoundedCornerShape(25.dp)
         Box(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp)

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.memento.core.designsystem.theme.MementoColors
+import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.core.designsystem.theme.MementoPalette
 
@@ -88,6 +89,7 @@ fun GlassButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val sink by animateFloatAsState(
         targetValue = if (pressed && enabled) 1f else 0f,
+        animationSpec = MementoMotion.press(pressed && enabled),
         label = "button_press_sink",
     )
     val isIcon = icon != null
@@ -101,7 +103,9 @@ fun GlassButton(
             .height(size.height)
             .then(if (isIcon) Modifier.width(size.height) else Modifier.defaultMinSize(minWidth = 24.dp))
             .graphicsLayer {
-                translationY = sink * 1.dp.toPx()
+                translationY = sink * 1.5.dp.toPx()
+                scaleX = 1f - sink * if (isIcon) .095f else .035f
+                scaleY = scaleX
                 alpha = if (enabled) 1f else 0.6f
             }
             .drawBehind {

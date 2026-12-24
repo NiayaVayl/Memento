@@ -279,6 +279,30 @@ class MementoUiFlowTest {
     }
 
     @Test
+    fun deletingRelatedNoteReturnsToOriginalWithoutClosingDetail() {
+        val now = System.currentTimeMillis()
+        val (origin, other) = seed(
+            note("原始便签", "比较语音识别的首字延迟和解码策略。".repeat(3), now),
+            note("相关便签", "在车站再测一遍解码策略。周围噪声大，看看语音识别能不能准确记录整句话。", now - 1000),
+        )
+        tagNotes(origin, other)
+        launch()
+        waitForTag(TestTags.noteItem(origin))
+        composeRule.onNodeWithTag(TestTags.noteItem(origin)).performClick()
+        waitForTag("related-$other")
+        composeRule.onNodeWithTag("related-$other").performScrollTo().performClick()
+        waitForTag("related-$origin")
+        composeRule.onNodeWithTag(TestTags.NOTE_DELETE_BUTTON).performClick()
+        waitForTag(TestTags.NOTE_DELETE_CONFIRM)
+        composeRule.onNodeWithTag(TestTags.NOTE_DELETE_CONFIRM).performClick()
+        waitForText("原始便签")
+        composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertTextEquals("原始便签")
+        assertEquals(1, countRows())
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.noteItem(origin))
+    }
+
+    @Test
     fun relatedTurnsKeepOnePanelAndRestoreTheOriginalReadingPosition() {
         val now = System.currentTimeMillis()
         val (origin, second, third) = seed(
