@@ -484,6 +484,33 @@ class RecordingPipelineAndroidTest {
     }
 
     @Test
+    fun alignedPreviewIsVisibleButNeverSavedAsDraftOrFinalText() = runBlocking {
+        val delegate = FailingEngine(failurePoint = FailurePoint.Resume)
+        val engine = object : AsrEngine by delegate {
+            override suspend fun acceptAudio(samples: FloatArray): RecognitionResult =
+                delegate.acceptAudio(samples).copy(partialText = "原始片段", alignedPreview = "预览片段")
+        }
+        val vm = createViewModel(
+            fixtureRecorderFactory(ShortArray(3_200) { 1000 }),
+            engineFactory = { _, config ->
+                check(config.alignPreview)
+                Result.success(engine)
+            },
+        )
+        vm.startRecording()
+        val live = withTimeout(10_000) { vm.uiState.first { it.partialText.isNotEmpty() } }
+        assertEquals("已确认的恢复文字预览片段", live.displayText)
+        val draft = withTimeout(10_000) { repository.observeNotes().first { it.isNotEmpty() }.single() }
+        assertEquals("已确认的恢复文字", draft.content)
+        vm.stopRecording()
+        val done = awaitPhase(vm, 10_000, RecordingPhase.Saved, RecordingPhase.Error)
+        assertEquals(RecordingPhase.Saved, done.phase)
+        assertEquals("", done.partialText)
+        assertEquals(draft.content, repository.observeNotes().first().single().content)
+        assertEquals(draft.id, done.savedNoteId)
+    }
+
+    @Test
     fun pauseFinalizationFailure_savesConfirmedTextOnce() = runBlocking {
         val engine = FailingEngine(failurePoint = FailurePoint.Finish)
         val vm = createViewModel(

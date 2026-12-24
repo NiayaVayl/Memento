@@ -53,7 +53,8 @@ class AsrEngineException(
 
 /**
  * Confirmed text is the stable prefix; partial text is the still-revisable tail of the latest
- * sliding window. Use [text] for display. On errors the engine keeps [confirmedText] and clears
+ * sliding window. [text] preserves the original transcript. The recording UI appends [previewSuffix]
+ * to [confirmedText] instead. On errors the engine keeps [confirmedText] and clears
  * partial text until the session is finished.
  */
 data class RecognitionResult(
@@ -61,8 +62,19 @@ data class RecognitionResult(
     val partialText: String = "",
     val isFinal: Boolean = false,
     val detectedLanguage: String? = null,
+    private val alignedPreview: String? = null,
 ) {
     val text: String get() = joinSubtitleSegments(confirmedText, partialText)
+
+    /** Display only, including any word separator. Never feed back into the transcript. */
+    val previewSuffix: String
+        get() = when {
+            isFinal || partialText.isEmpty() -> ""
+            alignedPreview != null -> alignedPreview
+            confirmedText.isNotEmpty() && isAsciiAlphanumeric(confirmedText.last()) &&
+                isAsciiAlphanumeric(partialText.first()) -> " $partialText"
+            else -> partialText
+        }
 }
 
 /** Window-level performance counters. RTF excludes audio I/O and UI work. */
