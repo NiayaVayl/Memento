@@ -3,7 +3,10 @@ package com.memento.performance
 import android.os.Build
 import android.os.Debug
 import android.os.SystemClock
+import android.view.WindowManager
+import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import com.memento.app.MainActivity
 import com.memento.data.database.AppDatabase
 import com.memento.data.repository.NoteRepositoryImpl
 import com.memento.domain.usecase.NoteAutoSaver
@@ -40,6 +43,18 @@ class PunctuationReplayTest {
         val mode = args.getString("window")!!
         require(mode in setOf("3700", "7500", "15000", "natural"))
         require(leadMs in 0..980 && leadMs % 20 == 0)
+        // Some phones suspend background instrumentation between decoding ticks.
+        // Keep only the isolated test window awake, without changing system settings.
+        val foreground = if (args.getString("foreground") == "true") {
+            ActivityScenario.launch(MainActivity::class.java)
+        } else null
+        foreground.use { activity ->
+            activity?.onActivity { it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            replayCases(mode)
+        }
+    }
+
+    private suspend fun replayCases(mode: String) {
         val env = SenseVoiceAndroidRuntime.prepare(app).getOrThrow()
         val model = env.modelFactory.create()
         val db = AppDatabase.create(app, "punctuation-test.db")
