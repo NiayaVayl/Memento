@@ -17,7 +17,7 @@ Fairy–Jinni 是正式界面，使用项目提供的两张角色二创插画和
 ## 录音与恢复
 
 - 点「暂停」会释放麦克风，完成当前段的转写并立即尝试保存草稿。点「继续」从新段开始，合并到原便签。计时和可选的 WAV 只包含实际采集的部分。
-- 录音开头检测到人声后，可能先显示一小段临时文字，后续识别会修正它。只有已确认的文字会写入草稿。
+- 录音开头检测到人声后，可能先显示一小段临时文字。连续说话时，预览会核对相邻片段，减少短暂重字和数字、缩写中多出的空格。临时文字可能随识别结果变化，只有已确认的文字会写入草稿。
 - 最终保存失败时，可以重试或先复制转写文字。返回前会提示未保存内容可能丢失。
 - 向上翻看时暂停自动跟随，点「回到最新」可继续跟随。录音中点返回保存后回首页，点「结束并保存」打开详情。
 
@@ -53,6 +53,7 @@ python scripts/fetch_title_model.py
 | [原始方案](writing-block.md) · [当前需求](docs/PRD.md) · [界面](docs/UI_DESIGN.md) | 项目背景、交互约定和模拟器截图 |
 | [架构](docs/ARCHITECTURE.md) · [数据库](docs/DATABASE_SCHEMA.md) | 导航、数据流、存储及升级 |
 | [模型集成](docs/MODEL_INTEGRATION.md) · [评测报告](docs/MODEL_REPORT.md) | 本地推理、准确率和性能限制 |
+| [长文本断句对照](benchmarks/results/punctuation/README.md) · [滑窗拼接实验](benchmarks/results/boundary/README.md) | 窗口选择、预览校正、保存一致性与回退方法 |
 | [测试指南](docs/TEST_REPORT.md) · [变更摘要](docs/CHANGELOG.md) | 验证命令、结果与发布前事项 |
 
 ## 验证

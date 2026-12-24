@@ -1,10 +1,10 @@
 # 3.7 秒滑窗拼接实验
 
-实验基线为 `834bc67`，使用 API 36 x86_64 模拟器、SenseVoice-Small Q8 和原有 Silero 人声检测。所有 Kotlin 改动均在 androidTest 中。正常录音、存储、编辑和导出路径保持原样。
+实验基线为 `834bc67`。各轮使用 SenseVoice-Small Q8 和原有 Silero 人声检测。完整候选方案仅供测试，录音页集成了其中的实时预览校正。
 
 ## 当前集成范围与回退
 
-录音页已启用预览校正。下面的真机与模拟器实验比较了连最终提交也改动的候选算法。当前应用只对显示中的待定部分使用校正。
+录音页只校正显示中的待定部分。下文的完整候选方案还会调整最终转写的拼接位置，因此它的漏字改善不能算作集成版的保存效果。
 
 - [录音页配置](../../../app/src/main/java/com/memento/presentation/recording/RecordingViewModel.kt)显式传入 `alignPreview = true`。改成 `false` 或删除这一行并重新构建，即可恢复按时间切分的预览。引擎默认关闭，无需迁移便签或重建索引。
 - [拼接器](../../../app/src/main/java/com/memento/speech/engine/SenseVoiceTranscriptAssembler.kt)在原有确认步骤之后计算独立的 `previewSuffix`，没有唯一匹配时沿用旧预览。已确认文字、原始临时文字、草稿和最终转写沿用旧逻辑。预览中暂时找回的字仍可能在确认时消失，例如「掠食者」里的「食」。
