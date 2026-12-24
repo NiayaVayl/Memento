@@ -1,5 +1,9 @@
 package com.memento.app
 
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -9,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -252,6 +257,136 @@ class MementoUiFlowTest {
         bitmap.recycle()
     }
 
+    private fun seedTaggedNote(): Long {
+        val id = seed(note("", "今天讨论语音识别的解码策略，明天再比较速度和准确率，选一个适合离线语音识别的方案。")).single()
+        tagNotes(id)
+        return id
+    }
+
+    private fun tagNotes(vararg ids: Long) {
+        val db = AppDatabase.create(context)
+        try {
+            val dao = db.noteDao()
+            runBlocking {
+                for (id in ids) {
+                    val row = checkNotNull(dao.getById(id))
+                    check(dao.attachKeywords(row, listOf("语音识别", "解码策略"), KeywordIndexer.VERSION))
+                }
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun relatedTurnsKeepOnePanelAndRestoreTheOriginalReadingPosition() {
+        val now = System.currentTimeMillis()
+        val (origin, second, third) = seed(
+            note("长篇录音", "比较语音识别的首字延迟和解码策略。\n".repeat(36), now),
+            note("公园录音", "公园里比较安静，离线语音识别可以完整记录短句，明天再来验证新的解码策略。", now - 1000),
+            note("车站录音", "在车站再测一遍解码策略。周围噪声大，看看语音识别能不能准确记录整句话。", now - 2000),
+        )
+        tagNotes(origin, second, third)
+        launch()
+        waitForTag(TestTags.noteItem(origin))
+        composeRule.onNodeWithTag(TestTags.noteItem(origin)).performClick()
+        waitForTag("related-$second")
+        val link = composeRule.onNodeWithTag("related-$second")
+        val paper = composeRule.onNodeWithTag(TestTags.NOTE_PAPER)
+        link.performScrollTo().assertIsDisplayed()
+        val position = link.getUnclippedBoundsInRoot().top
+        val large = paper.getUnclippedBoundsInRoot()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            link.performTouchInput { doubleClick() }
+            composeRule.waitUntil(8_000) {
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.onAllNodesWithTag("related-$origin").fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(6) {
+                composeRule.mainClock.advanceTimeBy(48)
+                val bounds = paper.getUnclippedBoundsInRoot()
+                assertEquals(large.top, bounds.top)
+                assertTrue(bounds.bottom - bounds.top > 162.dp)
+                composeRule.onNodeWithTag(TestTags.TOP_BAR_TITLE).assertIsDisplayed()
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).assertTextContains("公园里", substring = true)
+        assertTrue(paper.getUnclippedBoundsInRoot().bottom < large.bottom)
+        composeRule.onNodeWithTag("related-$third").performScrollTo().performClick()
+        waitForTag("related-$second")
+        composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).assertTextContains("在车站", substring = true)
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        composeRule.waitUntil(8_000) {
+            composeRule.onAllNodesWithTag("related-$origin").fetchSemanticsNodes().isEmpty()
+        }
+        link.assertIsDisplayed()
+        assertEquals(position, link.getUnclippedBoundsInRoot().top)
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.HOME_SCREEN)
+    }
+
+    @Test
+    fun repeatedKeywordHopsReturnToTheOriginalNoteThenHome() {
+        val id = seedTaggedNote()
+        launch()
+        waitForTag(TestTags.noteItem(id))
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
+        for (term in listOf("语音识别", "解码策略", "解码策略", "语音识别")) {
+            waitForTag(TestTags.NOTE_DETAIL_SCREEN)
+            waitForTag("keyword-$term")
+            composeRule.onNodeWithTag("keyword-$term").performClick()
+            waitForTag(TestTags.searchResult(id))
+            composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).assertTextEquals(term)
+            composeRule.onNodeWithTag(TestTags.searchResult(id)).performClick()
+        }
+        waitForTag(TestTags.NOTE_DETAIL_SCREEN)
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.SEARCH_SCREEN)
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.NOTE_DETAIL_SCREEN)
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.HOME_SCREEN)
+    }
+
+    @Test
+    fun darkKeywordTransitionKeepsTheWindowCovered() {
+        val prefs = context.getSharedPreferences("appearance", 0)
+        val original = prefs.getString("theme", null)
+        prefs.edit().putString("theme", "Dark").commit()
+        try {
+            val id = seedTaggedNote()
+            launch()
+            waitForTag(TestTags.noteItem(id))
+            composeRule.onNodeWithTag(TestTags.noteItem(id)).performClick()
+            waitForTag("keyword-语音识别")
+            composeRule.waitForIdle()
+            fun checkTransition(tag: String) {
+                composeRule.mainClock.autoAdvance = false
+                composeRule.onNodeWithTag(tag).performClick()
+                // Sample the gutter outside all cards, including the overlap of the two pages.
+                val samples = List(8) {
+                    composeRule.mainClock.advanceTimeBy(32)
+                    val frame = composeRule.onRoot().captureToImage().toPixelMap()
+                    (frame[frame.width - 4, frame.height * 4 / 5].green * 255).toInt()
+                }
+                composeRule.mainClock.autoAdvance = true
+                assertTrue("Night background green channel: $samples",
+                    samples.max() < 60 && samples.max() - samples.min() < 10)
+            }
+            checkTransition("keyword-语音识别")
+            waitForTag(TestTags.searchResult(id))
+            checkTransition(TestTags.BACK_BUTTON)
+            waitForTag(TestTags.NOTE_DETAIL_SCREEN)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            prefs.edit().putString("theme", original).commit()
+        }
+    }
+
     @Test
     fun indexedNotesFilterAndOpenRelated() {
         val now = System.currentTimeMillis()
@@ -281,6 +416,11 @@ class MementoUiFlowTest {
         composeRule.onNodeWithTag("related-$other").performScrollTo().performClick()
         waitForTag(TestTags.NOTE_TITLE_FIELD)
         composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertTextContains("通勤录音实测")
+        waitForTag("related-$id")
+        composeRule.onNodeWithTag("related-$id").performScrollTo().performClick()
+        waitForTag("related-$other")
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.HOME_SCREEN)
     }
 
     @Test

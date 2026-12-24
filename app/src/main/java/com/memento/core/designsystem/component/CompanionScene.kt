@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
 import com.memento.app.R
 import com.memento.core.designsystem.theme.MementoColors
+import com.memento.core.designsystem.theme.MementoMotion
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,17 +61,23 @@ fun CompanionArt(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun Modifier.skyline(immersive: Boolean = false): Modifier {
+internal fun Modifier.skyline(immersive: Boolean = false): Modifier {
+    val focus = animateFloatAsState(
+        if (immersive) 1f else 0f, tween(300, easing = MementoMotion.Standard), label = "skyline focus",
+    )
     val sky = LocalArt.current?.sky
     val colors = MementoColors
     return background(colors.Desk).drawWithCache {
-        val haze = if (immersive) Brush.verticalGradient(
-            0f to colors.Desk.copy(if (colors.dark) .24f else .78f),
-            .31f to colors.Desk.copy(.04f),
-            .48f to colors.Desk.copy(.02f),
-            .78f to colors.Desk.copy(.77f),
-            1f to colors.Desk,
-        ) else Brush.verticalGradient(listOf(colors.Desk.copy(.83f), colors.Desk.copy(.97f)))
+        // Interpolate the veil, keeping a single opaque city beneath both navigation layers.
+        val amount = focus.value
+        fun tint(y: Float, clearAlpha: Float): Pair<Float, Color> {
+            val readingAlpha = .83f + .14f * y
+            return y to colors.Desk.copy(alpha = readingAlpha + (clearAlpha - readingAlpha) * amount)
+        }
+        val haze = Brush.verticalGradient(
+            tint(0f, if (colors.dark) .24f else .78f),
+            tint(.31f, .04f), tint(.48f, .02f), tint(.78f, .77f), tint(1f, 1f),
+        )
         val width = (sky?.width ?: 0) / 2
         val src = IntOffset((if (colors.dark) width else 0) + 2, 0)
         val region = IntSize(width - 4, sky?.height ?: 0)
@@ -122,7 +129,7 @@ internal fun portraitHeight(viewport: Dp, width: Dp) =
 internal fun CompanionStage(recording: Boolean) {
     val scene = LocalScene.current
     val entry = animateFloatAsState(if (recording) 1f else 0f, tween(480), label = "listening")
-    BoxWithConstraints(Modifier.fillMaxSize().skyline(immersive = true).systemBarsPadding(),
+    BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding(),
         contentAlignment = Alignment.TopCenter) {
         if (recording && maxHeight < 436.dp) return@BoxWithConstraints
         val art = portraitHeight(maxHeight, maxWidth)

@@ -2,23 +2,27 @@ package com.memento.presentation.note
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
+import com.memento.domain.model.Note
 import com.memento.domain.repository.NoteRepository
 import com.memento.domain.usecase.DeleteNoteUseCase
 import com.memento.domain.usecase.EditNoteUseCase
 import com.memento.domain.usecase.NoteTitleGenerator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 data class NoteDetailUiState(
+    val noteId: Long,
+    val related: List<Note> = emptyList(),
     val isLoading: Boolean = true,
     val notFound: Boolean = false,
     val manualTitle: String? = null,
@@ -43,16 +47,16 @@ data class NoteDetailUiState(
  * - Deletion is a real repository deletion; the caller navigates after success.
  */
 class NoteDetailViewModel(
-    private val noteId: Long,
+    noteId: Long,
     private val repository: NoteRepository,
     private val editNoteUseCase: EditNoteUseCase,
     private val deleteNoteUseCase: DeleteNoteUseCase,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(NoteDetailUiState())
+    val originId = noteId
+    private val _uiState = MutableStateFlow(NoteDetailUiState(noteId))
     val uiState: StateFlow<NoteDetailUiState> = _uiState.asStateFlow()
 
-    val related = repository.observeRelated(noteId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private var observation: Job? = null
 
     private var loaded = false
     private var lastPersistedTitle: String? = null
@@ -62,44 +66,78 @@ class NoteDetailViewModel(
     private val saveMutex = Mutex()
 
     init {
-        viewModelScope.launch {
-            repository.observeNote(noteId).collect { note ->
-                if (note == null) {
-                    debounceJob?.cancel()
-                    loaded = false
-                    _uiState.update {
-                        it.copy(isLoading = false, notFound = true, isSaving = false)
-                    }
-                    return@collect
-                }
-                persistedKeywords = note.keywords
-                // Room can emit new keywords even after a failed write. Keep the local draft.
-                val currentlyPending = _uiState.value.isSaving || hasChanges()
-                if (!loaded || !currentlyPending) {
-                    loaded = true
-                    lastPersistedTitle = NoteTitleGenerator.visibleTitle(note)
-                    lastPersistedContent = note.content
-                    _uiState.value = NoteDetailUiState(
-                        isLoading = false,
-                        manualTitle = lastPersistedTitle,
-                        keywords = note.keywords,
-                        content = note.content,
-                        createdAt = note.createdAt,
-                        updatedAt = note.updatedAt,
-                        durationMs = note.durationMs,
-                        audioPath = note.audioPath,
-                    )
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            keywords = if (note.content == it.content) note.keywords else emptyList(),
-                            createdAt = note.createdAt,
-                            updatedAt = note.updatedAt,
-                            durationMs = note.durationMs,
-                            audioPath = note.audioPath,
-                        )
-                    }
-                }
+        observe(noteId)
+    }
+
+    // The footer participates in the paper height, so prepare it together with the text.
+    private fun page(id: Long) = repository.observeNote(id)
+        .combine(repository.observeRelated(id)) { note, related -> note to related }
+
+    private fun observe(id: Long) {
+        observation = viewModelScope.launch {
+            page(id).collect { (note, related) -> applyPage(id, note, related) }
+        }
+    }
+
+    /** Called after flushPendingSave. Keep the current editor live until the next page is ready. */
+    suspend fun openRelated(id: Long, discard: Boolean = false): Boolean {
+        val source = _uiState.value.noteId
+        val (note, related) = try {
+            page(id).first()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        }
+        // A late IME edit during the read must never be discarded or saved against another id.
+        if (note == null || source != _uiState.value.noteId) return false
+        if (loaded && (_uiState.value.isSaving || (!discard && hasChanges()))) return false
+        observation?.cancel()
+        debounceJob?.cancel()
+        loaded = false
+        applyPage(id, note, related)
+        observe(id)
+        return true
+    }
+
+    private fun applyPage(id: Long, note: Note?, related: List<Note>) {
+        if (note == null) {
+            debounceJob?.cancel()
+            loaded = false
+            _uiState.update {
+                it.copy(isLoading = false, notFound = true, isSaving = false)
+            }
+            return
+        }
+        persistedKeywords = note.keywords
+        // Room can emit new keywords even after a failed write. Keep the local draft.
+        val currentlyPending = _uiState.value.isSaving || hasChanges()
+        if (!loaded || !currentlyPending) {
+            loaded = true
+            lastPersistedTitle = NoteTitleGenerator.visibleTitle(note)
+            lastPersistedContent = note.content
+            _uiState.value = NoteDetailUiState(
+                noteId = id,
+                related = related,
+                isLoading = false,
+                manualTitle = lastPersistedTitle,
+                keywords = note.keywords,
+                content = note.content,
+                createdAt = note.createdAt,
+                updatedAt = note.updatedAt,
+                durationMs = note.durationMs,
+                audioPath = note.audioPath,
+            )
+        } else {
+            _uiState.update {
+                it.copy(
+                    related = related,
+                    keywords = if (note.content == it.content) note.keywords else emptyList(),
+                    createdAt = note.createdAt,
+                    updatedAt = note.updatedAt,
+                    durationMs = note.durationMs,
+                    audioPath = note.audioPath,
+                )
             }
         }
     }
@@ -148,7 +186,7 @@ class NoteDetailViewModel(
             }
             _uiState.update { it.copy(isSaving = true) }
             val result = editNoteUseCase.updateNote(
-                noteId = noteId,
+                noteId = snapshot.noteId,
                 content = snapshot.content,
                 title = snapshot.manualTitle,
             )
@@ -186,7 +224,7 @@ class NoteDetailViewModel(
     }
 
     suspend fun deleteNote(): Result<Boolean> = saveMutex.withLock {
-        val result = deleteNoteUseCase(noteId)
+        val result = deleteNoteUseCase(_uiState.value.noteId)
         if (result.getOrDefault(false)) {
             loaded = false
             debounceJob?.cancel()

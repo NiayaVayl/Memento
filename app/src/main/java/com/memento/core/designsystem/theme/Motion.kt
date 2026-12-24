@@ -14,4 +14,8 @@ object MementoMotion {
     /** Page transition. */
     const val ENTER_MS = 340
     const val EXIT_MS = 200
+
+    /** Related notes turn inside the current glass panel. */
+    const val NOTE_TURN_MS = 360
+    const val NOTE_SHIFT_DP = 16
 }

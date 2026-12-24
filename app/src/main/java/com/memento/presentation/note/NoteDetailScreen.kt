@@ -5,8 +5,18 @@ import android.content.ClipboardManager
 import android.media.MediaPlayer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,12 +54,16 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memento.app.R
 import com.memento.core.common.TestTags
@@ -58,9 +72,9 @@ import com.memento.core.designsystem.component.GlassPanel
 import com.memento.core.designsystem.component.GlassSeparator
 import com.memento.core.designsystem.component.MementoIcon
 import com.memento.core.designsystem.component.MementoIconButton
-import com.memento.core.designsystem.component.skyline
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
+import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.domain.usecase.NoteTitleGenerator
 import com.memento.presentation.common.KeywordChips
@@ -76,7 +90,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun NoteDetailScreen(
     onKeyword: (String) -> Unit,
-    onRelated: (Long) -> Unit,
     viewModel: NoteDetailViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -84,8 +97,8 @@ fun NoteDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val heading = state.manualTitle
-    var editingTitle by rememberSaveable { mutableStateOf(false) }
-    val related by viewModel.related.collectAsStateWithLifecycle()
+    val originalScroll = rememberScrollState()
+    val focus = LocalFocusManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
@@ -139,19 +152,36 @@ fun NoteDetailScreen(
         onDispose { stopAudio() }
     }
 
-    fun handleBack() {
+    // A quick back gesture can resume this entry before its exit animation disposes it.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { leaving = false }
+
+    fun leaveAfterSave(navigate: suspend () -> Unit) {
         if (leaving) return
         leaving = true
+        focus.clearFocus()
         // Keep navigation on the main thread after Room suspends the save.
         scope.launch(Dispatchers.Main.immediate) {
             if (viewModel.flushPendingSave()) {
-                onBack()
+                navigate()
             } else {
                 leaving = false
                 // A newer edit may also have arrived while the write was in flight.
                 showDiscardDialog = viewModel.uiState.value.saveError != null
             }
         }
+    }
+
+    suspend fun turnTo(id: Long, discard: Boolean = false) {
+        if (viewModel.openRelated(id, discard)) {
+            stopAudio()
+        } else {
+            Toast.makeText(context, R.string.common_error_generic, Toast.LENGTH_SHORT).show()
+        }
+        leaving = false
+    }
+
+    suspend fun returnFromNote(discard: Boolean = false) {
+        if (state.noteId == viewModel.originId) onBack() else turnTo(viewModel.originId, discard)
     }
 
     fun copyNote() {
@@ -166,19 +196,18 @@ fun NoteDetailScreen(
         Toast.makeText(context, R.string.note_copy_done, Toast.LENGTH_SHORT).show()
     }
 
-    BackHandler { handleBack() }
+    BackHandler { leaveAfterSave { returnFromNote() } }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .skyline()
             .systemBarsPadding()
             .imePadding()
             .testTag(TestTags.NOTE_DETAIL_SCREEN),
     ) {
         MementoTopBar(
             title = stringResource(R.string.note_detail_title),
-            onBack = { handleBack() },
+            onBack = { leaveAfterSave { returnFromNote() } },
             actions = {
                 if (!state.isLoading && !state.notFound) {
                     MementoIconButton(
@@ -230,144 +259,154 @@ fun NoteDetailScreen(
                     }
                     return@GlassPanel
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 20.dp),
-                ) {
-                    Text(
-                        text = buildString {
-                            append(formatFullDateTime(state.createdAt))
-                            append(" · ")
-                            append(stringResource(R.string.note_duration_format, formatDuration(state.durationMs)))
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MementoColors.SecondaryText,
-                        modifier = Modifier.padding(top = MementoDimens.Space4, bottom = MementoDimens.Space8),
-                    )
+                NotePages(state, viewModel.originId, originalScroll) { page, scroll ->
+                    // Outgoing text fields can still deliver IME callbacks during the overlap.
+                    val pageTransition = transition
+                    fun active() = page.noteId == viewModel.uiState.value.noteId
+                    var editingTitle by rememberSaveable { mutableStateOf(false) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(scroll)
+                            .padding(horizontal = 18.dp, vertical = 20.dp),
+                    ) {
+                        Text(
+                            text = buildString {
+                                append(formatFullDateTime(page.createdAt))
+                                append(" · ")
+                                append(stringResource(R.string.note_duration_format, formatDuration(page.durationMs)))
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MementoColors.SecondaryText,
+                            modifier = Modifier.padding(top = MementoDimens.Space4, bottom = MementoDimens.Space8),
+                        )
 
-                    state.audioPath?.takeIf { File(it).isFile }?.let { path ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = MementoDimens.Space12)
-                                .border(1.dp, MementoColors.Divider, RoundedCornerShape(MementoDimens.PillCorner))
-                                .testTag(TestTags.NOTE_AUDIO_ROW),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = MementoDimens.Space16, top = 12.dp, bottom = 12.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.note_audio_title),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MementoColors.PrimaryText,
-                                )
-                                Text(
-                                    text = stringResource(R.string.note_audio_wav),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MementoColors.SecondaryTextDeep,
-                                )
-                            }
+                        page.audioPath?.takeIf { File(it).isFile }?.let { path ->
                             Row(
                                 modifier = Modifier
-                                    .padding(end = MementoDimens.Space12)
+                                    .fillMaxWidth()
+                                    .padding(bottom = MementoDimens.Space12)
                                     .border(1.dp, MementoColors.Divider, RoundedCornerShape(MementoDimens.PillCorner))
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        role = Role.Button,
-                                    ) { toggleAudio(path) }
-                                    .padding(horizontal = MementoDimens.Space12, vertical = MementoDimens.Space8)
-                                    .testTag(TestTags.NOTE_AUDIO_BUTTON),
+                                    .testTag(TestTags.NOTE_AUDIO_ROW),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                MementoIcon(
-                                    if (playingAudio) R.drawable.ic_stop else R.drawable.ic_play, size = 18.dp, tint = MementoColors.OrangeText,
-                                )
-                                Spacer(Modifier.size(MementoDimens.Space8))
-                                Text(
-                                    text = stringResource(
-                                        if (playingAudio) R.string.note_audio_stop else R.string.note_audio_play,
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MementoColors.AccentDeep,
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(start = MementoDimens.Space16, top = 12.dp, bottom = 12.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.note_audio_title),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MementoColors.PrimaryText,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.note_audio_wav),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MementoColors.SecondaryTextDeep,
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .padding(end = MementoDimens.Space12)
+                                        .border(1.dp, MementoColors.Divider, RoundedCornerShape(MementoDimens.PillCorner))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            role = Role.Button,
+                                        ) { if (active()) toggleAudio(path) }
+                                        .padding(horizontal = MementoDimens.Space12, vertical = MementoDimens.Space8)
+                                        .testTag(TestTags.NOTE_AUDIO_BUTTON),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    MementoIcon(
+                                        if (playingAudio) R.drawable.ic_stop else R.drawable.ic_play, size = 18.dp, tint = MementoColors.OrangeText,
+                                    )
+                                    Spacer(Modifier.size(MementoDimens.Space8))
+                                    Text(
+                                        text = stringResource(
+                                            if (playingAudio) R.string.note_audio_stop else R.string.note_audio_play,
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MementoColors.AccentDeep,
+                                    )
+                                }
                             }
                         }
-                    }
-                    KeywordChips(state.keywords) { term ->
-                        scope.launch { if (viewModel.flushPendingSave()) onKeyword(term) }
-                    }
-                    if (heading != null || editingTitle) {
-                        PageField(
-                            heading.orEmpty(),
-                            {
-                                editingTitle = true
-                                viewModel.onTitleChange(it)
-                            },
-                            stringResource(R.string.note_title_hint),
-                            MementoTextStyles.NoteTitle, Modifier.testTag(TestTags.NOTE_TITLE_FIELD), title = true,
-                        )
-                        GlassSeparator(alpha = .5f)
-                    } else if (NoteTitleGenerator.isLong(state.content)) {
-                        Text(
-                            stringResource(R.string.add_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MementoColors.PencilText,
-                            modifier = Modifier.clickable { editingTitle = true }.padding(vertical = 10.dp),
-                        )
-                    }
-                    PageField(
-                        state.content, viewModel::onContentChange, stringResource(R.string.note_content_hint),
-                        MementoTextStyles.ReadingBody, Modifier.testTag(TestTags.NOTE_CONTENT_FIELD),
-                    )
-                    Row(
-                        Modifier.padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (!state.isSaving && state.saveError == null) {
-                            val check = remember { Animatable(0f) }
-                            androidx.compose.runtime.LaunchedEffect(Unit) {
-                                check.animateTo(1f, tween(230, delayMillis = 300))
-                            }
-                            MementoIcon(
-                                R.drawable.ic_check, size = 17.dp, tint = MementoColors.Green,
-                                modifier = Modifier.drawWithContent {
-                                    clipRect(right = size.width * check.value) { this@drawWithContent.drawContent() }
+                        KeywordChips(page.keywords) { term ->
+                            if (active()) leaveAfterSave { onKeyword(term) }
+                        }
+                        if (page.manualTitle != null || editingTitle) {
+                            PageField(
+                                page.manualTitle.orEmpty(),
+                                {
+                                    editingTitle = true
+                                    if (active()) viewModel.onTitleChange(it)
                                 },
+                                stringResource(R.string.note_title_hint),
+                                MementoTextStyles.NoteTitle, Modifier.testTag(TestTags.NOTE_TITLE_FIELD), title = true,
                             )
-                            Spacer(Modifier.size(6.dp))
-                        }
-                        Text(
-                            text = when {
-                                state.isSaving -> stringResource(R.string.note_saving)
-                                state.saveError != null -> stringResource(R.string.note_save_error, state.saveError.orEmpty())
-                                else -> stringResource(R.string.note_saved)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (state.saveError != null) MementoColors.Red else MementoColors.PencilText,
-                            modifier = Modifier.testTag(TestTags.NOTE_SAVE_STATUS),
-                        )
-                    }
-                    if (state.keywords.isNotEmpty() && related.isNotEmpty()) {
-                        Spacer(Modifier.size(16.dp))
-                        GlassSeparator(alpha = .5f)
-                        Text(stringResource(R.string.related_notes), style = MaterialTheme.typography.labelMedium,
-                            color = MementoColors.PencilText, modifier = Modifier.padding(top = 14.dp))
-                        for (note in related) {
+                            GlassSeparator(alpha = .5f)
+                        } else if (NoteTitleGenerator.isLong(page.content)) {
                             Text(
-                                NoteTitleGenerator.visibleTitle(note) ?: note.content,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                color = MementoColors.AccentDeep,
-                                modifier = Modifier.fillMaxWidth().testTag("related-" + note.id).clickable {
-                                    scope.launch { if (viewModel.flushPendingSave()) onRelated(note.id) }
-                                }.padding(vertical = 12.dp),
+                                stringResource(R.string.add_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MementoColors.PencilText,
+                                modifier = Modifier.clickable { editingTitle = true }.padding(vertical = 10.dp),
                             )
+                        }
+                        PageField(
+                            page.content,
+                            { if (active()) viewModel.onContentChange(it) },
+                            stringResource(R.string.note_content_hint),
+                            MementoTextStyles.ReadingBody, Modifier.testTag(TestTags.NOTE_CONTENT_FIELD),
+                        )
+                        Row(
+                            Modifier.padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!page.isSaving && page.saveError == null) {
+                                val check = remember { Animatable(0f) }
+                                androidx.compose.runtime.LaunchedEffect(Unit) {
+                                    check.animateTo(1f, tween(230, delayMillis = 300))
+                                }
+                                MementoIcon(
+                                    R.drawable.ic_check, size = 17.dp, tint = MementoColors.Green,
+                                    modifier = Modifier.drawWithContent {
+                                        clipRect(right = size.width * check.value) { this@drawWithContent.drawContent() }
+                                    },
+                                )
+                                Spacer(Modifier.size(6.dp))
+                            }
+                            Text(
+                                text = when {
+                                    page.isSaving -> stringResource(R.string.note_saving)
+                                    page.saveError != null -> stringResource(R.string.note_save_error, page.saveError.orEmpty())
+                                    else -> stringResource(R.string.note_saved)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (page.saveError != null) MementoColors.Red else MementoColors.PencilText,
+                                modifier = Modifier.testTag(TestTags.NOTE_SAVE_STATUS),
+                            )
+                        }
+                        if (page.keywords.isNotEmpty() && page.related.isNotEmpty()) {
+                            Spacer(Modifier.size(16.dp))
+                            GlassSeparator(alpha = .5f)
+                            Text(stringResource(R.string.related_notes), style = MaterialTheme.typography.labelMedium,
+                                color = MementoColors.PencilText, modifier = Modifier.padding(top = 14.dp))
+                            for (note in page.related) {
+                                Text(
+                                    NoteTitleGenerator.visibleTitle(note) ?: note.content,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    color = MementoColors.AccentDeep,
+                                    modifier = Modifier.fillMaxWidth().testTag("related-" + note.id).clickable {
+                                        if (active() && pageTransition.currentState == EnterExitState.Visible) {
+                                            leaveAfterSave { turnTo(note.id) }
+                                        }
+                                    }.padding(vertical = 12.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -383,7 +422,7 @@ fun NoteDetailScreen(
             dismissText = stringResource(R.string.note_keep_editing),
             onConfirm = {
                 showDiscardDialog = false
-                onBack()
+                scope.launch { returnFromNote(discard = true) }
             },
             onDismiss = { showDiscardDialog = false },
             danger = true,
@@ -404,7 +443,7 @@ fun NoteDetailScreen(
                         result.fold(
                             onSuccess = { deleted ->
                                 if (deleted) {
-                                    onBack()
+                                    returnFromNote()
                                 } else {
                                     Toast.makeText(context, R.string.common_error_generic, Toast.LENGTH_SHORT).show()
                                 }
@@ -420,6 +459,37 @@ fun NoteDetailScreen(
             danger = true,
             confirmTestTag = TestTags.NOTE_DELETE_CONFIRM,
         )
+    }
+}
+
+/** Keep the glass and toolbar mounted. Only a different id turns the page, never an edit. */
+@Composable
+private fun NotePages(
+    state: NoteDetailUiState,
+    originId: Long,
+    originalScroll: ScrollState,
+    content: @Composable AnimatedContentScope.(NoteDetailUiState, ScrollState) -> Unit,
+) {
+    val shift = with(LocalDensity.current) { MementoMotion.NOTE_SHIFT_DP.dp.roundToPx() }
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it.noteId },
+        contentAlignment = Alignment.TopStart,
+        label = "related note",
+        transitionSpec = {
+            val distance = if (targetState.noteId == originId) -shift else shift
+            val duration = MementoMotion.NOTE_TURN_MS
+            val enter = fadeIn(tween(210, delayMillis = 65)) +
+                slideInHorizontally(tween(duration, easing = MementoMotion.Emphasized)) { distance }
+            val exit = fadeOut(tween(160)) +
+                slideOutHorizontally(tween(190, easing = MementoMotion.Standard)) { -distance }
+            (enter togetherWith exit).using(SizeTransform { _, _ ->
+                tween(duration, easing = MementoMotion.Standard)
+            })
+        },
+    ) { page ->
+        val scroll = if (page.noteId == originId) originalScroll else rememberScrollState()
+        content(page, scroll)
     }
 }
 

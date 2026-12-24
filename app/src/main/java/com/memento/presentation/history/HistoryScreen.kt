@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.memento.app.R
 import com.memento.core.common.TestTags
 import com.memento.core.designsystem.component.MarkerHeading
-import com.memento.core.designsystem.component.skyline
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.domain.model.HistoryGroup
 import com.memento.domain.model.HistorySection
@@ -30,7 +29,7 @@ import com.memento.presentation.common.NoteCard
 @Composable
 fun HistoryScreen(
     onKeyword: (String) -> Unit,
-    groups: List<HistoryGroup>,
+    groups: List<HistoryGroup>?,
     onNoteClick: (Long) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -38,11 +37,11 @@ fun HistoryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .skyline()
             .systemBarsPadding()
             .testTag(TestTags.HISTORY_SCREEN),
     ) {
         MementoTopBar(title = stringResource(R.string.history_title), onBack = onBack)
+        if (groups == null) return@Column
         if (groups.isEmpty()) {
             Box(
                 modifier = Modifier

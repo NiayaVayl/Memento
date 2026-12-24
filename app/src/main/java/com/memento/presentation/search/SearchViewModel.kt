@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 data class SearchQuery(val text: String, val fromChip: Boolean = false) {
@@ -22,6 +23,9 @@ data class SearchQuery(val text: String, val fromChip: Boolean = false) {
         else -> text.trim().takeIf { it.startsWith("#") && it.length > 1 }?.drop(1)
     }
 }
+
+/** Keep the query paired with its rows until the next Room result replaces them. */
+data class SearchResults(val query: SearchQuery, val notes: List<Note>)
 
 /**
  * Real-time title, content and keyword search backed by Room. A blank query intentionally returns no
@@ -34,8 +38,8 @@ class SearchViewModel(repository: NoteRepository, initialKeyword: String? = null
     private val _query = MutableStateFlow(SearchQuery(initialKeyword.orEmpty(), fromChip = initialKeyword != null))
     val query: StateFlow<SearchQuery> = _query.asStateFlow()
 
-    val results: StateFlow<List<Note>> = _query
-        .debounce(120L)
+    val results: StateFlow<SearchResults?> = _query
+        .debounce { if (it.fromChip || it.text.isBlank()) 0L else 120L }
         .flatMapLatest { raw ->
             val trimmed = raw.text.trim()
             val keyword = raw.keyword
@@ -43,12 +47,12 @@ class SearchViewModel(repository: NoteRepository, initialKeyword: String? = null
                 trimmed.isEmpty() -> flowOf(emptyList())
                 keyword != null -> repository.observeKeyword(keyword)
                 else -> searchNotes(trimmed)
-            }
+            }.map { SearchResults(raw, it) }
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyList(),
+            initialValue = null,
         )
 
     fun onQueryChange(value: String) {
