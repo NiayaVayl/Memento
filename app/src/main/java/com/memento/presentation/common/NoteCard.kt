@@ -112,7 +112,7 @@ fun NoteCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            KeywordChips(note.keywords, onKeyword)
+            KeywordChips(note.keywords, query = query, onKeyword = onKeyword)
             Spacer(Modifier.height(MementoDimens.Space8))
             Row(
                 modifier = Modifier.fillMaxWidth(),

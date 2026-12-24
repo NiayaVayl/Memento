@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -274,6 +275,8 @@ fun NoteDetailScreen(
                     // Outgoing text fields can still deliver IME callbacks during the overlap.
                     val pageTransition = transition
                     fun active() = deleting == null && page.noteId == viewModel.uiState.value.noteId
+                    var titleFocused by remember { mutableStateOf(false) }
+                    var bodyFocused by remember { mutableStateOf(false) }
                     var editingTitle by rememberSaveable { mutableStateOf(false) }
                     Column(
                         modifier = Modifier
@@ -344,7 +347,10 @@ fun NoteDetailScreen(
                                 }
                             }
                         }
-                        KeywordChips(page.keywords) { term ->
+                        KeywordChips(
+                            page.keywords,
+                            autoScroll = !titleFocused && !bodyFocused && !leaving && deleting == null,
+                        ) { term ->
                             if (active()) leaveAfterSave { onKeyword(term) }
                         }
                         if (page.manualTitle != null || editingTitle) {
@@ -355,7 +361,9 @@ fun NoteDetailScreen(
                                     if (active()) viewModel.onTitleChange(it)
                                 },
                                 stringResource(R.string.note_title_hint),
-                                MementoTextStyles.NoteTitle, Modifier.testTag(TestTags.NOTE_TITLE_FIELD), title = true,
+                                MementoTextStyles.NoteTitle,
+                                Modifier.testTag(TestTags.NOTE_TITLE_FIELD).onFocusChanged { titleFocused = it.isFocused },
+                                title = true,
                             )
                             GlassSeparator(alpha = .5f)
                         } else if (NoteTitleGenerator.isLong(page.content)) {
@@ -370,7 +378,8 @@ fun NoteDetailScreen(
                             page.content,
                             { if (active()) viewModel.onContentChange(it) },
                             stringResource(R.string.note_content_hint),
-                            MementoTextStyles.ReadingBody, Modifier.testTag(TestTags.NOTE_CONTENT_FIELD),
+                            MementoTextStyles.ReadingBody,
+                            Modifier.testTag(TestTags.NOTE_CONTENT_FIELD).onFocusChanged { bodyFocused = it.isFocused },
                         )
                         Row(
                             Modifier.padding(top = 8.dp),
