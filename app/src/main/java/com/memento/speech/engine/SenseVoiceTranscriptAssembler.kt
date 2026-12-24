@@ -70,9 +70,17 @@ class SenseVoiceTranscriptAssembler(
         }
         previousWindow = window
         val partial = window.tokens.filter { it.startSec > committedUntilSec }
+        val raw = decoder.render(partial)
+        // Keep the original window, cutoff and partial for all transcript consumers.
+        val anchor = committed.lastOrNull()
+        val preview = if (config.alignPreview && previous != null && anchor != null && raw.isNotEmpty()) {
+            val base = window.tokens.size - partial.size
+            PreviewBoundary.suffix(decoder, anchor, previous, window.tokens, base, committedUntilSec, raw)
+        } else null
         return RecognitionResult(
             confirmedText = decoder.render(committed),
-            partialText = decoder.render(partial),
+            partialText = raw,
+            alignedPreview = preview,
             isFinal = false,
             detectedLanguage = window.detectedLanguage,
         )

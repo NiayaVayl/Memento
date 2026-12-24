@@ -525,18 +525,12 @@ private fun buildRecordingDisplay(confirmed: String, partial: String, accent: Co
     return buildAnnotatedString {
         append(confirmed)
         if (partial.isNotEmpty()) {
-            if (confirmed.isNotEmpty() && confirmed.last().isAsciiWordChar() && partial.first().isAsciiWordChar()) {
-                append(" ")
-            }
             withStyle(SpanStyle(color = accent)) {
                 append(partial)
             }
         }
     }
 }
-
-private fun Char.isAsciiWordChar(): Boolean =
-    this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
 
 @Composable
 private fun PermissionContent(

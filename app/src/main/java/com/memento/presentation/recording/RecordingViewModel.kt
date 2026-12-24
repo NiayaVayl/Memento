@@ -262,6 +262,7 @@ class RecordingViewModel(
                     val config = AsrEngineConfig(
                         languageId = recordingLanguage.engineId,
                         earlyFirstWindowMs = AsrEngineConfig.SPEECH_PREVIEW_MS,
+                        alignPreview = true,
                     )
                     val created = engineFactory(app, config).getOrThrow()
                     engine = created
@@ -420,12 +421,13 @@ class RecordingViewModel(
                 if (engineError == null && lastResult === result && lastSpeech == detected) continue
                 lastResult = result
                 lastSpeech = detected
+                val preview = result.previewSuffix
                 _uiState.update { current ->
                     current.copy(
                         confirmedText = withCompleted(result.confirmedText),
                         partialText = if (completedSegments.isNotEmpty() && result.confirmedText.isEmpty() &&
-                            result.partialText.isNotEmpty()
-                        ) "\n" + result.partialText else result.partialText,
+                            preview.isNotEmpty()
+                        ) "\n" + preview else preview,
                         speechDetected = !current.paused && detected,
                         failure = if (engineError != null) RecordingFailure.Processing else current.failure,
                         errorDetail = engineError?.message ?: current.errorDetail,

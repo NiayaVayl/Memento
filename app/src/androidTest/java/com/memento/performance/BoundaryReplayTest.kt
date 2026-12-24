@@ -32,6 +32,9 @@ class BoundaryReplayTest {
                 val session = JSONObject(line)
                 val control = SenseVoiceTranscriptAssembler(decoder, config)
                 val trial = BoundaryExperiment(decoder, config)
+                val preview = if (args.getString("boundary") == "preview") {
+                    SenseVoiceTranscriptAssembler(decoder, config.copy(alignPreview = true))
+                } else null
                 val changes = JSONArray()
                 val baselineTimes = JSONArray()
                 val times = JSONArray()
@@ -44,18 +47,23 @@ class BoundaryReplayTest {
                     val final = event.getBoolean("final")
                     val window = if (event.has("raw")) window(event, table, decoder) else null
                     val controlStart = System.nanoTime()
-                    val expected = when {
-                        final -> control.finish(window)
-                        window != null -> control.accept(window)
-                        else -> control.settlePause() ?: RecognitionResult(control.currentConfirmedText())
-                    }
+                    val expected = control.step(window, final)
                     val display = expected.text
                     baselineTimes.put(System.nanoTime() - controlStart)
                     assertEquals(event.getString("joined"), display)
                     assertEquals(event.getInt("confirmed"), expected.confirmedText.length)
                     val start = System.nanoTime()
-                    last = trial.step(window, final)
+                    val aligned = preview?.step(window, final)
+                    last = if (aligned == null) trial.step(window, final) else BoundaryExperiment.Display(
+                        aligned.confirmedText, aligned.confirmedText + aligned.previewSuffix, aligned.isFinal,
+                    )
                     times.put(System.nanoTime() - start)
+                    if (aligned != null) {
+                        assertEquals(expected.confirmedText, aligned.confirmedText)
+                        assertEquals(expected.partialText, aligned.partialText)
+                        assertEquals(expected.text, aligned.text)
+                        if (final || window == null) assertEquals(display, last.text)
+                    }
                     check(last.confirmedText.startsWith(prefix) && last.text.startsWith(last.confirmedText))
                     prefix = last.confirmedText
                     if (last.text != display || prefix != expected.confirmedText) {
@@ -69,6 +77,12 @@ class BoundaryReplayTest {
                     .put("changes", changes).put("baselineNanos", baselineTimes).put("nanos", times).toString())
             }
         }
+    }
+
+    private fun SenseVoiceTranscriptAssembler.step(window: TranscriptWindow?, final: Boolean) = when {
+        final -> finish(window)
+        window != null -> accept(window)
+        else -> settlePause() ?: RecognitionResult(currentConfirmedText())
     }
 
     private fun window(event: JSONObject, table: SenseVoiceTokens, decoder: SenseVoiceDecoder): TranscriptWindow {

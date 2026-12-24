@@ -20,6 +20,8 @@ data class AsrEngineConfig(
     val languageId: Int = LANGUAGE_AUTO,
     val textnormId: Int = TEXTNORM_WITH_ITN,
     val earlyFirstWindowMs: Int = 0,
+    /** Only the recording screen opts in. Disabling this keeps the time-only preview. */
+    val alignPreview: Boolean = false,
 ) {
     init {
         require(sampleRateHz == 16_000) { "SenseVoice features require 16 kHz audio" }
