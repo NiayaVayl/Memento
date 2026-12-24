@@ -23,6 +23,7 @@ sealed interface MementoDestination {
 
     data object Search : MementoDestination {
         override val route: String = "search"
+        val pattern = "$route?keyword={keyword}"
     }
 
     data object Settings : MementoDestination {

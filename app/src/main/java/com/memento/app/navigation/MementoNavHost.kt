@@ -3,42 +3,45 @@ package com.memento.app.navigation
 import android.app.Application
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
-import androidx.navigation.compose.currentBackStackEntryAsState
-import com.memento.core.designsystem.component.CompanionSceneState
-import com.memento.core.designsystem.component.CompanionStage
-import com.memento.core.designsystem.component.LocalScene
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.BoundsTransform
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
+import com.memento.core.designsystem.component.CompanionSceneState
+import com.memento.core.designsystem.component.CompanionStage
+import com.memento.core.designsystem.component.LocalScene
+import com.memento.core.designsystem.component.skyline
 import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.data.AppDataContainer
 import com.memento.domain.usecase.DeleteNoteUseCase
@@ -56,18 +59,9 @@ import com.memento.presentation.search.SearchViewModel
 import com.memento.presentation.settings.SettingsScreen
 import com.memento.presentation.settings.SettingsViewModel
 
-private const val ENTER_SLIDE_FRACTION = 14
-private const val POP_ENTER_SLIDE_FRACTION = 18
-private const val ENTER_SCALE = 0.985f
+private const val FROM_RECORDING = "fromRecording"
 
-/**
- * Application navigation graph.
- *
- * Page transitions pair a short horizontal slide with a fade and a barely perceptible scale
- * change, using the emphasized decelerate curve from [MementoMotion]. Every destination is now
- * backed by its real ViewModel/module: Room notes, local SenseVoice recording, history, search,
- * detail/edit, settings and model status.
- */
+/** The city stays in place. Only the portrait and the foreground panels change routes. */
 @Composable
 fun MementoNavHost(
     navController: NavHostController,
@@ -88,10 +82,12 @@ fun MementoNavHost(
     val scene = remember(list) { CompanionSceneState(list) }
     CompositionLocalProvider(LocalScene provides scene) {
         SharedTransitionLayout(modifier) {
-            Box(Modifier.fillMaxSize()) {
+            val immersive = route == null || recording || route == MementoDestination.Home.route
+            Box(Modifier.fillMaxSize().skyline(immersive)) {
                 AnimatedVisibility(
-                    visible = route == null || recording || route == MementoDestination.Home.route,
-                    enter = fadeIn(tween(250)), exit = fadeOut(tween(250)),
+                    visible = immersive,
+                    enter = fadeIn(tween(260, easing = MementoMotion.Emphasized)),
+                    exit = fadeOut(tween(180)),
                 ) {
                     CompanionStage(recording)
                 }
@@ -102,7 +98,7 @@ fun MementoNavHost(
 }
 
 @Composable
-private fun Modifier.paperMotion(scope: SharedTransitionScope, page: AnimatedVisibilityScope) = with(scope) {
+private fun Modifier.recordingPaperMotion(scope: SharedTransitionScope, page: AnimatedVisibilityScope) = with(scope) {
     sharedBounds(
         rememberSharedContentState("recording-page"),
         animatedVisibilityScope = page,
@@ -114,75 +110,55 @@ private fun Modifier.paperMotion(scope: SharedTransitionScope, page: AnimatedVis
 
 @Composable
 private fun SharedTransitionScope.Pages(navController: NavHostController, dataContainer: AppDataContainer) {
-    val openKeyword: (String) -> Unit = {
-        navController.navigate(MementoDestination.Search.route + "?keyword=" + android.net.Uri.encode(it))
+    val openKeyword: (String) -> Unit = { term ->
+        // A result may lead to more notes. Collapse that path back to its original search
+        // before changing the filter, keeping the first source page and its scroll position.
+        if (navController.currentDestination?.route != MementoDestination.Search.pattern) {
+            if (navController.popBackStack(MementoDestination.Search.pattern, inclusive = false)) {
+                checkNotNull(navController.currentBackStackEntry).searchModel(dataContainer).filterKeyword(term)
+            } else {
+                navController.navigate(MementoDestination.Search.route + "?keyword=" + android.net.Uri.encode(term))
+            }
+        }
     }
     NavHost(
         navController = navController,
         startDestination = MementoDestination.Home.route,
+        // Search lifts from the content. Other pages glide across a shallower outgoing layer.
+        // Keep the edges stationary on recording -> note, where sharedBounds moves the paper.
         enterTransition = {
-            fadeIn(
-                animationSpec = tween(
-                    durationMillis = MementoMotion.ENTER_MS,
-                    easing = MementoMotion.Emphasized,
-                ),
-            ) +
-                slideInHorizontally(
-                    animationSpec = tween(
-                        durationMillis = MementoMotion.ENTER_MS,
-                        easing = MementoMotion.Emphasized,
-                    ),
-                ) { fullWidth -> fullWidth / ENTER_SLIDE_FRACTION } +
-                scaleIn(
-                    animationSpec = tween(
-                        durationMillis = MementoMotion.ENTER_MS,
-                        easing = MementoMotion.Emphasized,
-                    ),
-                    initialScale = ENTER_SCALE,
-                )
+            val fade = fadeIn(tween(185, delayMillis = 48))
+            when {
+                initialState.destination.route == MementoDestination.Recording.route -> fade
+                targetState.destination.route == MementoDestination.Search.pattern ->
+                    fade + slideInVertically(tween(MementoMotion.ENTER_MS, easing = MementoMotion.Emphasized)) { it / 15 }
+                else -> fade + slideInHorizontally(tween(MementoMotion.ENTER_MS, easing = MementoMotion.Emphasized)) { it / 6 }
+            }
         },
         exitTransition = {
-            fadeOut(
-                animationSpec = tween(
-                    durationMillis = MementoMotion.EXIT_MS,
-                    easing = MementoMotion.Standard,
-                ),
-            )
+            val fade = fadeOut(tween(MementoMotion.EXIT_MS))
+            when {
+                initialState.destination.route == MementoDestination.Recording.route -> fade
+                targetState.destination.route == MementoDestination.Search.pattern ->
+                    fade + slideOutVertically(tween(230)) { -it / 32 }
+                else -> fade + slideOutHorizontally(tween(230)) { -it / 14 }
+            }
         },
         popEnterTransition = {
-            fadeIn(
-                animationSpec = tween(
-                    durationMillis = MementoMotion.ENTER_MS - 40,
-                    easing = MementoMotion.Emphasized,
-                ),
-            ) +
-                slideInHorizontally(
-                    animationSpec = tween(
-                        durationMillis = MementoMotion.ENTER_MS,
-                        easing = MementoMotion.Emphasized,
-                    ),
-                ) { fullWidth -> -fullWidth / POP_ENTER_SLIDE_FRACTION } +
-                scaleIn(
-                    animationSpec = tween(
-                        durationMillis = MementoMotion.ENTER_MS,
-                        easing = MementoMotion.Emphasized,
-                    ),
-                    initialScale = ENTER_SCALE,
-                )
+            val fade = fadeIn(tween(180, delayMillis = 36))
+            if (initialState.destination.route == MementoDestination.Search.pattern) {
+                fade + slideInVertically(tween(290, easing = MementoMotion.Emphasized)) { -it / 32 }
+            } else {
+                fade + slideInHorizontally(tween(290, easing = MementoMotion.Emphasized)) { -it / 14 }
+            }
         },
         popExitTransition = {
-            fadeOut(
-                animationSpec = tween(
-                    durationMillis = MementoMotion.EXIT_MS,
-                    easing = MementoMotion.Standard,
-                ),
-            ) +
-                slideOutHorizontally(
-                    animationSpec = tween(
-                        durationMillis = MementoMotion.ENTER_MS - 40,
-                        easing = MementoMotion.Emphasized,
-                    ),
-                ) { fullWidth -> fullWidth / ENTER_SLIDE_FRACTION }
+            val fade = fadeOut(tween(175))
+            if (initialState.destination.route == MementoDestination.Search.pattern) {
+                fade + slideOutVertically(tween(220)) { it / 15 }
+            } else {
+                fade + slideOutHorizontally(tween(220)) { it / 6 }
+            }
         },
     ) {
         composable(
@@ -239,13 +215,14 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
                 },
             )
             RecordingScreen(
-                paperMotion = Modifier.paperMotion(this@Pages, this),
+                paperMotion = Modifier.recordingPaperMotion(this@Pages, this),
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() },
                 onSaved = { noteId ->
                     navController.navigate(MementoDestination.NoteDetail.createRoute(noteId)) {
                         popUpTo(MementoDestination.Recording.route) { inclusive = true }
                     }
+                    navController.currentBackStackEntry?.savedStateHandle?.set(FROM_RECORDING, true)
                 },
             )
         }
@@ -268,18 +245,14 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
         }
 
         composable(
-            MementoDestination.Search.route + "?keyword={keyword}",
+            MementoDestination.Search.pattern,
             arguments = listOf(navArgument("keyword") {
                 type = NavType.StringType
                 nullable = true
                 defaultValue = null
             }),
         ) { entry ->
-            val viewModel: SearchViewModel = viewModel(
-                factory = viewModelFactory {
-                    initializer { SearchViewModel(dataContainer.noteRepository, entry.arguments?.getString("keyword")) }
-                },
-            )
+            val viewModel = remember(entry) { entry.searchModel(dataContainer) }
             val query by viewModel.query.collectAsStateWithLifecycle()
             val results by viewModel.results.collectAsStateWithLifecycle()
             SearchScreen(
@@ -351,11 +324,19 @@ private fun SharedTransitionScope.Pages(navController: NavHostController, dataCo
             )
             NoteDetailScreen(
                 onKeyword = openKeyword,
-                onRelated = { navController.navigate(MementoDestination.NoteDetail.createRoute(it)) },
-                paperMotion = Modifier.paperMotion(this@Pages, this),
+                paperMotion = if (backStackEntry.savedStateHandle.get<Boolean>(FROM_RECORDING) == true) {
+                    Modifier.recordingPaperMotion(this@Pages, this)
+                } else Modifier,
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() },
             )
         }
     }
+}
+
+private fun NavBackStackEntry.searchModel(data: AppDataContainer): SearchViewModel {
+    val factory = viewModelFactory {
+        initializer { SearchViewModel(data.noteRepository, arguments?.getString("keyword")) }
+    }
+    return ViewModelProvider(this, factory)[SearchViewModel::class.java]
 }

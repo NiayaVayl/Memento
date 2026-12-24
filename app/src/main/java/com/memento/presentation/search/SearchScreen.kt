@@ -31,11 +31,9 @@ import com.memento.core.designsystem.component.ButtonSize
 import com.memento.core.designsystem.component.ButtonVariant
 import com.memento.core.designsystem.component.GlassButton
 import com.memento.core.designsystem.component.GlassInputGroup
-import com.memento.core.designsystem.component.skyline
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
 import com.memento.core.designsystem.theme.MementoTextStyles
-import com.memento.domain.model.Note
 import com.memento.presentation.common.EmptyState
 import com.memento.presentation.common.MementoTopBar
 import com.memento.presentation.common.NoteCard
@@ -44,7 +42,7 @@ import com.memento.presentation.common.NoteCard
 fun SearchScreen(
     query: SearchQuery,
     onKeyword: (String) -> Unit,
-    results: List<Note>,
+    results: SearchResults?,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
     onNoteClick: (Long) -> Unit,
@@ -55,7 +53,6 @@ fun SearchScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .skyline()
             .systemBarsPadding()
             .imePadding()
             .testTag(TestTags.SEARCH_SCREEN),
@@ -81,7 +78,11 @@ fun SearchScreen(
                 )
             }
 
-            results.isEmpty() -> Box(
+            // No empty-state flash while the first query is in flight. Keep populated
+            // rows mounted during edits so changing a chip never clears the whole list.
+            results == null || (results.notes.isEmpty() && results.query != query) -> Unit
+
+            results.notes.isEmpty() -> Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = MementoDimens.ScreenHorizontal),
@@ -111,8 +112,8 @@ fun SearchScreen(
                     ) {
                         Text(
                             text = stringResource(
-                                if (query.keyword != null) R.string.keyword_result_count else R.string.search_result_count,
-                                results.size,
+                                if (results.query.keyword != null) R.string.keyword_result_count else R.string.search_result_count,
+                                results.notes.size,
                             ),
                             style = MementoTextStyles.DateLabel,
                             color = MementoColors.InkSoft,
@@ -121,12 +122,13 @@ fun SearchScreen(
                         Spacer(Modifier.width(24.dp).height(2.dp).background(MementoColors.Marker))
                     }
                 }
-                items(items = results, key = { note -> note.id }) { note ->
+                items(items = results.notes, key = { note -> note.id }) { note ->
                     NoteCard(
                         note = note,
                         onClick = { onNoteClick(note.id) },
                         testTag = TestTags.searchResult(note.id),
-                        query = query.keyword ?: query.text,
+                        query = results.query.keyword ?: results.query.text,
+                        modifier = Modifier.animateItem(),
                         onKeyword = onKeyword,
                     )
                 }

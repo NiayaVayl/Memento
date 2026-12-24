@@ -52,7 +52,6 @@ import com.memento.core.designsystem.component.GlassPanel
 import com.memento.core.designsystem.component.GlassRadio
 import com.memento.core.designsystem.component.GlassSwitch
 import com.memento.core.designsystem.component.MarkerHeading
-import com.memento.core.designsystem.component.skyline
 import com.memento.core.designsystem.theme.LocalThemeMode
 import com.memento.core.designsystem.theme.MementoColors
 import com.memento.core.designsystem.theme.MementoDimens
@@ -110,7 +109,6 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .skyline()
             .systemBarsPadding()
             .testTag(TestTags.SETTINGS_SCREEN),
     ) {

@@ -10,7 +10,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -39,7 +40,7 @@ class NoteDetailViewModelTest {
             runCurrent()
             block(editor)
         } finally {
-            editor.viewModelScope.cancel()
+            editor.viewModelScope.coroutineContext.job.cancelAndJoin()
             Dispatchers.resetMain()
         }
     }
@@ -70,6 +71,21 @@ class NoteDetailViewModelTest {
         assertEquals("busy", editor.uiState.value.saveError)
         assertTrue(editor.flushPendingSave())
         assertEquals("稍后重试", repo.allNotes.single().content)
+    }
+
+    @Test
+    fun relatedEditsStayWithTheirNoteAndMissingTargetsKeepTheCurrentPage() = editorTest { editor ->
+        val other = repo.insertNote(Note(title = "", content = "相关正文", createdAt = 2, updatedAt = 2, durationMs = 0))
+        assertTrue(editor.openRelated(other))
+        editor.onContentChange("修改后的相关正文")
+        assertFalse(editor.openRelated(editor.originId))
+        assertTrue(editor.flushPendingSave())
+        assertFalse(editor.openRelated(999L))
+        assertEquals(other, editor.uiState.value.noteId)
+        assertEquals("修改后的相关正文", editor.uiState.value.content)
+        assertTrue(editor.openRelated(editor.originId))
+        assertEquals("原文", editor.uiState.value.content)
+        assertEquals("修改后的相关正文", repo.getNote(other)?.content)
     }
 
     @Test
