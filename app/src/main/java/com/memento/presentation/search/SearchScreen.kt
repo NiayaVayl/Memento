@@ -37,6 +37,7 @@ import com.memento.core.designsystem.theme.MementoTextStyles
 import com.memento.presentation.common.EmptyState
 import com.memento.presentation.common.MementoTopBar
 import com.memento.presentation.common.NoteCard
+import com.memento.presentation.common.noteMotion
 
 @Composable
 fun SearchScreen(
@@ -128,7 +129,7 @@ fun SearchScreen(
                         onClick = { onNoteClick(note.id) },
                         testTag = TestTags.searchResult(note.id),
                         query = results.query.keyword ?: results.query.text,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.noteMotion(this),
                         onKeyword = onKeyword,
                     )
                 }

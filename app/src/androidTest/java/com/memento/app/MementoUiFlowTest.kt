@@ -1,7 +1,10 @@
 package com.memento.app
 
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
@@ -263,19 +266,43 @@ class MementoUiFlowTest {
         return id
     }
 
-    private fun tagNotes(vararg ids: Long) {
+    private fun tagNotes(vararg ids: Long, terms: List<String> = listOf("语音识别", "解码策略")) {
         val db = AppDatabase.create(context)
         try {
             val dao = db.noteDao()
             runBlocking {
                 for (id in ids) {
                     val row = checkNotNull(dao.getById(id))
-                    check(dao.attachKeywords(row, listOf("语音识别", "解码策略"), KeywordIndexer.VERSION))
+                    check(dao.attachKeywords(row, terms, KeywordIndexer.VERSION))
                 }
             }
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun deletingRelatedNoteReturnsToOriginalWithoutClosingDetail() {
+        val now = System.currentTimeMillis()
+        val (origin, other) = seed(
+            note("原始便签", "比较语音识别的首字延迟和解码策略。".repeat(3), now),
+            note("相关便签", "在车站再测一遍解码策略。周围噪声大，看看语音识别能不能准确记录整句话。", now - 1000),
+        )
+        tagNotes(origin, other)
+        launch()
+        waitForTag(TestTags.noteItem(origin))
+        composeRule.onNodeWithTag(TestTags.noteItem(origin)).performClick()
+        waitForTag("related-$other")
+        composeRule.onNodeWithTag("related-$other").performScrollTo().performClick()
+        waitForTag("related-$origin")
+        composeRule.onNodeWithTag(TestTags.NOTE_DELETE_BUTTON).performClick()
+        waitForTag(TestTags.NOTE_DELETE_CONFIRM)
+        composeRule.onNodeWithTag(TestTags.NOTE_DELETE_CONFIRM).performClick()
+        waitForText("原始便签")
+        composeRule.onNodeWithTag(TestTags.NOTE_TITLE_FIELD).assertTextEquals("原始便签")
+        assertEquals(1, countRows())
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.noteItem(origin))
     }
 
     @Test
@@ -327,6 +354,62 @@ class MementoUiFlowTest {
         assertEquals(position, link.getUnclippedBoundsInRoot().top)
         composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
         waitForTag(TestTags.HOME_SCREEN)
+    }
+
+    @Test
+    fun movingKeywordsPauseWhileEditingAndRespondToTheFirstTap() {
+        val id = seed(note("慢速滚动", "语音识别需要考虑不同的解码策略和延迟，优化实时语音识别的速度与准确率。")).single()
+        val terms = listOf("语音识别", "解码策略", "速度与准确率", "云端与本地双轨架构")
+        tagNotes(id, terms = terms)
+        launch()
+        waitForTag(TestTags.noteItem(id))
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).performScrollTo().performClick()
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
+        val track = composeRule.onNodeWithTag("keyword-track")
+        fun range() = track.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        val clock = composeRule.mainClock
+        clock.autoAdvance = false
+        try {
+            clock.advanceTimeBy(3_500)
+            if (range().maxValue() > 0f) assertTrue("Expected movement after dwell", range().value() > 0f)
+            composeRule.onNodeWithTag("keyword-解码策略").performTouchInput { click() }
+        } finally {
+            clock.autoAdvance = true
+        }
+        waitForTag(TestTags.searchResult(id))
+        composeRule.onNodeWithTag(TestTags.BACK_BUTTON).performClick()
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
+        composeRule.onNodeWithTag(TestTags.NOTE_CONTENT_FIELD).performClick()
+        composeRule.waitForIdle()
+        val paused = range().value()
+        clock.advanceTimeBy(4_000)
+        assertEquals(paused, range().value(), 0f)
+    }
+
+    @Test
+    fun overflowingKeywordsShareOneRowAndPrioritizeTheSelectedTerm() {
+        val id = seed(note("录音测试", "今天讨论语音识别与解码策略，比较速度与准确率，并测试云端与本地双轨架构。")).single()
+        val terms = listOf("语音识别", "解码策略", "速度与准确率", "云端与本地双轨架构")
+        tagNotes(id, terms = terms)
+        launch()
+        waitForTag(TestTags.noteItem(id))
+        composeRule.onNodeWithTag(TestTags.noteItem(id)).performScrollTo().performClick()
+        waitForTag(TestTags.NOTE_CONTENT_FIELD)
+        val first = composeRule.onNodeWithTag("keyword-${terms.first()}")
+        val last = composeRule.onNodeWithTag("keyword-${terms.last()}")
+        val track = composeRule.onNodeWithTag("keyword-track")
+        fun range() = track.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        assertEquals(first.getUnclippedBoundsInRoot().top, last.getUnclippedBoundsInRoot().top)
+        screenshot("keyword-track")
+        if (range().maxValue() > 0f) {
+            track.performTouchInput { swipeLeft() }
+            assertTrue(range().value() > 0f)
+        }
+        last.assertIsDisplayed().performTouchInput { click() }
+        waitForTag(TestTags.searchResult(id))
+        composeRule.onNodeWithTag(TestTags.SEARCH_FIELD).assertTextEquals(terms.last())
+        assertTrue(last.getUnclippedBoundsInRoot().left < first.getUnclippedBoundsInRoot().left)
+        screenshot("keyword-priority")
     }
 
     @Test

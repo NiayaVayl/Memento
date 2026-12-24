@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -117,6 +118,8 @@ M 1708 592 Q 1717 572 1730 598 Q 1742 586 1749 605 Q 1747 618 1720 629 Q 1701 61
 
 internal class CompanionSceneState(val list: LazyListState) {
     var level by mutableStateOf<() -> Float>({ 0f })
+    var greetingTick by mutableIntStateOf(0)
+    var newNoteId by mutableStateOf<Long?>(null)
 }
 
 internal val LocalScene = staticCompositionLocalOf<CompanionSceneState> { error("Missing companion stage") }
@@ -129,6 +132,19 @@ internal fun portraitHeight(viewport: Dp, width: Dp) =
 internal fun CompanionStage(recording: Boolean) {
     val scene = LocalScene.current
     val entry = animateFloatAsState(if (recording) 1f else 0f, tween(480), label = "listening")
+    // Keep a single clock for the full scene. Stop it when the portrait scrolls off screen.
+    val visible by remember(scene) {
+        derivedStateOf { scene.list.layoutInfo.visibleItemsInfo.any { it.key == "capture" } }
+    }
+    val animated = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+    val drift = if (!animated) {
+        remember { mutableFloatStateOf(0f) }
+    } else if (recording || visible) {
+        rememberInfiniteTransition(label = "sky").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(24_000, easing = LinearEasing)), label = "drift",
+        )
+    } else null
+    if (animated && drift != null) AmbientSky(drift, scene)
     BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding(),
         contentAlignment = Alignment.TopCenter) {
         if (recording && maxHeight < 436.dp) return@BoxWithConstraints
@@ -139,7 +155,9 @@ internal fun CompanionStage(recording: Boolean) {
                 translationY = (item?.offset ?: 0) * (1f - entry.value)
                 alpha = if (item == null) entry.value else 1f
             }) {
-                SignalOrbit(Modifier.fillMaxWidth().height(art)) { scene.level() }
+                if (drift != null) SignalOrbit(Modifier.fillMaxWidth().height(art), drift, scene.greetingTick) {
+                    if (animated) scene.level() else 0f
+                }
                 val height = art + 116.dp
                 CompanionPortrait(Modifier.fillMaxWidth().height(height), art / height)
             }
@@ -185,20 +203,45 @@ internal fun CompanionPortrait(modifier: Modifier, visibleFraction: Float) {
 
 /** Light motes and a broken orbit rendered behind the character. */
 @Composable
-fun SignalOrbit(modifier: Modifier, level: () -> Float = { 0f }) {
-    val motion = rememberInfiniteTransition(label = "air")
-    val phase = motion.animateFloat(0f, 1f, infiniteRepeatable(tween(12000, easing = LinearEasing)), label = "drift")
+private fun SignalOrbit(modifier: Modifier, phase: State<Float>, greetingTick: Int, level: () -> Float) {
+    // A fresh orbit (returning home or scrolling back) should never replay an old tap.
+    val firstTick = remember { greetingTick }
+    val greeting = remember { Animatable(1f) }
+    LaunchedEffect(greetingTick) {
+        if (greetingTick != firstTick) {
+            greeting.snapTo(0f)
+            greeting.animateTo(1f, tween(650, easing = LinearEasing))
+        }
+    }
     val tint = MementoColors.VoiceKey
-    Canvas(modifier) {
-        val t = phase.value
-        val d = size.minDimension * (.91f + .04f * level().coerceIn(0f, 1f))
+    Canvas(modifier.graphicsLayer()) {
+        val t = phase.value * 2f
+        val energy = level().coerceIn(0f, 1f)
+        val d = size.minDimension * (.91f + .055f * energy)
         val pivot = Offset(center.x, size.height * .56f)
         val origin = pivot - Offset(d / 2, d / 2)
         val bounds = androidx.compose.ui.geometry.Size(d, d)
+        if (energy > .01f) {
+            drawCircle(tint.copy(.09f * energy), d / 2, pivot, style = Stroke(12.dp.toPx()))
+            drawCircle(tint.copy(.52f * energy), d / 2, pivot, style = Stroke(2.dp.toPx()))
+        }
         rotate(360 * t, pivot) {
             for (i in 0..2) {
                 drawArc(Color.White.copy(.56f), 120f * i, 86f, false, origin, bounds, style = Stroke(.8.dp.toPx()))
                 drawArc(tint, 120f * i + 90f, 8f, false, origin, bounds, style = Stroke(2.dp.toPx()))
+            }
+        }
+        val progress = greeting.value
+        if (progress < 1f) {
+            val shine = sin(progress * 3.1415927f)
+            repeat(2) { i ->
+                rotate(180f * i + 150f * progress - 75f, pivot) {
+                    drawArc(tint.copy(.35f * shine), -36f, 36f, false, origin, bounds,
+                        style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                    drawArc(Color.White.copy(shine), -28f, 28f, false, origin, bounds,
+                        style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+                    drawCircle(Color.White, 3.dp.toPx() * shine, pivot + Offset(d / 2, 0f))
+                }
             }
         }
         for (i in 0..21) {

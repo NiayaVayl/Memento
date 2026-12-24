@@ -52,7 +52,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -163,13 +165,25 @@ fun RecordingScreen(
         }
     }
 
+    val haptic = LocalHapticFeedback.current
+    val scene = LocalScene.current
+    var lastPaused by rememberSaveable { mutableStateOf(state.paused) }
+    LaunchedEffect(state.phase, state.paused) {
+        if (state.phase == RecordingPhase.Recording && lastPaused != state.paused) {
+            lastPaused = state.paused
+            haptic.performHapticFeedback(if (state.paused) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+        }
+    }
     var returnHome by rememberSaveable { mutableStateOf(false) }
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.phase, state.savedNoteId) {
         val savedId = state.savedNoteId
         if (state.phase == RecordingPhase.Saved && savedId != null) {
+            scene.newNoteId = savedId
             if (state.interrupted) {
                 android.widget.Toast.makeText(context, R.string.recording_interrupted_saved, android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             }
             if (returnHome) onBack() else onSaved(savedId)
         }
@@ -258,6 +272,18 @@ fun RecordingScreen(
     }
 }
 
+/** Smooth the most recent 100 ms of actual microphone levels without recomposing the page. */
+@Composable
+private fun RecordingLight(live: State<RecordingUiState>, speaking: Boolean) {
+    val scene = LocalScene.current
+    val target = if (speaking) live.value.waveform.takeLast(5).maxOrNull() ?: 0f else 0f
+    val energy = animateFloatAsState(target, tween(if (speaking) 135 else 320), label = "voice glow")
+    DisposableEffect(scene, energy) {
+        scene.level = { energy.value }
+        onDispose { scene.level = { 0f } }
+    }
+}
+
 @Composable
 private fun RecordingBody(
     state: RecordingUiState,
@@ -270,11 +296,7 @@ private fun RecordingBody(
 ) {
     val recording = phase == RecordingPhase.Recording
     val active = recording && !state.paused
-    val scene = LocalScene.current
-    DisposableEffect(scene, active, live) {
-        scene.level = { if (active) live.value.waveform.lastOrNull() ?: 0f else 0f }
-        onDispose { scene.level = { 0f } }
-    }
+    RecordingLight(live, active && state.speechDetected)
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(590, easing = LinearEasing)) }
     fun Modifier.arrive(start: Float, distance: Int) = graphicsLayer {

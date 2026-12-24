@@ -3,6 +3,9 @@ package com.memento.core.designsystem.theme
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 
 object MementoMotion {
     /** Emphasized decelerate – enters briskly, settles slowly. */
@@ -10,6 +13,10 @@ object MementoMotion {
 
     /** Standard easing for colour and opacity changes. */
     val Standard: Easing = FastOutSlowInEasing
+
+    /** Quick press, small elastic return. Compose applies the system animator scale. */
+    fun press(pressed: Boolean): FiniteAnimationSpec<Float> =
+        if (pressed) tween(85, easing = Emphasized) else spring(dampingRatio = .68f, stiffness = 640f)
 
     /** Page transition. */
     const val ENTER_MS = 340

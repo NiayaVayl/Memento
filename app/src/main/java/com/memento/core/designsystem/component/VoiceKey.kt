@@ -1,7 +1,6 @@
 package com.memento.core.designsystem.component
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.memento.app.R
 import com.memento.core.designsystem.theme.MementoColors
+import com.memento.core.designsystem.theme.MementoMotion
 import com.memento.core.designsystem.theme.MementoTextStyles
 
 enum class VoiceIcon { Mic, Play, Pause, Stop }
@@ -46,11 +46,12 @@ fun VoiceKey(
     val ink = if (secondary) colors.Ink else colors.OnAccent
     val haptics = LocalHapticFeedback.current
     val pressed by interactions.collectIsPressedAsState()
-    val down by animateFloatAsState(if (pressed) 1f else 0f, spring(.58f, 900f), label = "key_travel")
+    val down by animateFloatAsState(if (pressed) 1f else 0f, MementoMotion.press(pressed), label = "key_travel")
     Row(
         modifier = modifier
             .heightIn(min = 51.dp)
             .graphicsLayer {
+                translationY = down * 1.5.dp.toPx()
                 scaleX = 1f - down * .032f
                 scaleY = scaleX
                 alpha = if (enabled) 1f else .55f
@@ -75,7 +76,8 @@ fun VoiceKey(
                 }
             }
             .clickable(enabled = enabled, interactionSource = interactions, indication = null, role = Role.Button) {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                // Pause/resume and save are acknowledged by the recording state, not the tap.
+                if (icon == VoiceIcon.Mic) haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                 onClick()
             }
             .padding(horizontal = 10.dp, vertical = 9.dp),
