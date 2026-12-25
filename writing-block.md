@@ -1,4 +1,7 @@
 # Memento
+
+> 这是项目启动时的开发方案，保留当时的任务和验收目标。当前功能见[产品范围](docs/PRD.md)，构建步骤见 [README](README.md)，已完成的验证见[测试记录](docs/TEST_REPORT.md)。
+
 # 移动端本地实时语音识别便签应用
 ## 完整项目开发方案与 AI Agent 执行任务书
 

@@ -1,6 +1,6 @@
 # 本地模型集成
 
-人声检测使用 Silero VAD，语音转写使用 SenseVoice-Small Q8 与 LiteRT。Silero 与标题模型 BGE 共用 ONNX Runtime。三个模型随 APK 打包，全程离线运行。
+人声检测使用 Silero VAD，语音转写使用 SenseVoice-Small Q8 与 LiteRT。Silero 与关键词编码模型 BGE 共用 ONNX Runtime。三个模型随 APK 打包，全程离线运行。
 
 ## 1. 模型来源、版本、哈希、许可证与放置位置
 
@@ -19,7 +19,7 @@
 ## 2. 打包方式与运行时依赖
 
 - `app/build.gradle.kts`：`implementation(com.google.ai.edge.litert:litert:2.1.6)`；`syncAsrAssets` Sync 任务依赖 `.tools/models/sensevoice-small`，`preBuild` 依赖该任务。
-- LiteRT AAR 包含 `arm64-v8a`、`armeabi-v7a`、`x86_64` 的 `libLiteRt.so`；本机模拟器为 x86_64，ARM 真机未测。
+- LiteRT AAR 包含 `arm64-v8a`、`armeabi-v7a`、`x86_64` 的 `libLiteRt.so`；本机模拟器为 x86_64。ARM64 设备做过[固定音频回放](../benchmarks/results/boundary/README.md)，真实麦克风长会话仍待验证。
 - 选择 2.1.6 的原因：2.4.x 的 Kotlin 元数据（2.4）高于项目 Kotlin 2.2.21 编译器可读范围；2.1.6 满足 SenseVoice “LiteRT >= 2.1.6” 且可编译。
 - 模型文件在 APK 内以未压缩（stored）形式存在（zip `file_size == compress_size`），但安装/加载路径使用文件复制 + `Interpreter(File, Options)`；不使用 `openFd`。
 - 后台/线程：`SenseVoiceStreamingEngine` 的 suspend 方法经 `Mutex` 串行化，并在注入的 `CoroutineDispatcher`（默认 `Dispatchers.Default`）上执行特征与推理；Android 文件复制在 `prepare()` 的 IO dispatcher 上执行。
@@ -102,11 +102,12 @@
 - 推理/特征异常：保留 `confirmedText`、清空 `partialText`、发布 `AsrEngineState.Error`；`finishSession()` 仍能返回已确认部分，调用方可从新的 `startSession()` 重试。
 - 不申请 `INTERNET`；识别、特征、解码、模型加载全部本地完成。
 
-## 10. 便签标题
+## 10. 长便签关键词
 
-执行 python scripts/fetch_title_model.py 可获取量化的 BGE-small-zh-v1.5、词表和 ONNX Runtime Android 1.22.0。文件版本和哈希见[下载脚本](../scripts/fetch_title_model.py)。构建后模型和词表位于 APK 的 assets/title/。
+运行 `python scripts/fetch_title_model.py` 获取量化 BGE-small-zh-v1.5、词表和 ONNX Runtime Android 1.22.0。[脚本](../scripts/fetch_title_model.py)和 APK 的 `assets/title/` 沿用旧名。当前模型用于给候选关键词评分，长便签由用户自行决定是否添加标题。
 
-- 长便签打开或保存后，TitleSummarizer 等待 850 ms，取消同一便签过时的任务，串行执行后台推理。
-- BgeEncoder 对输入分词并归一化 512 维 CLS 向量。SemanticTitle 将全文按最多 192 个 UTF-16 单元分块，以段长加权形成文档向量。最多比较 32 个候选短语，同时考虑结论和主题提示。
-- 输出取自原文。中文候选最长 12 字，英文最长 24 个字符。无法生成候选或加载模型时保留规则标题。
-- 缓存和编辑冲突处理见[数据库说明](DATABASE_SCHEMA.md)。
+1. [KeywordIndexer](../app/src/main/java/com/memento/data/title/KeywordIndexer.kt) 在应用可见且不处于录音页时串行读取待处理便签，优先处理当前详情。等待 650 ms 后再次核对正文和版本。
+2. [KeywordExtractor](../app/src/main/java/com/memento/domain/usecase/KeywordExtractor.kt) 按全文提取候选。[BgeEncoder](../app/src/main/java/com/memento/data/title/BgeEncoder.kt) 编码段落和候选词，提取器结合相关度、主题覆盖和语义去重选择标签。
+3. 模型不可用时先用规则提取，后续可重试。后台结果只更新关键词和索引状态，不改写标题、正文、录音关联和编辑时间。
+
+详见[候选规则与验收样本](KEYWORD_INDEX.md)和[写入冲突保护](DATABASE_SCHEMA.md)。

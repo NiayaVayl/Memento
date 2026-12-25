@@ -1,6 +1,6 @@
 # 语音模型选型与实测记录
 
-2026 年 12 月的对照评测选定 SenseVoice-Small Q8。现行实现见[集成说明](MODEL_INTEGRATION.md)，实验环境与原始数据见[评测目录](../benchmarks/README.md)。下文保留各轮历史结果，最后一次流式去重回归见第 16 节。
+2026 年 12 月的对照评测选定 SenseVoice-Small Q8。现行实现见[集成说明](MODEL_INTEGRATION.md)，实验环境与原始数据见[评测目录](../benchmarks/README.md)。下文保留各轮实验当时的配置和结论。第 16 节记录早期去重修复，后续的[断句对照](../benchmarks/results/punctuation/README.md)与[实时预览校正](../benchmarks/results/boundary/README.md)单独维护。
 
 ## 1. 结论摘要
 
