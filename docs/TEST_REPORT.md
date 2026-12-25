@@ -1,5 +1,19 @@
 # 测试指南与验证记录
 
+## 当前版本验收摘要
+
+应用版本 1.0.0（构建号 2）。收尾时的应用代码对应 [PR #4](https://github.com/NiayaVayl/Memento/pull/4) 合并提交 `124c5f8`。下面按执行批次列出结果，各批次包含重复用例，不能相加。
+
+| 批次 | 结果 | 覆盖范围 |
+| --- | --- | --- |
+| 2026-12-25 本地复核 | 离线 Debug 构建成功，JVM 135 项、Python 8 项通过 | 模型校验、单元测试和评测工具。Lint 0 个错误，4 条依赖版本提醒 |
+| 2026-12-24 API 36 模拟器 | 独立测试包 24 项界面测试通过 | 15 项应用流程、6 项导航、主题切换、转写滚动和实际录音流程各 1 项 |
+| 2026-12-24 手动检查 | 关闭系统动画后标签静止，仍可手动横滑 | 两端渐隐、标签往返、点击角色与昼夜切换 |
+
+检查了 Debug 安装包的应用 ID、版本和权限，未声明 `INTERNET`。包内 SenseVoice、Silero、BGE 及配套词表和参数共 6 个文件，与构建目录的对应资源逐一核对一致。Gradle 在本机提示 SDK XML 工具版本不一致，本次构建成功。
+
+界面回归覆盖了连续点击标签后的返回层级、相关便签切换与阅读位置恢复、删除相关便签后返回原文，以及标签滚动时的首次点击、编辑暂停、手动横滑和搜索置前。模拟器没有验证手机马达触感、真实环境下的背光响应或长时间录音功耗。此次文档收尾未重新执行设备测试。
+
 ## 2026-12-24 录音预览校正
 
 模拟器对照了开关两侧的 1229 次拼接事件。1193 次实时预览中，接缝两侧同字从 108 次降至 8 次，36 份最终转写逐字一致。该计数包含真实重复，不能当作错误率。完整候选方案的真机结果与仅校正预览的集成结果分别列在[滑窗拼接实验](../benchmarks/results/boundary/README.md)中。
@@ -10,10 +24,11 @@
 
 ## 常用检查
 
-在仓库根目录运行。PowerShell 下将 `./gradlew` 换成 `.\gradlew.bat`。
+先按 [README](../README.md) 准备模型和环境变量，在仓库根目录运行。PowerShell 下将 `./gradlew` 换成 `.\gradlew.bat`。已有完整的本地依赖缓存时可以在 Gradle 命令中加 `--offline`。
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug
+python -B -m unittest discover -s benchmarks -p "test_*.py"
 ./gradlew :app:assembleRelease
 ```
 
@@ -21,19 +36,40 @@
 
 ## 独立模拟器测试
 
-**部分 UI 测试会清空目标应用的便签和偏好。** 使用测试模拟器和独立包名。以下命令假定只有一个测试设备，连接多台设备时通过 `adb -s` 指定模拟器。
+**部分 UI 测试会清空目标应用的便签和偏好。** 仅使用专用模拟器。以下是复现上表 24 项测试的 PowerShell 命令。先用 `adb devices` 确认模拟器序列号，把示例中的 `emulator-5570` 换成实际值。
 
-```sh
-./gradlew -I scripts/isolated-tests.gradle :app:assembleDebug :app:assembleDebugAndroidTest
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell am instrument -w -e class com.memento.data.NoteDatabaseAndroidTest,com.memento.app.ThemeSwitchAndroidTest,com.memento.app.MementoNavigationTest,com.memento.app.MementoUiFlowTest,com.memento.app.TranscriptScrollAndroidTest com.memento.app.papercheck.test/androidx.test.runner.AndroidJUnitRunner
-adb shell am instrument -w -e class com.memento.app.MementoRecordingUiAndroidTest,com.memento.integration.RecordingPipelineAndroidTest,com.memento.speech.engine.SenseVoiceEngineAndroidTest com.memento.app.papercheck.test/androidx.test.runner.AndroidJUnitRunner
+```powershell
+$serial = "emulator-5570"
+.\gradlew.bat -I scripts/isolated-tests.gradle :app:assembleDebug :app:assembleDebugAndroidTest
+if ($LASTEXITCODE) { throw "独立测试包构建失败" }
+
+$apk = "app/build/outputs/apk"
+$appId = (Get-Content "$apk/debug/output-metadata.json" -Raw | ConvertFrom-Json).applicationId
+$testId = (Get-Content "$apk/androidTest/debug/output-metadata.json" -Raw | ConvertFrom-Json).applicationId
+if ($appId -ne "com.memento.app.papercheck" -or $testId -ne "com.memento.app.papercheck.test") { throw "包名不匹配" }
+
+adb -s $serial install -r "$apk/debug/app-debug.apk"
+if ($LASTEXITCODE) { throw "安装独立包失败" }
+adb -s $serial install -r -t "$apk/androidTest/debug/app-debug-androidTest.apk"
+if ($LASTEXITCODE) { throw "安装测试包失败" }
+
+$runner = "$testId/androidx.test.runner.AndroidJUnitRunner"
+$classes = "MementoUiFlowTest","MementoNavigationTest","ThemeSwitchAndroidTest","TranscriptScrollAndroidTest","MementoRecordingUiAndroidTest"
+$tests = ($classes | ForEach-Object { "com.memento.app.$_" }) -join ","
+adb -s $serial shell am instrument -w -e class $tests $runner
 ```
 
-该配置为调试包添加 `.papercheck`。完成后去掉 `-I` 参数并重新构建即可生成常规包。录音流程测试需要内置语音模型，关键词集成测试还需要内置词表和语义模型。
+以运行器末尾的 `OK (24 tests)` 为准。独立包和常规包的 APK 输出路径相同，安装给自己使用前请去掉 `-I scripts/isolated-tests.gradle` 并重新构建，核对应用 ID 为 `com.memento.app`。
 
-## 最近验证
+数据库迁移与关键词离线测试见[关键词索引](KEYWORD_INDEX.md)。如需补测录音管线与识别引擎，可在同一 PowerShell 会话执行以下命令。
+
+```powershell
+adb -s $serial shell am instrument -w -e class "com.memento.integration.RecordingPipelineAndroidTest,com.memento.speech.engine.SenseVoiceEngineAndroidTest" $runner
+```
+
+## 早期分项验证
+
+以下为对应阶段的结果，测试数量随版本变化。
 
 | 范围 | 已验证结果 |
 | --- | --- |
@@ -94,9 +130,14 @@ adb logcat -d -s Phase11Latency:I
 
 另 1 段中英文拼接录音有输出，切换语言处仍有漏词。更多语料和对照结果见[评测步骤](../benchmarks/README.md)和[历史数据](MODEL_REPORT.md)。
 
-## 真机验收
+## 真机验证边界
+
+已在 V2352A 上做过[滑窗边界回放](../benchmarks/results/boundary/README.md)和[部分标点方案对照](../benchmarks/results/punctuation/README.md)。这些实验向引擎输入固定音频，没有覆盖全部真实收音和长期运行场景。
+
+以下项目留作后续真机复测。
 
 - 分别在安静环境、空调旁和街道上静音录制十秒，再测试单字“我”、轻声说话、长停顿后继续说话与末字后立即停止。
 - 飞行模式下录音、编辑、返回、重开并搜索。分别验证拒绝麦克风权限、音频中断及后台恢复。
 - 测试短文变长文、手改标题、模型不可用，以及保存原始录音开关、回放与删除。
+- 检查日夜切换和标签滚动的流畅度、说话时的光效强度，以及暂停、继续和保存时的触感。
 - 在 ARM64 真机上记录首次转写延时、长录音峰值内存、耗电与发热。模拟器结果无法代替真机结论。
